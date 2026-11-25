@@ -1,0 +1,2 @@
+osm_type,osm_id,local_id,name,cuisine,latitude,longitude,address,source
+node,100000001,OSM-node-100000001,ILLUSTRATIVE SAMPLE A,malaysian,3.1200,101.6500,Placeholder only,OpenStreetMap sample placeholder

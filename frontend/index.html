@@ -10,7 +10,31 @@
  <main>
   <section class="hero"><p class="eyebrow">FOR UNIVERSITY OF MALAYA STUDENTS</p><h1>Discover Food.<br><span>Match Your Ride.</span></h1><p>Find off-campus food that fits your preferences, then connect with students heading towards the same destination.</p><a class="button" href="#discover">Explore restaurants</a></section>
   <section id="discover"><p class="eyebrow">FOOD DISCOVERY GAP</p><h2>Find your next makan spot</h2><form id="search-form"><label>Cuisine<input id="cuisine" placeholder="e.g. Japanese"></label><label>Maximum budget (RM)<input id="budget" type="number" min="0"></label><label>Minimum rating<select id="rating"><option value="">Any</option><option>3</option><option>4</option><option>4.5</option></select></label><button class="button">Search</button></form><p id="search-status">Backend connection required.</p><div id="restaurant-results" class="cards"></div></section>
-  <section id="carpool" class="tint"><p class="eyebrow">TRANSPORTATION COORDINATION GAP</p><h2>Find a ride-buddy</h2><form id="carpool-form"><label>User ID<input id="user-id" required placeholder="U001"></label><label>Destination area<input id="destination-area" required placeholder="SS2"></label><label>Departure time<input id="departure-time" type="datetime-local" required></label><label>Preferred group size<input id="group-size" type="number" min="2" value="4"></label><button class="button">Create request</button></form><p id="carpool-status"></p><small>Users arrange their own ride. This app does not provide a driver or book Grab.</small></section>
+  <section id="carpool" class="tint"><p class="eyebrow">TRANSPORTATION COORDINATION GAP</p><h2>Find a ride-buddy</h2>
+   <form id="ai-form"><label>Describe your trip in your own words (optional)<textarea id="ai-text" rows="2" placeholder="e.g. Next Friday at 7 PM from KK8 to SS2, 4 of us"></textarea></label><button class="button outline">Interpret with AI</button></form>
+   <div id="ai-banner" class="ai-banner" hidden></div>
+   <form id="carpool-form"><label>User ID<input id="user-id" required placeholder="U001"></label><label>Destination area<input id="destination-area" required placeholder="SS2"></label><label>Departure time<input id="departure-time" type="datetime-local" required></label><label>Preferred group size<input id="group-size" type="number" min="2" max="8" value="4"></label><button class="button">Create request</button></form>
+   <div class="chips"><span class="chips-label">Quick times:</span><button type="button" class="chip" data-chip="today">Today 7pm</button><button type="button" class="chip" data-chip="tomorrow">Tomorrow 7pm</button><button type="button" class="chip" data-chip="friday">Friday 7pm</button></div>
+   <p id="carpool-status"></p>
+   <div class="carpool-columns">
+    <div class="carpool-col">
+     <h3>Compatible groups</h3>
+     <form id="match-form"><label>Destination area<input id="match-destination" placeholder="SS2"></label><label>Departure time<input id="match-time" type="datetime-local"></label><button class="button">Find matches</button></form>
+     <div id="match-results" class="cards"></div>
+    </div>
+    <div class="carpool-col">
+     <h3>My groups</h3>
+     <div id="my-groups" class="cards"></div>
+    </div>
+   </div>
+   <div id="chat-panel" hidden>
+    <h3 id="chat-title">Group chat</h3>
+    <div id="chat-log"></div>
+    <form id="chat-form"><input id="chat-text" placeholder="Type a message..." maxlength="500" required><button class="button">Send</button></form>
+    <button id="chat-close" class="link">Close chat</button>
+   </div>
+   <small>Users arrange their own ride. This app does not provide a driver or book Grab.</small>
+  </section>
   <section id="transport"><p class="eyebrow">ANOTHER WAY TO GET THERE</p><h2>Public transport directions</h2><form id="transport-form"><label>Origin<input id="transport-origin" value="University of Malaya"></label><label>Destination<input id="transport-destination" required placeholder="Restaurant or area"></label><button class="button">Get directions</button></form><div id="transport-result"></div></section>
  </main>
  <footer>404 FOOD NOT FOUND · Discover Food. Match Your Ride.</footer>

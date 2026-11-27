@@ -6,8 +6,27 @@ header{display:flex;justify-content:space-between;align-items:center;padding:18p
 .hero>p:not(.eyebrow){max-width:650px;color:var(--muted);font-size:1.1rem}.eyebrow{font-size:.72rem;font-weight:800;letter-spacing:.13em;color:var(--teal)}
 section:not(.hero){padding:60px 9%}h2{font-size:2.2rem;margin:8px 0 24px}.tint{background:var(--soft)}
 form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;padding:20px;border:1px solid var(--line);border-radius:14px;background:#fff}
-label{display:grid;gap:6px;font-weight:650;font-size:.88rem}input,select{min-height:42px;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit}
+label{display:grid;gap:6px;font-weight:650;font-size:.88rem}input,select,textarea{min-height:42px;padding:9px;border:1px solid var(--line);border-radius:8px;font:inherit}
+textarea{min-height:64px;resize:vertical}
+.ai-banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 16px;border-radius:10px;margin:10px 0;font-size:.95rem}
+.ai-banner.ai-ok{background:#e7f6ec;border:1px solid #9fd8b4;color:#1c6b3c}
+.ai-banner.ai-fallback{background:#fef7e7;border:1px solid #f0dcae;color:#8a6116}
+.ai-banner .ai-note{font-size:.8rem;opacity:.75}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0}
+.chips-label{font-size:.78rem;font-weight:700;color:var(--muted);letter-spacing:.05em}
+.chip{border:1px solid var(--teal);color:var(--teal);background:#fff;border-radius:999px;padding:5px 14px;font-size:.82rem;font-weight:650;cursor:pointer}
+.chip:hover{background:var(--teal);color:#fff}
+.card .why{color:var(--teal);font-size:.85rem;margin:4px 0 0}
+.confirm-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);font-size:.88rem}
+.confirm-row .button{margin:0}
 .button{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:var(--teal);color:white;text-decoration:none;padding:11px 18px;font-weight:750;cursor:pointer}
+.button.outline{background:#fff;color:var(--teal);border:1.5px solid var(--teal)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.card{padding:16px;border:1px solid var(--line);border-radius:12px}
 #search-status,#carpool-status{color:var(--muted)}small,footer{color:var(--muted)}footer{padding:28px 9%;background:#17344a;color:white}
+.carpool-columns{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px;margin-top:10px}
+.carpool-col h3{margin:14px 0 10px}.card .button{margin:10px 8px 0 0}
+#chat-panel{margin-top:20px;padding:18px;border:1px solid var(--line);border-radius:14px;background:#fff}
+#chat-log{max-height:260px;overflow-y:auto;display:grid;gap:4px;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--soft)}
+.chat-line{margin:0;font-size:.92rem}#chat-form{grid-template-columns:1fr auto;padding:0;border:0;background:none}
+.link{border:0;background:none;color:var(--muted);cursor:pointer;text-decoration:underline;margin-top:8px}
 @media(max-width:650px){header{align-items:flex-start;flex-direction:column;gap:10px}nav{flex-wrap:wrap}.hero{padding:60px 7%}}

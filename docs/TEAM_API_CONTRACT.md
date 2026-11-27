@@ -23,3 +23,54 @@ Shared identifiers:
 - External ratings are labelled by provider and separate from internal reviews.
 - Carpool matching uses destination area and compatible departure time.
 - Group closes when all members leave; closed groups reject joins/messages.
+
+## Member 3 — implemented details (Phase 1, live on feature/reviews-transport)
+
+### GET /api/restaurants/{restaurantId}/reviews
+Returns all internal reviews for one restaurant (empty array `[]` if none).
+
+```json
+[
+  {
+    "reviewId": "REV1795790134994",
+    "userId": "alice",
+    "restaurantId": "R001",
+    "starRating": 5,
+    "comment": "Great food, fast service",
+    "photoReference": null,
+    "timestamp": "2026-11-27T22:35:34.9944813"
+  }
+]
+```
+
+- `comment` and `photoReference` are `null` when not supplied (star-only review is valid).
+- `timestamp` is ISO local date-time, set by the backend.
+- Internal reviews only; external Google ratings are NOT included here and must be displayed separately.
+
+### POST /api/restaurants/{restaurantId}/reviews
+Request body — `restaurantId` comes from the URL path, not the body:
+
+```json
+{ "userId": "alice", "starRating": 4, "comment": "Optional comment" }
+```
+
+Responses:
+- `200` → the saved review (same shape as above, includes generated `reviewId` and `timestamp`).
+- `400` → `{"error": "Rating must be 1-5"}` / `{"error": "userId is required"}` — display the `error` message directly to the user.
+
+### GET /api/transport/directions?origin=XXX&destination=XXX
+Both query parameters required, URL-encoded. Public transport guidance with a verified Google Maps transit link.
+
+```json
+{
+  "origin": "University of Malaya",
+  "destination": "SS2 Petaling Jaya",
+  "summary": "Public transport guidance (Klang Valley). ...",
+  "directionsUrl": "https://www.google.com/maps/dir/?api=1&origin=...&destination=...&travelmode=transit",
+  "steps": ["Walk to the nearest bus stop or LRT/MRT station near ...", "..."]
+}
+```
+
+- `directionsUrl` can be opened directly (`<a href>` or `window.open`) — always available, even when steps are generic.
+- `steps` are generic guidance until a verified transit data source is integrated; do not display them as real service numbers or times.
+- Estimated journey times are intentionally NOT returned (no verified source yet) — per project rules, do not invent them in the frontend.

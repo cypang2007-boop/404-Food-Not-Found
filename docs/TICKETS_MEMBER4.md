@@ -1,9 +1,17 @@
 # Member 4 Tickets — Carpooling & AI
 Derived from `SPEC_MEMBER4_CARPOOL.md` v1.0 (27 Nov 2026). Each ticket has acceptance criteria expressed as tests. Do not mark done without its tests passing.
 
-**Status 27 Nov 2026 (end of day):** M4-1 through M4-8 complete and verified — 35/35 tests green, full demo flow (create → match → join → chat → leave → closure) verified over live HTTP including restart persistence. Code-review pass fixed three defects: group-ID counter not restored on load (ID collision after restart), lazy expiry not closing the request, missing storage-full guards; plus a probe found the `idNumber` off-by-one (`"CR-1".substring(2)` → `-1`) — now guarded by `newIdsDoNotCollideAfterReload`.
+**Status 28 Nov 2026:** ALL SIX AI modules of the framework doc are implemented and live-verified, on top of the complete carpool system. 73/73 tests green. Every AI path has a Java validation gate and a manual fallback; AI never writes state, never decides, never blocks.
 
-**Phase 2 M4-9/M4-10 also complete (27 Nov):** `AiHelper` (Zhipu/GLM OpenAI-compatible, key via `ai.api.key`, base URL/model configurable), Java validation gate per spec §4, controller at `POST /api/ai/interpret-carpool`, frontend AI textarea with prefill-confirm and always-available manual form. 46/46 tests green (11 new AI-gate tests). Live verification: no-key → clean manual fallback; blank text → 400; carpool core regression-checked over HTTP. To activate real AI: copy `config.example.properties` → `config.properties`, set a real key — no code changes needed.
+- Carpool core + chat + console (M4-1..M4-8): complete, verified.
+- AI carpool interpretation (M4-9/M4-10): complete, live with ILMU Console key.
+- **M-AI1 Food Discovery (P0):** `/api/ai/interpret-search` — NL food wish → cuisine/budget/rating/timeOfDay; one clarification question when cuisine or budget is missing (doc §3.1 example reproduced live); frontend AI box prefills the manual filters.
+- **M-AI3 Review Intelligence (P1):** `/api/ai/restaurant/{id}/review-summary` — aspect-based sentiment over first-party written comments only; Java counts analysed reviews; honest negatives; doc data restriction respected (no external review text). Per-card "AI review summary" button in UI.
+- **M-AI4 Outing Planning (P1):** `/api/ai/outing-plan` — assembles Java-verified carpool matches + transport link, AI narrates only, unresolved items listed, never claims confirmation. "Plan trip" section in UI.
+- **M-AI5 Preference Memory (P2):** `/api/ai/preferences` (+suggest) — rule-based extraction (no model training per doc), user-approved saves only, key whitelist, TXT persistence, Preferences section in UI with remove buttons.
+- **M-AI6 Moderation (P2):** `/api/ai/moderate` — flag-only (categories whitelisted in Java), never blocks; chat sends are checked and flagged content is marked for review with no action taken.
+
+Demo data files reset. Note: review-summary currently reads the in-memory ReviewManager (Member 3's persistence is still TODO); when their TXT persistence lands, the endpoint reads the same store automatically.
 
 ## Phase 1 (before 29 Nov checkpoint)
 

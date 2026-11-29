@@ -88,8 +88,30 @@ async function restaurant(c) {
   const transport = r.address ? [r.name,r.address].filter(Boolean).join(", ") : r.name;
   const back = sessionStorage.getItem("food404-results") || "#explore";
   const backHref = /^#explore(?:\?|$)/.test(back) ? back : "#explore";
-  c.markup('<p class="breadcrumbs"><a href="' + esc(backHref) + '">Explore food</a> / ' + esc(r.name) + '</p>' + title(r.name || "Restaurant",r.address || "Address unavailable") + '<div class="detail"><div class="stack">' + photo(r,c.demoMode) + '<div class="panel"><h2>Restaurant details</h2><p>' + esc([r.cuisine || "Cuisine unavailable",price(r),r.distanceKm != null ? r.distanceKm + " km from UM" : "Distance unavailable"].join(" · ")) + '</p><p>' + esc(Array.isArray(r.openingHours) ? r.openingHours.join(" · ") : r.openingHours || "Hours unavailable") + '</p>' + link(r.mapUrl,"Open restaurant map") + '<div id="menu"></div></div><div class="panel"><h2>External rating</h2><div id="external" aria-live="polite">' + esc(rating(r.externalRating)) + '</div></div><section class="stack"><h2>Student reviews</h2><form id="review" class="panel stack"><fieldset class="stars"><legend>Star rating (required)</legend>' + [1,2,3,4,5].map(num => '<label><input type="radio" name="stars" value="' + num + '" required>' + num + '★</label>').join("") + '</fieldset><label>Comment (optional)<textarea name="comment" maxlength="2000" rows="3"></textarea></label>' + (canUploadPhoto ? '<label>Photo (optional, JPEG, PNG or WebP, up to 5 MB)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><div id="photo-preview"></div>' : '<p class="meta">Photo uploading is awaiting the live review contract.</p>') + '<div class="actions"><button class="primary">Submit review</button></div><div id="review-status" aria-live="polite"></div></form><div class="stack" id="reviews">' + loading + '</div></section></div><aside class="panel"><h2>Plan your trip</h2><p class="muted">Find other students going your way or check your transit options.</p><div class="stack"><a class="button primary" href="#rides?' + esc(new URLSearchParams({area})) + '">Find Ride Buddies</a><a class="button" href="#transit?' + esc(new URLSearchParams({destination:transport || ""})) + '">View Public Transport</a></div></aside></div>');
+  c.markup('<p class="breadcrumbs"><a href="' + esc(backHref) + '">Explore food</a> / ' + esc(r.name) + '</p>' + title(r.name || "Restaurant",r.address || "Address unavailable") + '<div class="detail"><div class="stack">' + photo(r,c.demoMode) + '<div class="panel"><h2>Restaurant details</h2><p>' + esc([r.cuisine || "Cuisine unavailable",price(r),r.distanceKm != null ? r.distanceKm + " km from UM" : "Distance unavailable"].join(" · ")) + '</p><p>' + esc(Array.isArray(r.openingHours) ? r.openingHours.join(" · ") : r.openingHours || "Hours unavailable") + '</p>' + link(r.mapUrl,"Open restaurant map") + '<div id="menu"></div></div><div class="panel"><h2>External rating</h2><div id="external" aria-live="polite">' + esc(rating(r.externalRating)) + '</div></div><section class="stack"><h2>Student reviews</h2>' + (!c.demoMode ? '<div><button id="review-summary-button" type="button">Summarize student reviews</button><div id="review-summary-output" aria-live="polite"></div></div>' : '') + '<form id="review" class="panel stack"><fieldset class="stars"><legend>Star rating (required)</legend>' + [1,2,3,4,5].map(num => '<label><input type="radio" name="stars" value="' + num + '" required>' + num + '★</label>').join("") + '</fieldset><label>Comment (optional)<textarea name="comment" maxlength="2000" rows="3"></textarea></label>' + (canUploadPhoto ? '<label>Photo (optional, JPEG, PNG or WebP, up to 5 MB)<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><div id="photo-preview"></div>' : '<p class="meta">Photo uploading is awaiting the live review contract.</p>') + '<div class="actions"><button class="primary">Submit review</button></div><div id="review-status" aria-live="polite"></div></form><div class="stack" id="reviews">' + loading + '</div></section></div><aside class="panel"><h2>Plan your trip</h2><p class="muted">Find other students going your way or check your transit options.</p><div class="stack"><a class="button primary" href="#rides?' + esc(new URLSearchParams({area})) + '">Find Ride Buddies</a><a class="button" href="#transit?' + esc(new URLSearchParams({destination:transport || ""})) + '">View Public Transport</a></div></aside></div>');
   const root = c.root();
+  const summaryButton = root.querySelector("#review-summary-button");
+  if (summaryButton) summaryButton.onclick = async () => {
+    const output = root.querySelector("#review-summary-output");
+    summaryButton.disabled = true;
+    output.textContent = "Summarizing reviews…";
+    try {
+      const summary = await c.api.reviewSummary(c.id);
+      if (!c.active()) return;
+      const message = document.createElement("p");
+      message.textContent = summary?.message || "No review summary is available.";
+      output.replaceChildren(message);
+      const list = document.createElement("ul");
+      for (const aspect of array(summary?.aspects)) {
+        const item = document.createElement("li");
+        item.textContent = [aspect.aspect, aspect.finding].filter(Boolean).join(": ");
+        list.append(item);
+      }
+      if (list.childElementCount) output.append(list);
+    } catch (error) {
+      if (c.active()) output.innerHTML = errorMarkup(error);
+    } finally { summaryButton.disabled = false; }
+  };
   const reviews = root.querySelector("#reviews");
   async function refresh() {
     try {

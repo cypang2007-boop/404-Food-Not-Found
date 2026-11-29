@@ -1,0 +1,395 @@
+// assistant.js — the unified assistant (SPEC_UNIFIED_ASSISTANT, contract §5 + v3 TurnResult).
+// Right-hand panel on wide screens (the page makes room), bottom sheet on phones (#95).
+// History + session per student (#91), restored with formatting and buttons (#90), works signed out (#92),
+// join needs an inline confirm (#93); v3: suggestion chips, "Used your notes", Undo for saved notes.
+"use strict";
+
+const assistant = { key: null, data: { sessionId: null, entries: [] } };
+const MAX_ENTRIES = 40;
+const STARTERS = ["Who's going out tonight?", "Something spicy under RM15", "Plan Friday 7pm dinner at Mid Valley"];
+const isWideScreen = () => window.matchMedia("(min-width: 651px)").matches;
+const assistantStoreKey = () => "fnf_assistant_" + (currentUser() || "guest");
+const strList = v => Array.isArray(v) ? v.filter(x => typeof x === "string" && x.trim()).map(x => x.trim()).slice(0, 6) : [];
+
+// ---------- per-student storage (#91) ----------
+function loadAssistantStore() {
+ assistant.key = assistantStoreKey();
+ const d = store.get(assistant.key, null);
+ assistant.data = d && Array.isArray(d.entries)
+  ? { sessionId: typeof d.sessionId === "string" ? d.sessionId : null, entries: d.entries.slice(-MAX_ENTRIES) }
+  : { sessionId: null, entries: [] };
+ renderAssistantLog();
+ renderWho();
+}
+function saveAssistantStore() {
+ assistant.data.entries = assistant.data.entries.slice(-MAX_ENTRIES);
+ store.set(assistant.key, assistant.data);
+}
+function renderWho() {
+ const user = currentUser();
+ $("assistant-who").textContent = user
+  ? `Signed in as ${user}.`
+  : "Chatting as a guest. Food questions work; sign in to join rides or save your tastes.";
+}
+
+// ---------- rendering (#89, #90) ----------
+function renderAssistantLog() {
+ const log = $("assistant-log");
+ log.replaceChildren();
+ if (assistant.data.entries.length === 0) log.append(emptyState());
+ assistant.data.entries.forEach((e, i) => renderEntry(e, i === assistant.data.entries.length - 1));
+ log.scrollTop = log.scrollHeight;
+}
+function emptyState() {
+ const box = el("div", "a-empty");
+ box.append(el("h3", null, "What are you after?"),
+  el("p", null, "I can find food that fits your tastes, show who's heading out, and plan the trip. Try one of these:"));
+ const starters = el("div", "a-starters");
+ STARTERS.forEach(t => {
+  const b = el("button", "chip", t); b.type = "button";
+  b.addEventListener("click", () => sendToAssistant(t));
+  starters.append(b);
+ });
+ rovingChips(starters, "toolbar", "Example questions"); // one tab stop; arrow keys move between them
+ starters.setAttribute("aria-orientation", "vertical"); // stacked, so Up/Down move as well
+ box.append(starters);
+ return box;
+}
+function addEntry(entry) {
+ entry.at = entry.at || new Date().toISOString();
+ assistant.data.entries.push(entry);
+ saveAssistantStore();
+ renderEntry(entry, true);
+}
+function shortTime(iso) {
+ const d = new Date(iso);
+ if (isNaN(d)) return "";
+ const h = d.getHours();
+ return `${h % 12 || 12}:${pad2(d.getMinutes())} ${h >= 12 ? "pm" : "am"}`;
+}
+function renderEntry(entry, isLast) {
+ const log = $("assistant-log");
+ log.querySelectorAll(".a-empty").forEach(n => n.remove());
+ log.querySelectorAll(".a-suggest").forEach(n => n.remove()); // suggestions belong to the newest reply only
+ const role = entry.role === "user" ? "a-user" : entry.role === "system" ? "a-system" : "a-ai";
+ const row = el("div", "a-row " + role);
+ const bubble = el("div", "a-bubble");
+ if (entry.role === "user") bubble.textContent = entry.text || "";
+ else renderMiniMarkdown(bubble, entry.text || "");
+ row.append(bubble);
+
+ const actions = cleanActions(entry.actions);
+ const undo = actions.find(a => a.type === "undo_pref");
+ const meta = el("div", "a-meta");
+ if (undo) meta.append(undoControl(entry, undo)); // before the hover-only time so it never floats
+ if (entry.at) {
+  const t = el("time", "a-time", shortTime(entry.at));
+  t.dateTime = entry.at;
+  meta.append(t);
+ }
+ if (meta.childNodes.length) row.append(meta);
+
+ const used = strList(entry.usedNotes);
+ if (used.length) row.append(el("p", "a-used", `Used your notes: ${used.join(" · ")}`));
+ const chips = actions.filter(a => a.type !== "undo_pref");
+ if (chips.length) row.append(actionRow(chips));
+ log.append(row);
+
+ const sugg = strList(entry.suggestions);
+ if (isLast && entry.role !== "user" && sugg.length) {
+  const s = el("div", "a-suggest");
+  sugg.forEach(text => {
+   const b = el("button", "chip", text); b.type = "button";
+   b.addEventListener("click", () => sendToAssistant(text)); // sends exactly that text
+   s.append(b);
+  });
+  rovingChips(s, "toolbar", "Suggested replies");
+  log.append(s);
+ }
+ log.scrollTop = log.scrollHeight;
+}
+
+/** "Undo" next to a note the assistant saved straight away → DELETE /ai/preferences/{id}. */
+function undoControl(entry, a) {
+ const words = MEMORY_WORDS[memoryLang(a.label)];
+ if (entry.undone) return el("span", "a-undone", words.undone);
+ const b = smallButton(a.label || words.undo, async () => {
+  if (!currentUser()) { addEntry({ role: "system", text: "Sign in first to change your saved notes." }); return; }
+  await withBusy(b, "Undoing…", async () => {
+   try {
+    const res = await api(`/ai/preferences/${encodeURIComponent(a.value)}`, { method: "DELETE" });
+    if (typeof renderAll === "function") renderAll(res);
+    markUndone(entry, b, words);
+   } catch (err) {
+    if (err.status === 404) markUndone(entry, b, words); // already gone
+    else addEntry({ role: "system", text: `Couldn't undo: ${err.message}` });
+   }
+  });
+ }, "link-btn");
+ b.setAttribute("aria-label", words.undoAria);
+ return b;
+}
+function markUndone(entry, btn, words) {
+ entry.undone = true;
+ saveAssistantStore();
+ if (btn.isConnected) btn.replaceWith(el("span", "a-undone", (words || MEMORY_WORDS.en).undone));
+}
+
+/** Safe mini-markdown via DOM nodes: paragraphs, "- " bullets → <ul>, "1." lists → <ol> keeping numbers (#89), **bold**, *italic*. */
+function renderMiniMarkdown(box, text) {
+ let list = null, listType = null;
+ String(text).split(/\r?\n/).forEach(line => {
+  const t = line.trim();
+  const bullet = /^[-•*]\s+(.*)$/.exec(t);
+  const num = /^(\d{1,3})[.)]\s+(.*)$/.exec(t);
+  if (bullet || num) {
+   const type = bullet ? "ul" : "ol";
+   if (!list || listType !== type) {
+    list = el(type, "assistant-list");
+    if (num) list.start = Number(num[1]);
+    box.append(list);
+    listType = type;
+   }
+   const li = el("li");
+   if (num) li.value = Number(num[1]); // keep the number the assistant wrote
+   appendInline(li, bullet ? bullet[1] : num[2]);
+   list.append(li);
+   return;
+  }
+  list = null; listType = null;
+  if (t === "") return;
+  const p = el("p");
+  appendInline(p, line);
+  box.append(p);
+ });
+}
+function appendInline(node, line) {
+ const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
+ let last = 0, m;
+ while ((m = re.exec(line)) !== null) {
+  if (m.index > last) node.append(line.slice(last, m.index));
+  node.append(m[0].startsWith("**") ? el("strong", null, m[0].slice(2, -2)) : el("em", null, m[0].slice(1, -1)));
+  last = m.index + m[0].length;
+ }
+ if (last < line.length) node.append(line.slice(last));
+}
+
+// ---------- actions (#92, #93) ----------
+// polish: the save / undo follow-ups speak the language Java picked for the button ("Ingat ini" → BM, "记住" → 中文)
+const MEMORY_WORDS = {
+ en: { remembered: (n, t) => `Remembered “${n}”${t ? ` (${t})` : ""}.`, dup: "You already had that note — nothing new was saved.", undo: "Undo",
+  undone: "Undone — not remembered.", forgot: "Okay — I've forgotten that note.", undoAria: "Undo — forget the note I just saved" },
+ ms: { remembered: (n, t) => `Diingat: “${n}”${t ? ` (${t})` : ""}.`, dup: "Nota itu dah ada — tiada yang baru disimpan.", undo: "Batal",
+  undone: "Dibatalkan — tidak diingat.", forgot: "Okey — saya dah lupakan nota itu.", undoAria: "Batal — lupakan nota yang baru disimpan" },
+ zh: { remembered: (n, t) => `已记住“${n}”${t ? `（${t}）` : ""}。`, dup: "这条笔记你已经有了——没有新保存。", undo: "撤销",
+  undone: "已撤销——没有保存。", forgot: "好的——我已经忘掉那条笔记。", undoAria: "撤销——忘掉刚保存的笔记" }
+};
+function memoryLang(label) {
+ const l = String(label || "");
+ if (/^(Ingat ini|Simpan: |Batal$)/.test(l)) return "ms";
+ if (/^(记住|保留：|撤销)/.test(l)) return "zh";
+ return "en";
+}
+
+const ACTION_TYPES = ["join_group", "save_pref", "open_maps", "fill_search", "fill_carpool", "undo_pref"];
+const NEEDS_SIGN_IN = ["join_group", "save_pref", "undo_pref"];
+/** Keep only plain strings so stored history can't smuggle anything odd back in. */
+function cleanActions(actions) {
+ if (!Array.isArray(actions)) return [];
+ const s = v => v == null ? null : String(v);
+ return actions.filter(a => a && ACTION_TYPES.includes(a.type))
+  .map(a => ({ type: a.type, label: s(a.label) || a.type, value: s(a.value) || "", confirm: s(a.confirm) }));
+}
+function actionRow(actions) {
+ const row = el("div", "a-actions");
+ actions.forEach(a => {
+  const b = el("button", "chip", a.label); b.type = "button";
+  b.addEventListener("click", () => onAction(a, b, row));
+  row.append(b);
+ });
+ rovingChips(row, "toolbar", "Actions for this reply");
+ return row;
+}
+function onAction(a, btn, row) {
+ if (NEEDS_SIGN_IN.includes(a.type) && !currentUser()) {
+  addEntry({ role: "system", text: "Sign in with your student ID and PIN first, then tap the button again." });
+  openAuthPanel();
+  return;
+ }
+ const question = a.confirm || (a.type === "join_group" ? "Join this ride? You'll be in its group chat and arrange the car together." : null);
+ if (question) showActionConfirm(a, btn, row, question);
+ else runAction(a, btn);
+}
+function showActionConfirm(a, btn, row, question) {
+ const log = $("assistant-log");
+ log.querySelectorAll(".assistant-confirm").forEach(n => n.remove());
+ const box = el("div", "confirm-row assistant-confirm");
+ box.setAttribute("role", "group");
+ box.append(el("span", null, question));
+ const yes = el("button", "button", "Yes, join"); yes.type = "button";
+ if (a.type !== "join_group") yes.textContent = "Yes";
+ const no = el("button", "button outline", "Cancel"); no.type = "button";
+ yes.addEventListener("click", () => withBusy(yes, "Working…", async () => { box.remove(); await runAction(a, btn); }));
+ no.addEventListener("click", () => { box.remove(); addEntry({ role: "system", text: "Cancelled — nothing was changed." }); });
+ box.append(yes, no);
+ row.after(box);
+ log.scrollTop = log.scrollHeight;
+ yes.focus();
+}
+
+async function runAction(a, btn) {
+ let ok = false;
+ await withBusy(btn, "Working…", async () => {
+  try { ok = await performAction(a); }
+  catch (err) { addEntry({ role: "system", text: `Couldn't do that: ${err.message}` }); }
+ });
+ if (ok && (a.type === "join_group" || a.type === "save_pref")) {
+  btn.disabled = true; // done once
+  const group = btn.closest("[data-roving]");
+  if (group) syncRoving(group); // keep the row reachable with Tab
+ }
+}
+
+async function performAction(a) {
+ if (a.type === "join_group") {
+  const g = await joinGroupById(a.value);
+  addEntry({ role: "ai", text: `You're in the ride to **${g.destinationArea}** — ${g.memberCount}/${g.capacity} going. I've opened its group chat in **Rides**.` });
+  minimiseOnSmallScreen();
+  openChat(g);
+  return true;
+ }
+ if (a.type === "save_pref") {
+  const words = MEMORY_WORDS[memoryLang(a.label)];
+  const res = await saveFromAssistant(a.value) || {};
+  if (res.duplicate) { addEntry({ role: "ai", text: words.dup }); return true; }
+  const note = res.note && res.note.text ? res.note.text : a.value;
+  const tags = res.note && Array.isArray(res.note.tags) ? res.note.tags.map(t => t.label).join(", ") : "";
+  const conflicts = Array.isArray(res.conflicts) && res.conflicts.length ? "\n" + res.conflicts.join("\n") : "";
+  const undo = res.note && res.note.id ? [{ type: "undo_pref", label: words.undo, value: String(res.note.id) }] : [];
+  addEntry({ role: "ai", text: words.remembered(note, tags) + conflicts, actions: undo });
+  return true;
+ }
+ if (a.type === "undo_pref") {
+  const res = await api(`/ai/preferences/${encodeURIComponent(a.value)}`, { method: "DELETE" });
+  if (typeof renderAll === "function") renderAll(res);
+  addEntry({ role: "ai", text: MEMORY_WORDS[memoryLang(a.label)].forgot });
+  return true;
+ }
+ if (a.type === "open_maps") {
+  const url = safeUrl(a.value);
+  if (url) window.open(url, "_blank", "noopener");
+  else addEntry({ role: "system", text: "That link doesn't look safe to open." });
+  return !!url;
+ }
+ if (a.type === "fill_search") {
+  const [cuisine, budget] = a.value.split("|");
+  if (cuisine) $("cuisine").value = cuisine;
+  if (budget) $("budget").value = budget;
+  minimiseOnSmallScreen();
+  showView("food");
+  $("search-form").requestSubmit();
+  addEntry({ role: "ai", text: "Ran that search in **Food**." });
+  return true;
+ }
+ if (a.type === "fill_carpool") {
+  const [destinationArea, departureDateTime, preferredGroupSize, pickupPoint, returnBy] = a.value.split("|");
+  minimiseOnSmallScreen();
+  showView("rides");
+  openRideSheet({ destinationArea, departureDateTime, preferredGroupSize, pickupPoint, returnBy }, true);
+  addEntry({ role: "ai", text: "I filled in **Start a ride** — check it, then press Start ride. Nothing has been created yet." });
+  return true;
+ }
+ return false;
+}
+
+// ---------- sending ----------
+$("assistant-form").addEventListener("submit", e => { e.preventDefault(); sendToAssistant(); });
+
+/** Send the input box, or `preset` (starter / suggestion chips send exactly their text). */
+async function sendToAssistant(preset) {
+ const input = $("assistant-input"), btn = $("assistant-send");
+ const text = (typeof preset === "string" ? preset : input.value).trim();
+ if (!text || btn.dataset.busy === "1") return;
+ addEntry({ role: "user", text });
+ if (typeof preset !== "string") input.value = "";
+ const key = assistant.key; // the conversation this turn belongs to
+ const log = $("assistant-log");
+ log.querySelectorAll(".a-suggest").forEach(n => n.remove());
+ const typing = el("div", "a-row a-ai a-typing");
+ const bubble = el("div", "a-bubble");
+ const dots = el("span", "dots"); dots.setAttribute("aria-hidden", "true");
+ dots.append(el("i"), el("i"), el("i"));
+ bubble.append(dots, "Thinking…");
+ typing.append(bubble);
+ log.append(typing);
+ log.scrollTop = log.scrollHeight;
+ await withBusy(btn, "…", async () => {
+  try {
+   const body = { text };
+   if (assistant.data.sessionId) body.sessionId = assistant.data.sessionId;
+   const r = await api("/assistant/chat", { method: "POST", body }) || {};
+   typing.remove();
+   if (assistant.key !== key) return; // signed in/out while waiting: don't mix histories
+   if (typeof r.sessionId === "string") assistant.data.sessionId = r.sessionId;
+   addEntry({ role: "ai", text: r.reply || "(no reply)", actions: cleanActions(r.actions), suggestions: strList(r.suggestions), usedNotes: strList(r.usedNotes) });
+   if (cleanActions(r.actions).some(a => a.type === "undo_pref") && typeof refreshPrefs === "function") refreshPrefs();
+   if ($("assistant-panel").hidden) setAssistantDot(true);
+  } catch (err) {
+   typing.remove();
+   if (err.status === 401) { addEntry({ role: "system", text: "Your session expired — sign in again. You can keep chatting as a guest." }); return; }
+   if (assistant.key === key) addEntry({ role: "system", text: `Assistant unavailable: ${err.message}` });
+  }
+ });
+ if (typeof preset !== "string" || isWideScreen()) input.focus({ preventScroll: true });
+}
+
+$("assistant-reset").addEventListener("click", () => withBusy($("assistant-reset"), "Starting…", async () => {
+ let sid = null, problem = null;
+ try {
+  const r = await api("/assistant/reset", { method: "POST", body: {} });
+  sid = typeof r === "string" ? r.trim() : r && typeof r.sessionId === "string" ? r.sessionId : null;
+ } catch (err) { problem = err.message; }
+ assistant.data = { sessionId: sid, entries: [] };
+ saveAssistantStore();
+ renderAssistantLog();
+ if (problem) addEntry({ role: "system", text: `Started fresh on this device (server: ${problem}).` });
+ $("assistant-input").focus();
+}));
+
+// ---------- open / close (#94, #95) ----------
+function setAssistantDot(on) { $("assistant-dot").hidden = !on; $("tabbar-dot").hidden = !on; }
+let assistantOpener = null;
+function assistantToggle(open, opts) {
+ const panel = $("assistant-panel");
+ const show = open !== undefined ? open : panel.hidden;
+ const hadFocus = panel.contains(document.activeElement);
+ if (show && !panel.hidden === show) { if (!(opts && opts.noFocus)) $("assistant-input").focus(); return; }
+ if (show) assistantOpener = document.activeElement;
+ panel.hidden = !show;
+ ["assistant-toggle", "tabbar-ask"].forEach(id => $(id).setAttribute("aria-expanded", String(show)));
+ // the visible "Ask" stays in the accessible name ("Ask the assistant"); aria-expanded says whether it is open
+ $("assistant-toggle").removeAttribute("aria-label");
+ document.body.classList.toggle("assistant-open", show);
+ if (isWideScreen()) store.set("fnf_assistant_open", show); // #95 only remembered on wide screens
+ if (show) {
+  setAssistantDot(false);
+  $("assistant-log").scrollTop = $("assistant-log").scrollHeight;
+  if (!(opts && opts.noFocus)) $("assistant-input").focus();
+ } else if (hadFocus) {
+  (assistantOpener && assistantOpener.isConnected ? assistantOpener : $(isWideScreen() ? "assistant-toggle" : "tabbar-ask")).focus();
+ }
+}
+function minimiseOnSmallScreen() { if (!isWideScreen()) assistantToggle(false); } // never cover what we just opened
+
+$("assistant-toggle").addEventListener("click", () => assistantToggle());
+$("tabbar-ask").addEventListener("click", () => assistantToggle());
+$("assistant-close").addEventListener("click", () => assistantToggle(false));
+$("assistant-panel").addEventListener("keydown", e => { if (e.key === "Escape") assistantToggle(false); });
+
+// ---------- start ----------
+store.remove("fnf_assistant_history"); // v1 keys were shared by everyone on this browser
+store.remove("fnf_assistant_session");
+document.addEventListener("fnf:auth", loadAssistantStore); // switching users swaps history (#91)
+loadAssistantStore();
+if (isWideScreen() && store.get("fnf_assistant_open", false) === true) assistantToggle(true, { noFocus: true });
+document.documentElement.classList.remove("assistant-first"); // the real open/closed state has taken over (see <head>)

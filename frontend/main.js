@@ -1,7 +1,7 @@
-import { api,settings } from "./api.js";
+import { api,settings,session,sessionKey } from "./api.js";
 import { foodPages } from "./food.js";
 import { travelPages } from "./travel.js";
-import { esc,icon,errorMarkup,imageFallback } from "./ui.js";
+import { esc,icon,errorMarkup,imageFallback,title } from "./ui.js";
 
 const main = document.getElementById("content");
 const navigation = document.getElementById("navigation");
@@ -14,10 +14,30 @@ const dialog = document.getElementById("confirm");
 const demoMode = settings.mode === "demo";
 const mobile = matchMedia("(max-width:800px)");
 const destinations = [["home","Home","home"],["explore","Explore Food","food"],["rides","Ride Buddies","ride"],["transit","Public Transport","transit"]];
+if (!demoMode) destinations.push(["ride-tools","Ride Board","ride"],["assistant","Assistant","sparkle"],["plan","Outing Planner","transit"],["tastes","My Tastes","food"]);
+const tools = {
+  "ride-tools": ["Ride Board","rides"],
+  assistant: ["Assistant","rides"],
+  plan: ["Outing Planner","plan"],
+  tastes: ["My Tastes","tastes"],
+  account: ["Student account","rides"],
+};
 let current, dispose, toastTimer, previousScroll = 0;
+renderIdentity();
+window.addEventListener("storage",event => { if (event.key === sessionKey) renderIdentity(); });
 const savedUser = localStorage.getItem("food404-student");
 if (["U001","U002","U003"].includes(savedUser)) student.value = savedUser;
-if (!demoMode) document.querySelector(".identity").hidden = true;
+function renderIdentity() {
+  if (demoMode) return;
+  const identity = document.querySelector(".identity");
+  const signedIn = session();
+  identity.innerHTML = signedIn ? '<p class="meta">Signed in as ' + esc(signedIn.studentId) + '</p><button>Sign out</button>'
+    : '<a class="button" href="#account">Student sign-in</a>';
+  if (signedIn) identity.querySelector("button").onclick = async event => {
+    event.currentTarget.disabled = true;
+    try { await api.logout(); } finally { location.reload(); }
+  };
+}
 student.addEventListener("change", () => { localStorage.setItem("food404-student",student.value); render(); });
 function setDrawer(open,restore = true) {
   document.body.classList.toggle("drawer",open);
@@ -76,10 +96,10 @@ function render() {
   const active = () => current === route;
   const routePage = { restaurant:"explore", group:"rides" }[route.name] || route.name;
   navigation.innerHTML = destinations.map(([key,label,graphic]) => '<a title="' + label + '" aria-label="' + label + '" href="#' + key + '"' + (key === routePage ? ' aria-current="page"' : "") + '>' + icon(graphic) + '<span>' + label + '</span></a>').join("");
-  const top = '<div class="topline"><span class="meta">University of Malaya · Off-campus discovery</span>' + (demoMode ? '<span class="badge" title="Fictional restaurants and temporary demo activity">Demo mode</span>' : "") + '</div>';
+  const top = '<div class="topline"><span class="meta">University of Malaya · Off-campus discovery</span>' + (demoMode ? '<span class="badge" title="Fictional restaurants and temporary demo activity">Demo mode</span>' : '<a class="chip" href="?mode=demo">Open Demo mode</a>') + '</div>';
   const markup = html => { if (active()) { main.innerHTML = top + '<div id="page">' + html + '</div>'; imageFallback(main); } };
   const context = {
-    ...route, api, demoMode, user:demoMode ? student.value : settings.prototypeUser, active, toast, confirmation, markup,
+    ...route, api, demoMode, user:demoMode ? student.value : session()?.studentId, active, toast, confirmation, markup,
     root:() => document.getElementById("page"),
     retry:render,
     restore: route.name === "explore" && prior?.name === "restaurant" ? previousScroll : 0,
@@ -88,6 +108,12 @@ function render() {
   dispose = null;
   window.scrollTo(0,0);
   document.title = (destinations.find(item => item[0] === routePage)?.[1] || "Page unavailable") + " · 404 Food Not Found";
+  if (!demoMode && Object.hasOwn(tools,route.name)) {
+    const [label,view] = tools[route.name];
+    const params = new URLSearchParams({embedded:route.name});
+    markup(title(label) + '<iframe class="tools-frame" title="' + esc(label) + '" src="member4.html?' + params + '#' + view + '"></iframe>');
+    return;
+  }
   const page = {...foodPages,...travelPages}[route.name];
   if (!page || !Object.hasOwn({...foodPages,...travelPages},route.name)) { markup('<h1>Page unavailable</h1><a href="#home">Return home</a>'); return; }
   Promise.resolve().then(() => page(context)).then(() => {

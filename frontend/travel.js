@@ -4,23 +4,38 @@ import { esc,icon,href,link,array,pick,empty,loading,errorMarkup,dateLabel,title
 
 const closed = g => ["closed","expired"].includes(String(g.status).toLowerCase());
 const numbers = g => {
-  const count = g.currentMemberCount ?? g.members?.length;
+  const count = g.currentMemberCount ?? g.memberCount ?? g.members?.length;
   const size = g.preferredGroupSize ?? g.capacity;
   return {count,size,remaining:count == null || size == null ? null : Math.max(0,size-count)};
 };
-const member = (g,user) => g.members?.some(m => (m.userId || m) === user) || g.isMember === true;
+const member = (g,user) => (g.members || g.memberUserIds)?.some(m => (m.userId || m) === user) || g.isMember === true;
 const matches = (destinationArea,departureDateTime,userId) => ({destinationArea,departureDateTime,userId});
 function groupCard(g, c) {
   const {count,size,remaining} = numbers(g);
   const id = groupId(g);
-  const joined = member(g,c.user) || g.userId === c.user;
+  const joined = member(g,c.user) || (Boolean(c.user) && (g.userId || g.creatorId) === c.user);
   const unavailable = closed(g) || String(g.status).toLowerCase() === "full" || remaining === 0;
-  return '<article class="panel"><div class="section-head"><h3>' + icon("ride") + ' ' + esc(g.origin || "University of Malaya") + ' → ' + esc(g.destinationArea || "Destination unavailable") + '</h3><span class="badge">' + esc(g.status || "Status unavailable") + '</span></div><p>' + esc(dateLabel(g.departureDateTime)) + ' · Malaysia time</p><p class="meta">' + (count == null || size == null ? "Capacity unavailable" : esc(count + " / " + size + " members · " + remaining + " places left")) + '</p>' + (g.compatibilityExplanation ? '<p class="meta">' + esc(g.compatibilityExplanation) + '</p>' : '') + (id ? joined ? '<a class="button" href="' + href("group",id) + '">Open group</a>' : '<button type="button" class="primary" data-join="' + esc(id) + '"' + (unavailable ? ' disabled' : '') + '>' + (unavailable ? "Unavailable" : "Join group") + '</button>' : '') + '</article>';
+  return '<article class="panel"><div class="section-head"><h3>' + icon("ride") + ' ' + esc(g.origin || "University of Malaya") + ' → ' + esc(g.destinationArea || "Destination unavailable") + '</h3><span class="badge">' + esc(g.status || "Status unavailable") + '</span></div><p>' + esc(dateLabel(g.departureDateTime)) + ' · Malaysia time</p><p class="meta">' + (count == null || size == null ? "Capacity unavailable" : esc(count + " / " + size + " members · " + remaining + " places left")) + '</p>' + ((g.compatibilityExplanation || g.whyMatched) ? '<p class="meta">' + esc(g.compatibilityExplanation || g.whyMatched) + '</p>' : '') + (id ? joined ? '<a class="button" href="' + href("group",id) + '">Open group</a>' : '<button type="button" class="primary" data-join="' + esc(id) + '"' + (unavailable ? ' disabled' : '') + '>' + (unavailable ? "Unavailable" : "Join group") + '</button>' : '') + '</article>';
 }
 async function rides(c) {
   const area = c.params.get("area") || "";
-  c.markup(title("Find your ride.","Same destination. Similar time. Shared journey.") + '<p class="muted">Students coordinate here and arrange their own transportation.</p><div class="two"><form id="ai" class="panel stack"><h2>' + icon("sparkle") + ' AI ride assistant</h2><label>Describe your trip<textarea name="request" rows="3" required maxlength="1000" placeholder="Find a group going to SS2 tomorrow around 7 PM with three other students."></textarea></label><div><button>Interpret request</button></div><div class="status" aria-live="polite"></div></form><form id="create" class="panel stack"><h2>Create a request</h2><label>Destination area<input required name="area" maxlength="120" value="' + esc(area) + '" placeholder="e.g. SS2"></label><div class="fields"><label>Departure date<input type="date" name="date" min="' + malaysiaInput().slice(0,10) + '" required></label><label>Departure time (Malaysia)<input type="time" name="time" required></label></div><label>Total group size, including you<input type="number" name="size" min="2" value="4" required></label><div><button class="primary">Create request</button></div><div class="status" aria-live="polite"></div></form></div><section class="stack"><h2>Find compatible groups</h2><form id="match" class="fields panel"><label>Destination area<input name="area" maxlength="120" value="' + esc(area) + '" placeholder="Any area"></label><label>Departure (Malaysia time)<input type="datetime-local" name="departure"></label><div class="actions"><button class="primary">Find groups</button><button type="reset">Show all</button></div></form><div id="groups" class="stack" aria-live="polite"></div></section>');
+  c.markup(title("Find your ride.","Same destination. Similar time. Shared journey.") + '<p class="muted">Students coordinate here and arrange their own transportation.</p>' + (!c.demoMode ? '<p><a class="button" href="#ride-tools">Open Ride Board</a></p>' : '') + '<div class="two"><form id="ai" class="panel stack"><h2>' + icon("sparkle") + ' AI ride assistant</h2><label>Describe your trip<textarea name="request" rows="3" required maxlength="1000" placeholder="Find a group going to SS2 tomorrow around 7 PM with three other students."></textarea></label><div><button>Interpret request</button></div><div class="status" aria-live="polite"></div></form><form id="create" class="panel stack"><h2>Create a request</h2><label>Destination area<input required name="area" maxlength="120" value="' + esc(area) + '" placeholder="e.g. SS2"></label><div class="fields"><label>Departure date<input type="date" name="date" min="' + malaysiaInput().slice(0,10) + '" required></label><label>Departure time (Malaysia)<input type="time" name="time" required></label></div><label>Total group size, including you<input type="number" name="size" min="2" value="4" required></label><div><button class="primary">Create request</button></div><div class="status" aria-live="polite"></div></form></div><section class="stack"><h2>Find compatible groups</h2><form id="match" class="fields panel"><label>Destination area<input name="area" maxlength="120" value="' + esc(area) + '" placeholder="Any area"></label><label>Departure (Malaysia time)<input type="datetime-local" name="departure"></label><div class="actions"><button class="primary">Find groups</button><button type="reset">Show all</button></div></form><div id="groups" class="stack" aria-live="polite"></div></section>');
   const root = c.root();
+  if (!c.demoMode && !c.user) {
+    root.insertAdjacentHTML("afterbegin", '<form id="ride-signin" class="panel fields"><label>Student ID<input name="studentId" autocomplete="username" required></label><label>Six-digit PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{6}" required></label><div><button class="primary">Sign in</button></div><p class="meta"><a href="#account">Register or reset your PIN</a></p><div class="status" aria-live="polite"></div></form>');
+    const signin = root.querySelector("#ride-signin");
+    signin.onsubmit = async event => {
+      event.preventDefault();
+      const button = signin.querySelector("button");
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        await c.api.login({studentId:pick(signin,"studentId"),pin:pick(signin,"pin")});
+        if (c.active()) location.reload();
+      } catch (error) { signin.querySelector(".status").innerHTML = errorMarkup(error); }
+      finally { button.disabled = false; }
+    };
+  }
   const create = root.querySelector("#create");
   const listing = root.querySelector("#groups");
   const filter = root.querySelector("#match");
@@ -33,6 +48,7 @@ async function rides(c) {
       if (!c.active() || version !== sequence) return;
       listing.innerHTML = items.length ? items.map(group => groupCard(group,c)).join("") : empty("No groups found. Try a different time or create a request.");
       for (const button of listing.querySelectorAll("[data-join]")) button.onclick = async () => {
+        if (!c.user) { c.toast("Sign in to join a ride."); return; }
         button.disabled = true;
         try {
           if (!(await c.confirmation()) || !c.active()) return;
@@ -60,6 +76,7 @@ async function rides(c) {
     try {
       const data = await c.api.interpret(pick(ai,"request"));
       if (!c.active()) return;
+      if (data?.manualFallback && !data.destinationArea && !data.departureDateTime) throw new Error(data.message || "Enter your trip manually.");
       if (data?.destinationArea) create.elements.area.value = data.destinationArea;
       if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(data?.departureDateTime || "")) {
         create.elements.date.value = data.departureDateTime.slice(0,10);
@@ -78,6 +95,7 @@ async function rides(c) {
     const destinationArea = pick(create,"area");
     const departureDateTime = pick(create,"date") + "T" + pick(create,"time");
     const preferredGroupSize = Number(pick(create,"size"));
+    if (!c.user) { status.textContent = "Sign in to create a request."; return; }
     if (!destinationArea || departureDateTime <= malaysiaInput() || !Number.isInteger(preferredGroupSize) || preferredGroupSize < 2) {
       status.innerHTML = errorMarkup(new Error("Enter an area, future Malaysia departure date and time, and a group size of at least two.")); return;
     }
@@ -113,9 +131,9 @@ async function group(c) {
     if (next !== lastGroup) {
       lastGroup = next;
       const {count,size} = numbers(g);
-      roster.innerHTML = '<details open><summary><strong>Group information</strong></summary><p>' + esc(dateLabel(g.departureDateTime)) + ' · Malaysia time</p><p>' + esc(g.status || "Status unavailable") + (count != null ? " · " + esc(count) + (size != null ? "/" + esc(size) : "") + " members" : "") + '</p><ul>' + array(g.members).map(m => '<li>' + esc(m.displayName || m.userId || m) + '</li>').join("") + '</ul></details>';
+      roster.innerHTML = '<details open><summary><strong>Group information</strong></summary><p>' + esc(dateLabel(g.departureDateTime)) + ' · Malaysia time</p><p>' + esc(g.status || "Status unavailable") + (count != null ? " · " + esc(count) + (size != null ? "/" + esc(size) : "") + " members" : "") + '</p><ul>' + array(g.members || g.memberUserIds).map(m => '<li>' + esc(m.displayName || m.userId || m) + '</li>').join("") + '</ul></details>';
     }
-    const allowed = !closed(g) && (member(g,c.user) || g.userId === c.user);
+    const allowed = !closed(g) && (member(g,c.user) || (Boolean(c.user) && (g.userId || g.creatorId) === c.user));
     form.hidden = leave.hidden = !allowed;
     if (!allowed) { thread.replaceChildren(); status.textContent = closed(g) ? "This group is closed." : "Join from Ride Buddies to access this chat."; }
     return allowed;
@@ -130,7 +148,7 @@ async function group(c) {
       if (stopped || !c.active()) return;
       poll = membership(data);
       if (!poll) return;
-      const items = [...new Map(array(await c.api.messages(c.id,c.user),"messages").map(m => [messageKey(m),m])).values()]
+      const items = [...new Map(array(await c.api.messages(c.id,c.user),"messages").map(m => ({...m,userId:m.userId || m.senderId,createdAt:m.createdAt || m.sentAt})).map(m => [messageKey(m),m])).values()]
         .sort((a,b) => Date.parse(a.createdAt || a.timestamp) - Date.parse(b.createdAt || b.timestamp));
       if (stopped || !c.active()) return;
       const signature = JSON.stringify(items);
@@ -189,7 +207,7 @@ async function transit(c) {
     try {
       const data = await c.api.transit({origin,destination});
       if (!c.active()) return;
-      const steps = array(data?.steps);
+      const steps = array(data?.steps).map(step => typeof step === "string" ? {instruction:step} : step);
       const duration = data?.estimatedDurationMinutes ?? data?.durationMinutes;
       result.innerHTML = '<div class="panel"><h2>Journey summary</h2><p>' + esc(data?.summary || (steps.length ? "Available transit steps are shown below." : "Detailed transit guidance is unavailable.")) + '</p>' + (duration != null ? '<p>Estimated duration: ' + esc(duration) + ' minutes</p>' : '') + (steps.length ? '<ol class="timeline">' + steps.map(step => '<li>' + icon(String(step.mode).toLowerCase() === "walk" ? "walk" : "transit") + '<strong>' + esc([step.mode,step.routeNumber].filter(Boolean).join(" · ") || "Journey step") + '</strong><p>' + esc([step.instruction,step.boardingPoint,step.transferPoint].filter(Boolean).join(" · ")) + '</p></li>').join("") + '</ol>' : '') + (link(data?.directionsUrl,"Open Google Maps directions") || fallback) + '</div>';
     } catch (error) {

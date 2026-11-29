@@ -1,0 +1,1292 @@
+# MEMBER 2 IMPLEMENTATION PLAN — Food Discovery Engine
+
+**Project:** 404 Food Not Found (WIX1002 FOP Hackathon, UM)
+**Owner:** Member 2 — Restaurant data collection, processing, classification, filtering, sorting, recommendation
+**Plan version:** 1.4 — 29 Nov 2026 (Framework V3 + official hackathon requirements, Section 0.6 + **lecture topic map, Section 0.7**)
+**Put this file in the repo at:** `docs/MEMBER2_IMPLEMENTATION_PLAN.md`. ILMUCode, Claude and Codex should all read it before touching Member 2 code.
+
+> **Status tags used everywhere in this file**
+> - **[CONFIRMED]**: in the official FOP requirements or an approved team decision.
+> - **[PROPOSED]**: an implementation detail from this plan. Change it only after the team agrees.
+> - **[UNVERIFIED]**: real-world data, or external access nobody has tested yet.
+>
+> **Honesty note.** v1.0 was written before the repo was available. In v1.1 the repo **was** inspected (Section 2) and the origin/compound geometry was desk-checked against OSM (Section 0.5). **No restaurant extraction and no Google request has been executed yet.** Restaurant counts are unknown until Phase 2–3. All restaurant examples are fictional.
+
+---
+
+## 0. How to use this plan (the AI tool workflow)
+
+| Role | Tool | What it does | What it must NOT do |
+|---|---|---|---|
+| Planner / debugger | Claude (chat) or Claude Code | Analyses requirements, designs algorithms, explains bugs from logs/diffs you paste | Edit the repo while ILMUCode is working on the same files |
+| **Primary implementer** | **ILMUCode** | Writes Java, runs `mvn`, runs the Overpass collector, creates data files, writes tests | Change shared files (`pom.xml`, `application.properties`, `TEAM_API_CONTRACT.md`) without your OK |
+| Independent reviewer | Codex / ChatGPT | Reviews each phase's diff against Section 22's checklist; finds bugs and compliance breaks | Write the feature itself (it would be grading its own work) |
+| Source of truth | GitHub | `feature/restaurant` → PR → reviewed → `main` | — |
+
+**One writer at a time.** Only ILMUCode writes into the repo. Claude and Codex get *copies* (pasted code, diffs, logs) and give advice. You copy that advice back into ILMUCode.
+
+**Per-phase loop (repeat for every phase in Section 21):**
+1. Paste the **Master rules** (Section 21.0), then that phase's prompt, into ILMUCode.
+2. ILMUCode implements, then shows: the diff, `mvn test` output and the phase's demo command output.
+3. You run the demo command yourself and check the **Definition of Done**.
+4. Commit: `git commit -m "M2-P<n>: <summary>"`.
+5. Paste the diff into Codex with the **review prompt** (Section 22.2). Fix anything it marks HIGH.
+6. If something breaks and ILMUCode loops twice without fixing it, paste the error and the relevant file into Claude with the **debug prompt** (Section 22.3).
+
+---
+
+## 0.5 What changed in v1.1–v1.2 (Framework V2 → V3, 29 Nov) — these rules override anything older below
+
+| # | Change | Old (v1.0 / Framework V1) | New (Framework V2/V3 + updated team docs) | Status |
+|---|---|---|---|---|
+| A1 | Number of origins | 5 gates | **7 origins**: G01–G05 main gates + **G06 KK13 entrance** + **G07 KK9 entrance**. All `BOUNDARY_AND_ORIGIN`, 5 km each | Accepted by Member 2; team to confirm |
+| A2 | Origin file / class | `um_gates.txt`, `Gate` | **`reference_points.txt`**, **`ReferencePoint`** (`ReferencePoint[]` + `pointCount`) | V2 + File Allocation p.6 |
+| A3 | Never hardcode the count | "5" in loops | Loop to `pointCount`; arrays sized `pointCount`; only `enabled` + `BOUNDARY_AND_ORIGIN` points build the 5 km union | V2 §06, Allocation p.6 |
+| A4 | "All Gates" | `ALL_GATES` | **`ALL_ORIGINS`**; request field **`originId`** (G01–G07) | V2 §03, Blueprint 6.1 |
+| A5 | Exclusion zones | UM only | **Four hard exclusion compounds (`EXCLUDE_ALL`): UM `relation/4046604`, KK13 `relation/14114109`, KK9 `relation/17087779`, UMMC/PPUM `relation/13327861`.** No restaurant, café, cafeteria, beverage shop or other dining outlet inside **or on** any of these boundaries enters the master dataset | **CONFIRMED (Framework V3)** |
+| A6 | UMMC/PPUM role | — | **Exclusion mask only — never a coverage origin.** The entire compound is excluded; no per-outlet classification inside it | **CONFIRMED (Framework V3)** |
+| A14 | Where exclusion happens | Java only | **Optional** Overpass area subtraction during collection (only after it is validated against the four polygons); **Java polygon validation is always the final authority** | **CONFIRMED (Framework V3)** |
+| A16 | Boundary uncertainty | Within 15 m of an edge → excluded | **Three statuses:** inside or on (≤ 1 m) a compound → `EXCLUDED`; **outside but ≤ `reviewBufferM` (default 15 m) from any compound edge → `MANUAL_REVIEW`** (kept in a review queue, hidden from search until a human decides); further away → `ACCEPTED` (candidate for the next filters). Every record is checked against **all four** compounds before a status is chosen. `reviewBufferM` is a setting, tuned after measuring real data (Phase 3a distance bands) | **DECIDED by Member 2, 29 Nov 19:21** |
+| A15 | Origin coordinates | G01/G02/G05 provisional (V2) | **All seven OSM-supported working values** (V3). G01 = way bounding-box centre; G02–G07 = OSM nodes. Store source, coordinate method, status and access separately; access is **not** verified | **CONFIRMED (Framework V3)** |
+| A12 | Ratings | — | **External rating retrieval is not Member 2 scope.** M2 never calls Google for ratings and stores no ratings; the rating filter only reads Member 3's `RatingProvider` abstract class (stub → UNKNOWN until M3 delivers) | **CONFIRMED** |
+| A13 | Search request field | `gateId` | **`originId`** (G01–G07) | **CONFIRMED by Member 1 side (29 Nov)** |
+| A7 | File / class names | `GeoUtils`, `DatasetBuilder`, `OverpassClient` | **`GeographyUtils`**, **`DatasetImporter`**, **`OpenStreetMapService`** (+ `PlacesApiService`, `RestaurantClassifier`, `DestinationZone`, `SearchCriteria`, `RestaurantMatch`) | File Allocation p.6 |
+| A8 | Food Discovery AI endpoint | `/api/restaurants/ai-search` | **`POST /api/ai/interpret`** (food intent; shared AIHelper by Member 4) | V2 §10 |
+| A9 | External rating endpoint | Member 2 / Places | **Member 3** (now written in Job Scope too) | Job Scope updated |
+| A10 | Access info per origin | — | Store `accessNote` (G03 foot=no; G04 Mo–Fr 06:00–23:59; G06/G07 private). Transport (M3) / carpool (M4) may pick a different departure point | V2 amendment |
+| A11 | AI logging | — | Log user-visible AI replies under the course rule; never secrets or precise location | V2 §10 |
+
+**Coordinate register (Framework V3 — final working values):**
+
+| ID | Name | Lat | Lon | OSM source | Coordinate method | Access note (not verified) |
+|---|---|---|---|---|---|---|
+| G01 | KL Gate | 3.118731 | 101.662779 | `way/1215689958` "UM KL Gate" | WAY_BBOX_CENTRE | unknown; verify |
+| G02 | PJ Gate | 3.115883 | 101.651250 | `node/12677971680` "Petaling Jaya Gate" | NODE | reported permissive |
+| G03 | Jalan Elmu | 3.1188131 | 101.6511739 | `node/478454242` | NODE | OSM foot=no; bicycle=no |
+| G04 | Section 16 | 3.1211717 | 101.6485602 | `node/9510336360` | NODE | OSM Mo–Fr 06:00–23:59; verify |
+| G05 | Damansara | 3.135996 | 101.657700 | `node/5382882088` "Damansara Gate" | NODE | reported permissive |
+| G06 | KK13 entrance | 3.1188943 | 101.6389443 | `node/7241062109` | NODE | private; outbound one-way candidate |
+| G07 | KK9 entrance | 3.1202122 | 101.6462188 | `node/10157359277` | NODE | private; exact resident entrance still to check |
+
+UMMC/PPUM is **not** in this register — it is an exclusion compound only.
+
+**Compound geometry check (OSM, 29 Nov):**
+- `relation/14114109` = "Kolej Kediaman Ke-13 Universiti Malaya" (KK13, operator UM). G06 lies on/inside both KK13 and UM outlines → **KK13 is already one of the small pieces of the UM relation**; listing it separately is harmless.
+- **KK9 compound = `relation/17087779` "Kolej Kediaman Tun Syed Zahiruddin (KK9)"**. *Correction (checked against the exported GeoJSON, 19:10):* the KK9 ring is **also piece 1 of the UM relation** — my earlier ray-cast said G07 was outside UM only because G07 sits exactly on a KK9 boundary vertex, where point-in-polygon is unreliable. Listing KK9 separately is still correct (V3) and harmless. Lesson for the code: always combine point-in-polygon with the 15 m edge-distance check.
+- Exported `data/raw/um_compounds.geojson` (29 Nov, 10:58 UTC): UM = MultiPolygon with 5 pieces (KK9 ring, a small plot west of KK13, the plot that forms UMMC's hole, the main campus, KK13); UMMC = outer ring + 1 inner hole (the hole is UM land, so it stays excluded via UM); KK13 and KK9 = 1 ring each.
+- UMMC/PPUM `relation/13327861` is a separate hospital shape (most of it outside the UM outline) → needs its own exclusion polygon; **the entire compound is excluded** (A5/A6).
+
+---
+
+## 0.6 Official hackathon requirements (supplied 29 Nov 19:31) — highest priority, override everything else
+
+| # | Official requirement | How Member 2 meets it | Gap fixed in v1.3 |
+|---|---|---|---|
+| H1 | **Demonstrate** all topics Week 1 (fundamentals) → Week 10 (classes); code beyond the syllabus is allowed | Each lecture topic is mapped to concrete Member 2 code (Section 0.7) | **Rule 13:** every W1–W10 topic must be *visibly* used; extra Java features are allowed but must not replace a required one (arrays, Scanner, PrintWriter/BufferedReader, classes) and must not hide a Collection |
+| H2 | ≥ 10 Java classes | Member 2 alone has 20+ | — |
+| H3 | **Text menu that reads input with `Scanner`; menus + business rules for every user role** | `RestaurantConsole` | **Moved to Phase 4 (mandatory, not optional).** It exposes `run(Scanner in)` so the team's single main menu can call it with **one shared Scanner** |
+| H4 | Plain arrays + separate `int` counter per array; loops for searching, adding, deleting | All stores `X[] + xCount`; hand-written search/add/remove loops | **Rule 14:** also in tests; delete = shift-left loop + `count--` |
+| H5 | Save **all** application data to `.txt`, reload on restart; document formats; save generated reports to file | Section 20 TXT formats; quality report, review queue, rejected list all `.txt` | **Raw Overpass response now saved as `.txt`** (was `.tsv`). The GeoJSON is a developer-supplied *source download*, converted by Java into `campus_boundary.txt` |
+| H6 | Clear names, consistent indentation, **comment each class and key method**; compiles and runs in NetBeans/other IDE | Maven project (NetBeans opens it directly) | **Rule 12:** Javadoc on every class and every public/key method |
+| H7 | **AI: one `AIHelper` with `String ask(String prompt)`; `java.net.HttpURLConnection`; build/parse JSON with `indexOf`/`substring`, no external library** | AIHelper is coordinated by Member 4; Member 2 only calls `ask()` | **Rule 15** for any Member 2 HTTP/JSON (Overpass, Places): same restrictions |
+| H8 | **API key read from `config.txt`**, never in source/GitHub; setup instructions for evaluator | — | **Conflict:** repo has `config.example.properties` and `.gitignore` ignores `config.properties` but **not `config.txt`** → team must add `config.txt` to `.gitignore` + `config.example.txt` (Section 25 msg 8). Places key (Phase 7) also from `config.txt` |
+| H9 | **`AIHelper` throws `AIServiceException` when key/internet unavailable; caller catches, shows clear fallback, program keeps working** | Phase 8 | **Rule 16:** Member 2 code that calls `ask()` must catch `AIServiceException` → manual search still works |
+| H10 | **Save every AI reply shown to a user in `ai_log.txt`** | Phase 8 | **Rule 16:** if AIHelper doesn't log, `FoodIntentService` appends `timestamp|feature|reply` (no secrets, no precise location) |
+| H11 | Inheritance, polymorphism, custom exceptions — optional but assessed: abstract parent + ≥ 2 subclasses, overridden methods; invalid input never crashes | `RestaurantFilter` (abstract) + 5 subclasses; `RatingProvider` also an abstract class (+ `NoRatingProvider`, Member 3's subclass later); `DatasetException`, `InvalidPreferenceException`, `RestaurantNotFoundException` | Abstract classes chosen because they match the rubric wording, not because interfaces are banned |
+| H12 | ILMUCode recommended | Primary implementer | — |
+
+---
+
+## 0.7 Lecture topic map (WIX1002 W1–W10 notes, supplied 29 Nov 19:55) — make each topic visible
+
+The official rule is *demonstrate* W1–W10; extra Java is allowed. So every topic below must appear somewhere in Member 2 code (and can be pointed to in the report/video). Notes: the W7 and W8 files supplied are the Chapter 6 *Methods* slides again; the **Arrays chapter (Ch 5, likely W5) was not supplied** — arrays are covered anyway by the official plain-array rule.
+
+| Lecture | Topic in the slides | Where it appears in Member 2 code |
+|---|---|---|
+| W1 Ch1 | Problem solving, algorithm, pseudocode, flowchart; one class per file, file name = class name; indentation | Plan Sections 10–16 pseudocode → reuse as report flowcharts; one public class per `.java` file |
+| W2 Ch2 | Variables, **constants** (`final`), primitive types, operators, **type casting**, `Scanner` input, `System.out`, **documentation comments**, `Random` | `static final double DEFAULT_RADIUS_KM = 5.0`; `(int)` rounding of metres; Javadoc on every class; `RestaurantConsole` reads with `Scanner` (`Random` not needed by M2 — fine if another member shows it) |
+| W3 Ch3 | `if`/`else`, multiway if-else, **`switch`**, relational/logical operators, **String comparison (`equals`, `compareTo`)** | Menu choice via `switch (choice) { case 1: … }`; tri-state filter logic with `&&`/`||`; name tie-break uses `compareToIgnoreCase` |
+| W4 Ch4 | `while`, `do-while`, `for`, **sentinel-controlled loop**, `break`/`continue`, off-by-one awareness | Console `do { … } while (choice != 0)` (sentinel 0); `continue` to skip ineligible restaurants; `break` when a hard filter fails |
+| (Ch5) | Arrays (not supplied) | `Restaurant[] + restaurantCount`, `ReferencePoint[] + pointCount`, ring `double[]` arrays; search/add/delete loops |
+| W6–W8 Ch6 | Methods, parameters, return values, **static methods**, local variables, **reference types** (arrays/objects passed by reference), **Precondition / Postcondition comments** | `GeographyUtils.haversineKm(...)` static; arrays passed into sort/filter methods; **key methods' Javadoc includes `Precondition:` and `Postcondition:` lines, exactly like the lecture style** |
+| W9 Ch7 | File I/O: **`PrintWriter`** to write, **`Scanner`/`BufferedReader`** to read, `File` class (`exists`, `canRead`, `canWrite`), `FileNotFoundException`, `IOException`, end-of-file check | All `.txt` writers use `PrintWriter`; readers use `BufferedReader` (`readLine() != null` = EOF); check `file.exists()`/`canRead()` before loading → `DatasetException` with a clear message |
+| W10 Ch8 | Classes/objects, instance variables, **encapsulation** (`private` + accessor/mutator), **constructors** (no-arg, parameterised, **copy constructor**), **`this`**, **`static` variables**, **`toString`**, **`equals`**, **method overloading**, **wrapper classes** (`Integer.parseInt`, `Double.parseDouble`), packages | `Restaurant`/`ReferencePoint` private fields + getters/setters; `ReferencePoint(ReferencePoint other)` copy constructor; `toString()` for console display; `equals()` comparing IDs; overloaded `nearestOrigin(lat, lon)` / `nearestOrigin(lat, lon, accuracyM)`; `Double.parseDouble` when reading TXT; package `com.foodnotfound.*` |
+| Beyond W10 (allowed, assessed as optional) | Inheritance, abstract classes, polymorphism, custom exceptions | `RestaurantFilter` hierarchy, `RatingProvider` hierarchy, 3–4 custom exceptions |
+
+---
+
+## 1. Source analysis and requirements reconciliation
+
+### 1.1 Sources read for this plan
+
+| # | Source | Used for |
+|---|---|---|
+| S1 | FOP Project Report Template (official) | Mandatory coding rules, report and video contents |
+| S2 | **Member 2 Food Discovery Engine Framework (29 Nov, finalised)** | Latest functional design baseline |
+| S3 | Team Job Scope & Timeline (25 Nov) | Operational ownership, checkpoints |
+| S4 | Team File Allocation | File ownership, branches, shared files |
+| S5 | AI Integration Framework | AIHelper rule, Scanner console, Food Discovery AI (P0) |
+| S6 | Revised Project Blueprint (25 Nov) | Business context, REST list, class/file suggestions |
+| S7 | Your two notes (priority order + master prompt) | Precedence rules, technical safeguards |
+| S2″ | **Member 2 Framework V3** (29 Nov) | **Current Member 2 baseline** (replaces V1 and V2): seven OSM-supported origins, four full exclusion compounds |
+| S3′/S4′/S6′ | Job Scope, File Allocation, Blueprint — "Member2_Updated" versions | Member 2 rows updated to V2; other members unchanged |
+
+**Official hackathon requirements** (core requirements, AI integration, class design) were supplied on 29 Nov 19:31 → Section 0.6. Still not supplied: the Member 3 Review Intelligence/Community Feedback notes.
+
+### 1.2 Precedence order [CONFIRMED by you]
+
+1. Official FOP / hackathon requirements (S1). Always wins.
+2. Finalised Member 2 framework (S2).
+3. Actual repository contracts (classes and interfaces that already exist).
+4. Job Scope + File Allocation (S3, S4), except where S2 revised them.
+5. AI Integration Framework (S5).
+6. Blueprint (S6). Context only.
+
+**Rule for every AI tool:** if two sources conflict and the order above doesn't settle it, **stop and report the conflict**. Don't silently pick one.
+
+### 1.3 Conflict register
+
+| # | Topic | Older source says | Latest (wins) | Action |
+|---|---|---|---|---|
+| C1 | Coverage radius | 10 km from one UM centre; then 5 km from 5 gates | **5 km from any of 7 origins** (V2/V3) | Use the 7-origin union. AI Framework still says 10 km — Framework V3 wins |
+| C2 | Reference point | Single UM centre / 5 gates | **Seven origins G01–G07** in `reference_points.txt` | Section 0.5 |
+| C3 | Origin selection | Fixed | **Automatic nearest origin + manual override + All Origins** | `POST /api/origin/nearest-gate` (path kept from V2) |
+| C4 | Member numbering | S6 & S5: M1=backend, **M2=filtering + carpool + transport**, M3=AI/APIs, M4=frontend | S3/S4: **M1=frontend, M2=restaurant data, M3=reviews+transport, M4=carpool+AI** | Use S3/S4. **Ignore S6's CarpoolManager/TransportationManager for Member 2** |
+| C5 | Who owns Restaurant model, FileManager, DatasetImporter | S6: Member 1 | S4: Restaurant.java = **Member 2**. FileManager unassigned | M2 owns all restaurant files. Ask the team who owns shared `FileManager` (see D10) |
+| C6 | External rating endpoint | S3: "Member 2 / Places integration" | S2: **Member 3** | M2 only *consumes* a `RatingProvider` abstract class |
+| C7 | Review-derived labels | S5: general AI | **Member 3** | M2 stores factual labels only |
+| C8 | Photos | S6: shown on details | **Outside M2 scope (max 5, M3)** | No photo fields in Restaurant |
+| C9 | Food classification | "cuisine filter" | **Multi-dimensional, 6 primary + secondary** | Section 14 |
+| C10 | Collection script | S4: `scripts/collect_osm_restaurants.py` | S1: **Java only for logic + file I/O** | Write the collector **in Java**. Python is optional dev help only with lecturer approval |
+| C11 | Sample data file | S4: `data/restaurants_osm_sample.csv` | S2: `restaurants.txt` | Production = `data/restaurants.txt`. The CSV may stay as a raw dev artefact |
+| C12 | AI endpoint | S3: `/api/ai/interpret-carpool` (M4); S6: `/api/ai/interpret` | V2: food intent through shared AIHelper | **`POST /api/ai/interpret`** (V2 §10); M2 validates, M4 owns `AIHelper.ask()` — agree final path with M4 |
+| C13 | Config file name | S4/repo: `config.example.properties` | **Official requirement H8: `config.txt`** | Use `config.txt` (gitignored) + `config.example.txt` (placeholders). Team fix needed in `.gitignore` |
+| C14 | Entry class | S6: `Main.java` | S4: `FoodNotFoundApplication.java` | Follow the repo |
+| C15 | Planning horizon | S5: rides up to 14 days ahead | — | M4's concern. Not M2 |
+| C16 | Feedback form / chatbot (Q9) | — | Desired; **owner not decided** | Out of M2 V1 unless the team assigns it |
+| C17 | UMMC/PPUM | Treated differently in earlier drafts | **Entire compound is a hard exclusion** (V3) | `EXCLUDE_ALL` (A5/A6); circulate V3 to the team |
+| C18 | Search request field | `gateId` (V2 example) | **`originId`** — confirmed | Use `originId` only |
+| C19 | Overpass output format | V2 template shows `[out:json]` | This plan uses `[out:csv]` | Implementation detail only — same union, same tags, avoids JSON parsing (R6). Keep CSV |
+| C20 | Repo starter `Restaurant` | `id`, single `cuisine`, `priceLevel`, `externalRating` | V2 data model | Keep `id`/`getId()` (value = stable restaurantId); keep `cuisine` as display text + add `cuisines[]`; remove `priceLevel`/`externalRating*` in Phase 3a after telling the team |
+
+### 1.4 Unsupported assumptions to watch for (AI tools often make these)
+
+- "OSM has prices": it almost never does → **most restaurants will be price-unknown** (see risk R3).
+- "Overpass returns every restaurant": it doesn't. Report *observed* coverage only.
+- "`out center` = restaurant entrance": for ways/relations it is the **centre of the bounding box**, which may even lie outside the building.
+- "Google priceLevel = RM band": it isn't. Never convert.
+- "`chinese` cuisine = Malaysian Chinese": the framework says don't assume (decision D3).
+- "`Files.readAllLines()` is fine": it returns a `java.util.List`. Avoid it (Section 6.4).
+
+---
+
+## 2. Current repository assessment
+
+**Done on 29 Nov (replaces Phase 0).** Repo `cypang2007-boop/404-Food-Not-Found`, branch **`feature/restaurant`** (created from `main` @ `1885b97`).
+
+| Item | Finding | Consequence |
+|---|---|---|
+| Build | `backend/pom.xml`, Spring Boot **3.4.2**, `java.version` **17**; deps: web, validation, test | Code must be Java-17-compatible (machine runs JDK 27, Maven 3.10.2 installed; no `mvnw`) |
+| Packages | `com.foodnotfound.{config,controller,model,service}`; **no `exception` package** | Create `com.foodnotfound.exception` (tell team) |
+| Tests | only `HealthControllerTest` | JUnit 5 works |
+| `Restaurant.java` | fields `id, name, address, cuisine, externalRatingSource, mapUrl, latitude, longitude, priceLevel, externalRating` | See C20 |
+| `RestaurantManager` | `new Restaurant[500]` + counter; `add()` throws `IllegalStateException` when full | Make it grow; custom exception |
+| `RestaurantController` | only `GET /api/restaurants` (returns all) | Add paging + Section 19 endpoints |
+| docs | `TEAM_API_CONTRACT.md` (no external-rating / origin / category / zone endpoints), `TEAM_TASK_ALLOCATION.md` (still says **10 km**), `PROVIDER_AND_PRIVACY_RULES.md` | Update in a separate small PR (shared files) |
+| data/scripts | `restaurants_osm_sample.csv`, `collect_osm_restaurants.py` | Leave untouched (Python not used for submitted logic) |
+| ⚠ Line endings | Git (without Windows autocrlf) shows **all 31 files modified** — diff is 100 % CRLF↔LF, zero content | **Never commit these.** Use Git Bash with `core.autocrlf=true`; stage only your own files |
+
+---
+
+## 3. Feasibility assessment and technical risks
+
+| ID | Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|---|
+| R1 | Today (29 Nov) is checkpoint 1 and the code is starting from scratch | Certain | High | Build the **minimum slice** first (Section 23.1). Tell the team honestly what is done |
+| R2 | Origins and compounds are OSM-supported, not surveyed; access unverified | Certain | Medium | Desk-checked 29 Nov (V3). Dataset metadata says `geometryStatus=OSM_SUPPORTED`; never claim survey-level accuracy or verified access |
+| R3 | **OSM price data ≈ empty** → strict budget filter returns nothing | Very high | High | `strictBudget=false` by default. Unknown price → "Budget not verified" partial. Hand-verify prices for 20–40 demo restaurants in `menus.txt` |
+| R4 | Ratings depend on Member 3; Google ratings can't be stored | High | Medium | `RatingProvider` abstract class + `NoRatingProvider` stub. Apply the rating filter last, on a capped candidate set. `ratingCoverageComplete=false` |
+| R5 | Few `cuisine` tags → many unclassified | High | Medium | They still appear under All Food. Use `amenity`/`shop`/`brand` rules. Report the unclassified % honestly |
+| R6 | Lecturer bans Spring's JSON (Jackson) or requires string-based JSON parsing | Unknown | High | Overpass is fetched as **CSV**, so no JSON parsing is needed. AI/Google parsing uses a small hand-written extractor. **Ask the lecturer (D9)** |
+| R7 | Public Overpass server timeout / 429 | Medium | Medium | Retry with backoff, then the manual overpass-turbo export fallback (Section 9.4) |
+| R8 | Google billing/key not set up by 3 Dec | Medium | Low | Places is Phase 7. The app fully works without it |
+| R9 | Teammates code against different JSON | Medium | High | Freeze the contract today (Section 19). Mock JSON for Member 1 |
+| R10 | Two AI tools edit the same files | Medium | High | One-writer rule (Section 0) |
+
+**Feasibility verdict:** the full V1 is feasible by 4 Dec **only if** Places and AI explanation stay small, and the price/rating limits are shown honestly instead of hidden.
+
+---
+
+## 4. Missing information and required verification
+
+| # | Item | Who | Needed by | Blocks |
+|---|---|---|---|---|
+| V1 | Repo structure, Java/Spring version | You (Phase 0) | Today | Everything |
+| V2 | 7 origin coordinates — **done at desk level** (Section 0.5); G07 exact entrance + accessibility of all points still to check | You | 30 Nov | Eligibility, nearest origin |
+| V3 | Exclusion compounds — UM 4046604, KK13 14114109, KK9 17087779, UMMC 13327861 — ✅ decided (all EXCLUDE_ALL); only check the export shows all 4 | You | Today | Compound exclusion |
+| V4 | Real OSM counts (raw, valid, duplicates, campus-excluded, out-of-range, missing name/coords, classified, zone) | ILMUCode (Phase 2–3) | Today | Checkpoint evidence |
+| V5 | Destination zone list + boundaries, shared IDs with Member 4 | You + M4 | 30 Nov | Zones, carpool |
+| V6 | Final JSON contract | All | 30 Nov | Frontend integration |
+| V7 | Google key, billing, quotas, shared `PlacesApiService` with M3 | You + M3 | 2 Dec | Phase 7 |
+| V8 | `AIHelper.ask()` signature and availability (M4) | M4 | 2 Dec | Phase 8 |
+| V9 | Lecturer: Spring/Jackson OK? HttpURLConnection required? Scanner console required? Python helper OK? | Team leader | ASAP | R6, C10 |
+| V10 | Q11 refresh schedule | Team | Later | Not blocking (manual run only) |
+
+### Decisions you need to make (defaults so work isn't blocked)
+
+| # | Decision | Proposed default [PROPOSED] |
+|---|---|---|
+| D1 | Max distance tie-break / boundary | `distance <= 5.0 km` (inclusive, with `1e-9` tolerance) is eligible |
+| D2 | Campus edge buffer | **Decided (A16):** inside or on (≤ `onBoundaryM` = 1 m) → `EXCLUDED`; outside ≤ `reviewBufferM` (15 m, tunable) → `MANUAL_REVIEW`; way/relation centres ≤ `centroidReviewM` (60 m) from an edge → `MANUAL_REVIEW` (a bbox centre is approximate); else `ACCEPTED`. Settings live in `data/geo_settings.txt` |
+| D3 | Generic `chinese` / `indian` cuisine | Keep the cuisine label, **no primary category** unless a local tag (`malaysian`, `mamak`, `nyonya`, `malay`…) or a verified correction exists. Visible under All Food + cuisine search |
+| D4 | "Too few exact results" threshold | `< 3` exact → run relaxation |
+| D5 | Relaxation order | See Section 15.5 (**your call**, Learning task L2) |
+| D6 | Budget match semantics | See Section 15.4 (**your call**, Learning task L1) |
+| D7 | Nearest-origin "uncertain" | accuracy > 150 m **or** (2nd nearest − nearest) < 150 m. (G03/G04/G07/G02 are only ~0.2–0.6 km apart, so near-ties will be common — that's expected) |
+| D8 | "Far from campus" | nearest origin > 3 km → suggest All Origins / manual |
+| D9 | Restaurant ID format | `R` + 5 digits (`R00001`). Thousands of records may exceed 4 digits |
+| D10 | File I/O class | M2 uses its own `RestaurantFileManager` unless a shared `FileManager` already exists |
+
+---
+
+## 5. System architecture and data flow
+
+### 5.1 Two separate flows
+
+**Offline (developer runs it): dataset build pipeline**
+
+```mermaid
+flowchart LR
+  A[reference_points.txt<br/>campus_boundary.txt] --> B[OpenStreetMapService<br/>HTTP POST, CSV out]
+  B --> C[data/raw/overpass_*.txt<br/>+ query + metadata]
+  C --> D[OsmCsvParser]
+  D --> E[Validator<br/>name, coords]
+  E --> F[GeoEligibility<br/>5 km union, campus]
+  F --> G[Deduplicator<br/>OSM key, name+proximity]
+  G --> H[IdRegistry<br/>stable R00001]
+  H --> I[Classifier + ZoneAssigner<br/>+ PriceEvidence]
+  I --> J[restaurants.txt<br/>rejected_restaurants.txt<br/>data_quality_report.txt]
+  E -. reject .-> J
+  F -. reject .-> J
+```
+
+**Runtime (Spring Boot): search**
+
+```mermaid
+flowchart LR
+  U[Browser M1] -->|JSON| RC[RestaurantController]
+  RC --> RM[RestaurantManager<br/>Restaurant[] + count]
+  RC --> REC[RecommendationManager<br/>filters, exact/partial, relax, sort]
+  REC --> RP[RatingProvider<br/>abstract, M3 extends]
+  RC --> GS[ReferencePointService<br/>nearest gate]
+  RC --> AI[FoodIntentService] --> AH[AIHelper.ask M4]
+  RC --> PS[PlacesApiService<br/>shared w/ M3, live only]
+  RM --> FM[RestaurantFileManager] --> TXT[(data/*.txt)]
+```
+
+### 5.2 Key principle
+Work done once at **build time**: geometry, dedupe, classification. Cheap work at **request time**: a loop over the array, tri-state checks, sorting. A request never compares every restaurant against every other restaurant.
+
+---
+
+## 6. Proposed Java class structure
+
+Package root `com.foodnotfound` (confirm in Phase 0). **M2 = owned by Member 2.**
+
+| Package | Class | Type | Responsibility |
+|---|---|---|---|
+| model | `Restaurant` | concrete class (M2, shared fields) | Encapsulated record + getters. Plain arrays for lists |
+| model | `ReferencePoint` | class | originId, name, lat, lon, type, role, radiusKm, enabled, source, status, accessNote |
+| model | `DestinationZone` | class | id, name, polygon lat[]/lon[], precedence, verified |
+| model | `FoodCategory` | class | id (C01…), label, isPrimary |
+| model | `SearchCriteria` | class (request DTO) | validated user criteria |
+| model | `RestaurantMatch` | class (response item) | restaurant summary + matchStatus + relaxed/unknown/failed fields |
+| model | `SearchResult` | class (response) | exact[], partial[], counts, coverage flags, messages[] |
+| model | `MatchStatus` | enum | MATCH, FAIL, UNKNOWN (criterion level) |
+| model | `ResultLabel` | enum | EXACT, CLOSE_MATCH, ALTERNATIVE |
+| model | `RatingInfo` | class | value, count, source, available, retrievedAt |
+| **search** | `RestaurantFilter` | **abstract class** | `evaluate(Restaurant, SearchContext)`, `isHard()`, `getName()`, `relaxedCopy()` |
+| search | `CuisineFilter`, `CategoryFilter`, `ZoneFilter`, `BudgetFilter`, `RatingFilter`, `TagFilter` | **subclasses (polymorphism)** | each overrides `evaluate()` |
+| search | `RatingProvider` | **abstract class** (H11) | `abstract RatingInfo getRating(String restaurantId, String source)` — Member 3 extends it |
+| search | `NoRatingProvider` | extends RatingProvider | stub until M3 is ready → always unavailable |
+| search | `SearchContext` | class | origin mode, gate index, rating provider, request time |
+| service | `RestaurantManager` (M2) | class | holds `Restaurant[] restaurants` + `int restaurantCount`; load, getById (binary search), list |
+| service | `RecommendationManager` | class | search algorithm, relaxation, explanations |
+| service | `ReferencePointService` | class | load reference_points.txt, coverage origins, nearest origin, uncertainty |
+| service | `FoodIntentService` | class | builds the AI prompt, parses + validates AI output |
+| util | `GeographyUtils` | static | Haversine, point-in-polygon, distance-to-segment |
+| util | `RestaurantSorter` | static | **hand-written merge sort** (stable); `compare(Restaurant a, Restaurant b, String sortBy)` — no generics, no Comparator/lambdas (H1) |
+| util | `TextNormalizer` | static | lower-case, strip punctuation/diacritics, remove "restoran/restaurant/kedai" |
+| util | `TxtCodec` | static | escape/unescape `\|`, `;`, `\\`, newlines |
+| io | `RestaurantFileManager` | class | read/write all M2 TXT files, atomic save + `.bak` |
+| api | `OpenStreetMapService` | class | HttpURLConnection POST, retry/backoff, raw save |
+| pipeline | `OverpassQueryBuilder` | class | builds the union query from coverage origins |
+| pipeline | `OsmCsvParser` | class | TSV → `OsmCandidate[]` |
+| pipeline | `OsmCandidate` | class | raw row before validation |
+| util | `DatasetImporter` | class with `main()` | runs the whole pipeline (no Spring needed) |
+| pipeline | `Deduplicator` | class | OSM-key + sweep-line proximity duplicates |
+| pipeline | `RestaurantIdRegistry` | class | stable IDs across refreshes |
+| pipeline | `RestaurantClassifier` | class | cuisine mapping → categories/meal/dish/tags |
+| pipeline | `ZoneAssigner` | class | polygon zones with precedence, Z99 fallback |
+| pipeline | `QualityReport` | class | counters → `data_quality_report.txt` |
+| api | `PlacesApiService` | class (shared with M3) | Text Search link, Place Details live |
+| controller | `RestaurantController` (M2) | @RestController | `/api/restaurants/**`, `/api/food-categories`, `/api/destination-zones` |
+| controller | `OriginController` | @RestController | `/api/origin/nearest-gate`, `/api/origins` |
+| console | `RestaurantConsole` | class with `main()` | Scanner workflow: search, view, nearest gate |
+| exception | `InvalidPreferenceException`, `RestaurantNotFoundException`, `DatasetException`, `APIServiceException` (shared) | checked/unchecked custom | Section 6.3 |
+
+### 6.1 Inheritance and polymorphism [CONFIRMED requirement → PROPOSED design]
+The **filter hierarchy** is the meaningful inheritance here: each filter really behaves differently, and the search loop calls `filter.evaluate()` without knowing which subclass it holds. That is textbook polymorphism, and it's easy to explain in the video. `RatingProvider` (abstract class) adds a second hierarchy: `NoRatingProvider` now, Member 3's real provider later.
+*Don't* create `LocalRestaurant`/`ChainRestaurant` just for the class count (S6 §7.3 warns against this).
+
+### 6.2 Arrays-only rules [CONFIRMED]
+- Every object store is `X[] items` + `int itemCount`.
+- Growth: allocate `new X[old.length * 2]` and copy with `System.arraycopy` (java.lang), **not** `Arrays.copyOf`.
+- Lists inside a Restaurant (`categoryIds`, `cuisines`…) are exact-length `String[]`.
+- Lookup by ID: keep a parallel array sorted by ID → binary search. No `HashMap`.
+
+### 6.3 Custom exceptions
+
+| Exception | Thrown when | Caught where → behaviour |
+|---|---|---|
+| `InvalidPreferenceException` | budget ≤ 0 or > 500, rating outside 0–5, radius outside (0, 5], unknown category/zone/gate ID, AI output fails validation | Controller `@ExceptionHandler` → HTTP 400 `{errorCode:"INVALID_PREFERENCE", field, message}`; console re-prompts |
+| `RestaurantNotFoundException` | `getById` misses | → 404 |
+| `DatasetException` | TXT missing/corrupt line/schema mismatch | Loader skips the bad line and counts it. If the whole file is unusable → load `.bak`. If no data at all → 503 `DATASET_UNAVAILABLE` |
+| `APIServiceException` (shared) | Overpass/Places/AI HTTP error, timeout, malformed body | Pipeline retries then keeps the last good file. Runtime → search still works, `liveDetailsAvailable=false`, AI → manual search message |
+
+### 6.4 Banned shortcuts for AI coding tools
+`ArrayList`, `LinkedList`, `HashMap`, `HashSet`, `TreeMap`, `List.of`, `Map.of`, streams that collect, `Collections.sort`, `Arrays.asList`, `Files.readAllLines` (returns List), `Arrays.copyOf` / `Arrays.sort` (avoid to be safe). Use `BufferedReader`, `String.split` (returns an array — fine), and hand-written loops.
+
+---
+
+## 7. UML class diagram (Member 2 part)
+
+```mermaid
+classDiagram
+  class Restaurant {
+    -String restaurantId
+    -String osmType
+    -long osmId
+    -String name
+    -String establishmentType
+    -String brand
+    -double latitude
+    -double longitude
+    -String address
+    -String zoneId
+    -String[] categoryIds
+    -String[] cuisines
+    -String[] mealTypes
+    -String[] dishTypes
+    -String[] factualTags
+    -boolean priceKnown
+    -double minPriceRM
+    -double maxPriceRM
+    -String priceBasis
+    -String[] priceBandIds
+    -String openingHoursRaw
+    -String website
+    -String status
+    -String verificationStatus
+    -double[] distanceByOriginKm
+    -int nearestOriginIndex
+    +getters()
+    +getMinDistanceKm() double
+    +hasCategory(String) boolean
+    +hasCuisine(String) boolean
+  }
+  class RestaurantFilter {
+    <<abstract>>
+    #boolean hard
+    +evaluate(Restaurant, SearchContext) MatchStatus*
+    +getName() String*
+    +describeValue() String*
+    +relaxedCopy() RestaurantFilter
+    +isHard() boolean
+  }
+  class CuisineFilter
+  class CategoryFilter
+  class ZoneFilter
+  class BudgetFilter
+  class RatingFilter
+  RestaurantFilter <|-- CuisineFilter
+  RestaurantFilter <|-- CategoryFilter
+  RestaurantFilter <|-- ZoneFilter
+  RestaurantFilter <|-- BudgetFilter
+  RestaurantFilter <|-- RatingFilter
+  class RatingProvider {
+    <<abstract>>
+    +getRating(String id, String source) RatingInfo
+  }
+  class NoRatingProvider
+  RatingProvider <|-- NoRatingProvider
+  RatingFilter --> RatingProvider
+  class RestaurantManager {
+    -Restaurant[] restaurants
+    -int restaurantCount
+    +loadFromFile(String) void
+    +getById(String) Restaurant
+    +getAll() Restaurant[]
+  }
+  class RecommendationManager {
+    +search(SearchCriteria) SearchResult
+  }
+  class ReferencePointService {
+    -ReferencePoint[] points
+    -int pointCount
+    +nearestOrigin(double,double,double) NearestOriginResult
+  }
+  RestaurantManager "1" o-- "*" Restaurant
+  RecommendationManager --> RestaurantManager
+  RecommendationManager --> RestaurantFilter
+  RecommendationManager --> RestaurantSorter
+  RestaurantController --> RecommendationManager
+  RestaurantController --> RestaurantManager
+  OriginController --> ReferencePointService
+  DatasetImporter --> OpenStreetMapService
+  DatasetImporter --> OsmCsvParser
+  DatasetImporter --> Deduplicator
+  DatasetImporter --> RestaurantIdRegistry
+  DatasetImporter --> RestaurantClassifier
+  DatasetImporter --> ZoneAssigner
+  DatasetImporter --> RestaurantFileManager
+```
+
+(Generate the final image for the report from the actual code in Phase 9. Don't paste this proposed diagram as-is.)
+
+---
+
+## 8. Data dictionary (Restaurant)
+
+| Field | Java type | Required | Source | Unknown represented as |
+|---|---|---|---|---|
+| restaurantId | String | ✔ | IdRegistry | never unknown |
+| osmType | String (`node`/`way`/`relation`) | ✔ | OSM | — |
+| osmId | long | ✔ | OSM | — |
+| name | String | ✔ | OSM `name` (fallback `name:en`) | record rejected |
+| alternateNames | String[] | – | `name:en`, `name:ms`, `name:zh`, `alt_name` | empty array |
+| establishmentType | String: RESTAURANT, QUICK_SERVICE, CAFE, FOOD_COURT, ICE_CREAM, BAKERY, BEVERAGE, OTHER | ✔ | amenity/shop | OTHER |
+| brand | String | – | `brand` | "" |
+| latitude/longitude | double | ✔ | node coords or `out center` | record rejected |
+| coordBasis | String: NODE, WAY_CENTER, REL_CENTER | ✔ | ::type | — |
+| address | String | – | addr:* joined | "" |
+| zoneId | String | ✔ | ZoneAssigner | `Z99` |
+| categoryIds | String[] | – | Classifier | empty → still in All Food |
+| primaryCategoryId | String | – | first of categoryIds by priority | "" |
+| cuisines | String[] | – | OSM `cuisine` split + mapping | empty |
+| rawCuisine | String | – | OSM raw (kept for audit) | "" |
+| mealTypes | String[] (MAIN, LIGHT, DESSERT, DRINK, SNACK) | – | Classifier | empty |
+| dishTypes | String[] | – | cuisine tags like `burger`, `noodle`, `chicken` | empty |
+| factualTags | String[] | – | evidence-backed only (e.g. `HALAL_TAGGED_OSM`, `VEGETARIAN_OPTIONS_OSM`, `HAS_WEBSITE`) | empty |
+| priceKnown | boolean | ✔ | menus.txt | false |
+| minPriceRM / maxPriceRM | double | if priceKnown | menus.txt | ignored when !priceKnown |
+| priceBasis | String (MEAL, ITEM, DRINK) | if priceKnown | menus.txt | "" |
+| priceBandIds | String[] (P1..P5) | ✔ | computed | `[PX]` |
+| priceSource / priceCheckedAt | String | if priceKnown | menus.txt | "" |
+| openingHoursRaw | String | – | OSM `opening_hours` (raw, **never** turned into "open now" in V1) | "" |
+| website | String | – | OSM `website`/`contact:website` | "" |
+| status | ACTIVE, MISSING_IN_SOURCE, RETIRED | ✔ | registry | — |
+| verificationStatus | AUTO, NEEDS_REVIEW, VERIFIED | ✔ | pipeline | — |
+| collectedAt / sourceUpdatedAt | String ISO date | ✔ / – | pipeline / osm_base | — |
+| distanceByOriginKm | double[originCount] | derived at **load** | GeographyUtils | — |
+| nearestOriginIndex | int | derived | — | — |
+
+**Not in Restaurant (by design):** ratings, reviews, photos, Google fields. Google Place IDs live in `restaurant_links.txt`.
+
+**Field-level provenance (how we know where each value came from):** identity/coords/tags → `osmType:osmId` + `collectedAt` + `osm_base` in `dataset_metadata.txt`; coordinates → `coordBasis`; prices → `priceSource` + `priceCheckedAt` (+ full row in `menus.txt`); categories → `rawCuisine` + the mapping file version; any human override → a row in `corrections.txt` with evidence. No field is ever filled without one of these sources.
+
+---
+
+## 9. Overpass data collection query design
+
+### 9.1 Why CSV output [PROPOSED, an important simplification]
+Overpass can return `[out:csv(...)]` (tab-separated). Java then reads lines with `split("\t", -1)`. **You need no JSON library**, which avoids risk R6. With `out center;`, ways and relations get their centre coordinates in the `::lat`/`::lon` columns. **[UNVERIFIED] Check on the first run** that way rows have non-empty lat/lon.
+
+### 9.2 Query (generated by `OverpassQueryBuilder` from `reference_points.txt`)
+
+```
+[out:csv(::type,::id,::lat,::lon,name,"name:en","name:ms","name:zh",alt_name,brand,
+         amenity,shop,cuisine,"diet:halal","diet:vegetarian",
+         "addr:housenumber","addr:street","addr:suburb","addr:city","addr:postcode",
+         opening_hours,website,"contact:website",check_date;true;"\t")][timeout:180];
+(
+  nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|ice_cream)$"](around:5000,{LAT_G01},{LON_G01});
+  nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:5000,{LAT_G01},{LON_G01});
+  nwr["cuisine"~"(^|;)bubble_tea(;|$)"](around:5000,{LAT_G01},{LON_G01});
+  // ...the same 3 selectors for G02..G05
+);
+out center;
+```
+
+- The union `( … );` automatically removes the *same element* returned by overlapping origins.
+- **Optional collection-time exclusion (V3, A14).** Overpass can drop elements inside the four compounds using area IDs (area id = 3600000000 + relation id). Replace the final `out center;` with:
+  ```
+  )->.cand;
+  (
+    nwr.cand(area:3604046604);   // UM
+    nwr.cand(area:3614114109);   // KK13
+    nwr.cand(area:3617087779);   // KK9
+    nwr.cand(area:3613327861);   // UMMC/PPUM
+  )->.inside;
+  (.cand; - .inside;);
+  out center;
+  ```
+  **Default = OFF.** Overpass treats a way/relation that merely *touches* an area as inside, so it can drop a restaurant whose building is just outside. Enable it only after the Phase 2 validation check passes (every element Overpass drops must also be rejected by Java's polygon test; mismatches are listed in the quality report). Java's polygon check runs on every record either way.
+- `around` matches a way if **any part** of it is within 5 km, so Java must re-check the distance on the centre (Section 10).
+- **First run `out count;`** (same body, `[out:json]`) to log the raw count and the `osm_base` timestamp. That JSON is small: get `"timestamp_osm_base"` with `indexOf`.
+
+### 9.3 HTTP call
+- `POST https://overpass-api.de/api/interpreter`, body `data=<URL-encoded query>`, header `User-Agent: 404FoodNotFound-UM-student-project/1.0`.
+- Timeouts: connect 15 s, read 200 s.
+- On 429/504: wait 30 s → 60 s → 120 s (3 tries), then throw `APIServiceException`.
+- Save to `data/raw/overpass_<yyyyMMdd_HHmm>.txt` (tab-separated content, `.txt` extension per H5) + `data/raw/overpass_<…>_query.txt`.
+- Run it **manually**. No automatic schedule (Q11 is not approved).
+
+### 9.4 Fallback if the API is blocked
+Open https://overpass-turbo.eu, paste the query, run it, then *Export → raw data*. Save the file into `data/raw/` with the same name pattern. `DatasetImporter --from-raw <file>` skips the HTTP step.
+
+### 9.5 Compound polygons (one-time, human-assisted export)
+In overpass-turbo run:
+```
+[out:json][timeout:60];
+(
+  relation(4046604);   // UM main campus (+ small outer pieces incl. KK13)
+  relation(14114109);  // KK13
+  relation(17087779);  // KK9  (Kolej Kediaman Tun Syed Zahiruddin)
+  relation(13327861);  // UMMC/PPUM (entire compound excluded, A6)
+);
+out geom;
+```
+Check the map shows all four shapes, then *Export → GeoJSON → download* to **`data/raw/um_compounds.geojson`**. `CampusBoundaryImporter` reads each feature's `id` (e.g. `relation/17087779`) and its coordinate rings (simple bracket scanning, no JSON library), and writes `campus_boundary.txt` with a **policy per polygon**: `EXCLUDE_ALL` for all four (4046604, 14114109, 17087779, 13327861). The policy column stays so a future `REVIEW_INSIDE` compound needs no code change. Store each ring separately (outer/inner).
+
+---
+
+## 10. Geographic eligibility and nearest-gate algorithms
+
+### 10.1 Haversine [CONFIRMED method]
+```java
+static double haversineKm(double lat1, double lon1, double lat2, double lon2) {
+    final double R = 6371.0088;                 // mean Earth radius, km
+    double dLat = Math.toRadians(lat2 - lat1);
+    double dLon = Math.toRadians(lon2 - lon1);
+    double a = Math.sin(dLat/2)*Math.sin(dLat/2)
+             + Math.cos(Math.toRadians(lat1))*Math.cos(Math.toRadians(lat2))
+             * Math.sin(dLon/2)*Math.sin(dLon/2);
+    return 2 * R * Math.asin(Math.sqrt(a));
+}
+```
+
+### 10.2 Point in polygon (ray casting) + edge buffer
+- `insideRing(lat, lon, ringLat[], ringLon[])`: classic even-odd ray cast.
+- `insideCampus` = inside any OUTER ring **and** not inside any INNER ring of that polygon.
+- `distanceToRingKm`: for each edge, project the point onto the segment in a local equirectangular frame (x = Δlon·cos(lat)·111.32 km, y = Δlat·110.57 km), take the minimum.
+- `distanceToNearestCompoundEdgeM` = minimum over **all four** compounds' rings, in metres (local projection, never raw degree differences). Used for the A16 statuses.
+
+### 10.3 Eligibility rule (computed in the pipeline **and** re-checked at load)
+```
+if !validCoords(lat,lon)                    → reject "INVALID_COORDINATES"
+  (valid = not 0/0, lat in [2.9,3.4], lon in [101.4,101.9] — sanity box for KL/PJ)
+// geographic status — checks ALL four compounds before deciding (never "first polygon wins")
+inside = false; minEdgeM = +infinity; nearestCompound = null
+for each compound c (UM, KK13, KK9, UMMC):            // all EXCLUDE_ALL
+    if c.contains(lat,lon): inside = true; insideCompound = c
+    d = c.distanceToEdgeM(lat,lon); if d < minEdgeM: minEdgeM = d; nearestCompound = c
+if inside || minEdgeM <= onBoundaryM (1 m)        → EXCLUDED       reason "INSIDE_OR_ON_COMPOUND:<relationId>"
+else if minEdgeM <= reviewBufferM (15 m)          → MANUAL_REVIEW  reason "NEAR_COMPOUND_EDGE:<relationId>:<metres>"
+else if coordBasis != NODE && minEdgeM <= centroidReviewM (60 m) → MANUAL_REVIEW reason "APPROX_CENTRE_NEAR_EDGE:<relationId>"
+else                                              → ACCEPTED (then distance-to-origin check below)
+// A human decision in boundary_review_decisions.txt (INCLUDE/EXCLUDE) overrides MANUAL_REVIEW on the next build
+// MANUAL_REVIEW records are NOT written to restaurants.txt (so search never shows them);
+// they go to manual_review_queue.txt until a decision exists. EXCLUDED → rejected_restaurants.txt.
+d[i] = haversine(coverageOrigin[i], point) for i in 0..coverageCount-1   (enabled BOUNDARY_AND_ORIGIN points)
+if min(d) > 5.0 + 1e-9                      → reject "OUT_OF_RANGE"
+else eligible
+```
+If `campus_boundary.txt` is missing, unreadable, or does not contain all four `EXCLUDE_ALL` compounds (4046604, 14114109, 17087779, 13327861) → the pipeline **stops** with `DatasetException`. Never build a dataset with fewer exclusion polygons. `dataset_metadata.txt` records `geometryStatus=OSM_SUPPORTED` and the four relation IDs.
+
+### 10.4 Nearest gate (runtime, no storage of user location)
+```
+input: lat, lon, accuracyM (from browser, transient)
+validate coords → else InvalidPreferenceException
+compute d[0..originCount-1]; find best and second-best
+uncertain = accuracyM > 150 || (second - best)*1000 < 150   (D7)
+farFromCampus = best > 3.0 km                                (D8)
+return { suggestedGateId, distanceKm (rounded 0.1), uncertain, farFromCampus,
+         message, alternatives: all gates sorted by distance }
+```
+**Never** log lat/lon. Don't put them in TXT files or AI prompts.
+
+### 10.5 Origin modes in search
+- `SELECTED` + `originId` (G01–G07) + `radiusKm` (0 < r ≤ 5): keep if `d[origin] ≤ r`. The reported distance is to that origin. (Accept `originMode:"GATE"` + `gateId` as aliases if Member 1 already uses V2's example — C18.)
+- `ALL_ORIGINS` + `radiusKm`: keep if `min(d) ≤ r`. The reported distance = `min(d)`, with `distanceBasis` = that gate ID ("nearest gate distance").
+- There is never a result outside the master union. Hard constraint.
+
+---
+
+## 11. Entity resolution, deduplication and conflict resolution
+
+### 11.1 Stage A — same OSM element
+Key = `osmType + ":" + osmId` (`node:123`). Sort the candidates by key (merge sort), then drop adjacent equal keys. The union normally already did this. Stage A protects against split/merged raw files.
+
+### 11.2 Stage B — different elements, same outlet (sweep line, no HashMap)
+1. Sort the candidates by latitude.
+2. For each `i`, scan `j = i+1…` while `lat[j] - lat[i] ≤ 0.00030` (≈33 m).
+3. For each pair within 30 m (Haversine):
+   - `n1 = normalize(name_i)`, `n2 = normalize(name_j)` (lower-case, no punctuation, strip "restoran", "restaurant", "kedai makan", "cafe", "sdn bhd").
+   - **Auto-merge** only if `n1 == n2` **and** distance ≤ 25 m **and** neither is a `food_court`. Keep the record with more tags. Prefer a node over a way centre for coordinates, and move the loser's OSM key into `aliases`.
+   - **Flag** `DUPLICATE_CANDIDATE` (both kept, `NEEDS_REVIEW`) if names are similar (`levenshtein/maxLen ≤ 0.2`, or one contains the other) and distance ≤ 30 m.
+   - Same brand, distance > 25 m → **separate branches** (never merge).
+4. A food court and the stalls inside it are **separate records**. V1 doesn't auto-link parent/stall (optional later via polygon containment).
+
+Cost: about O(n log n) + O(n·k) with small k. That's fine for thousands of rows.
+
+### 11.3 Field-level conflict rules
+- OSM is authoritative for name/coords/tags. `menus.txt` (independent evidence) is authoritative for prices.
+- `corrections.txt` (optional, verified by a human) can override a single field: `restaurantId|field|newValue|evidence|checkedAt|checkedBy`. Applied last, and logged in the quality report.
+- Google data **never** overwrites local fields.
+
+---
+
+## 12. Stable restaurant ID and dataset refresh
+
+`data/restaurant_id_registry.txt` (kept forever, never regenerated from scratch):
+```
+#schema=registry.v1
+osmKey|restaurantId|status|firstSeen|lastSeen|aliasOf
+node:1234567|R00001|ACTIVE|2026-11-29|2026-11-29|
+way:7654321|R00002|ACTIVE|2026-11-29|2026-11-29|
+node:999|R00003|RETIRED|2026-11-29|2026-12-02|R00001
+```
+Algorithm on every build:
+1. Load the registry into an array sorted by `osmKey`.
+2. For each validated candidate: binary search `osmKey`. Found → reuse the ID. Not found → try **re-identification** (same normalised name within 30 m of a registry record that has gone missing). Success → reuse that ID and add an alias. Otherwise `nextId++`.
+3. Registry IDs not seen in this build → `MISSING_IN_SOURCE` (kept, hidden from search). They become `RETIRED` only after a human confirms.
+4. Merged duplicates → the loser's key gets `aliasOf = winnerId`.
+5. **An ID is never reused for a different outlet. Array position is never the ID.**
+
+Refresh safety: write `restaurants.txt.tmp` → validate by re-reading it → rename the current file to `restaurants.txt.bak` → rename `.tmp` → `restaurants.txt` (`Files.move(..., ATOMIC_MOVE)` where supported). If any step fails, the old file stays. **Rollback** = copy `.bak` back.
+
+---
+
+## 13. Flexible destination zones
+
+`data/destination_zones.txt`:
+```
+#schema=zones.v1
+ZONE|Z_SS2|SS2|precedence=10|verified=false|source=manual trace from OSM map|checkedAt=
+P|3.1201,101.6175
+P|3.1250,101.6240
+...
+END
+ZONE|Z_SEC17|Section 17|precedence=10|...
+```
+- Polygons are **hand-drawn simply** (6–12 points) from the OSM map/geojson.io, from verified area boundaries. Use `addr:suburb` as supporting evidence only.
+- Assign: inside polygon(s) → choose the **lowest precedence number**. Equal precedence + overlap → `NEEDS_REVIEW`, assign the first one, and log it.
+- No polygon contains the point → `Z99` ("Other / Unclassified Area"). **Never snap a point to the nearest zone.**
+- Zone IDs are shared with **Member 4** (carpool destination). `Z99` is not a carpool destination.
+- Candidate list (S2): SS2, Section 17, Bangsar, Bangsar South, Section 14, Taman Paramount, Mid Valley. Verify them after the first extraction. Keep only zones that actually contain eligible restaurants.
+
+---
+
+## 14. Multi-dimensional food classification
+
+### 14.1 Category file `data/food_categories.txt`
+```
+C01|Local food|PRIMARY
+C02|Western food|PRIMARY
+C03|Fast food|PRIMARY
+C04|Local desserts|PRIMARY
+C05|International food|PRIMARY
+C06|Beverages & ice cream|PRIMARY
+S_CAFE|Cafés|SECONDARY
+S_BAKERY|Bakeries|SECONDARY
+S_FOODCOURT|Food courts|SECONDARY
+S_LIGHT|Light meals|SECONDARY
+S_OTHER|Other food|SECONDARY
+ALL|All Food|SECONDARY
+```
+
+### 14.2 Controlled mapping `data/cuisine_mapping.txt` (extend over time — "improvement without training")
+```
+#rawTag|cuisineLabel|categoryIds|mealTypes|dishTypes
+malaysian|Malaysian|C01|MAIN|
+malay|Malay|C01|MAIN|
+mamak|Mamak|C01|MAIN|
+nyonya|Nyonya|C01|MAIN|
+indian|Indian||MAIN|                 <- D3: no category
+chinese|Chinese||MAIN|               <- D3: no category
+japanese|Japanese|C05|MAIN|
+korean|Korean|C05|MAIN|
+thai|Thai|C05|MAIN|
+western|Western|C02|MAIN|
+burger|Burger|C02;C03|MAIN|BURGER
+pizza|Pizza|C02|MAIN|PIZZA
+chicken|Chicken||MAIN|CHICKEN
+noodle|Noodles||MAIN|NOODLES
+coffee_shop|Coffee|C06|DRINK|
+bubble_tea|Bubble tea|C06|DRINK|
+dessert|Dessert|C04|DESSERT|         <- C04 only if local evidence; else S_OTHER (review)
+ice_cream|Ice cream|C06|DESSERT|
+```
+### 14.3 Rules (applied in this order)
+1. Split `cuisine` on `;`, trim, lower-case, map each value. Unknown raw values are kept in `rawCuisine` and counted in the report ("top unmapped tags", so you know what to add).
+2. `amenity=fast_food` → +C03, `establishmentType=QUICK_SERVICE`.
+3. `amenity=cafe` → +S_CAFE. If cuisine is coffee/bubble_tea → +C06.
+4. `amenity=ice_cream` or `shop=ice_cream` → +C06.
+5. `shop=bakery|pastry` → +S_BAKERY. `amenity=food_court` → +S_FOODCOURT.
+6. Nothing matched → no category (it still shows under ALL/All Food).
+7. **Never** infer from the name alone (no "Nasi Kandar X → mamak").
+8. Factual tags only from tags: `diet:halal=yes` → `HALAL_TAGGED_OSM` (displayed as "Tagged halal on OpenStreetMap — not a certification"). `diet:vegetarian=yes|only` → `VEGETARIAN_OPTIONS_OSM`.
+9. `primaryCategoryId` = the first match by priority C01, C05, C02, C03, C04, C06, then secondary.
+
+---
+
+## 15. Pricing, descriptions and factual labels
+
+### 15.1 Bands [CONFIRMED]
+P1 ≤10 · P2 >10–20 · P3 >20–35 · P4 >35–50 · P5 >50 · PX unknown.
+`priceBandIds` = **every** band that overlaps `[min, max]` (e.g. RM8–RM15 → P1, P2).
+
+### 15.2 Price evidence `data/menus.txt` (hand-verified, independent sources only)
+```
+#restaurantId|priceBasis|minRM|maxRM|sourceType|sourceRef|checkedAt|checkedBy
+R00042|MEAL|12.90|18.90|OFFICIAL_MENU|https://example.com/menu|2026-11-30|JC
+```
+`sourceType` ∈ OFFICIAL_MENU, OFFICIAL_WEBSITE, IN_PERSON_RECEIPT, OSM_TAG. **Never** GOOGLE_PRICE_LEVEL.
+
+### 15.3 Description template (deterministic, no AI needed)
+`"{EstablishmentLabel} serving {cuisines joined ' · '}" + (zone != Z99 ? " in {zoneName}" : "") + "."`
+→ "Quick-service outlet serving Korean · Chicken in SS2."
+No cuisine → "Food outlet listed on OpenStreetMap." Show max 4–5 factual labels on a card (that's a UI rule, not a storage limit).
+
+### 15.4 Budget semantics — 🧑‍💻 **LEARNING TASK L1 (you write this, ~8 lines)**
+`BudgetFilter.evaluate()` must return MATCH / FAIL / UNKNOWN. The framework gives two valid interpretations:
+- **(a) "Something affordable exists":** MATCH if `minPriceRM ≤ budget`. It's lenient and shows more results, but a RM8–RM45 place "matches" RM10.
+- **(b) "Guaranteed affordable":** MATCH if `maxPriceRM ≤ budget`. It's strict and honest, but almost nothing will match.
+- Either way: `!priceKnown` → UNKNOWN (never MATCH). `minPriceRM > budget` → FAIL.
+A common middle ground: (a) for MATCH, plus a warning label when `maxPriceRM > budget` ("some items above budget"). Write it, then record your choice in `TEAM_API_CONTRACT.md`.
+
+### 15.5 Relaxation order — 🧑‍💻 **LEARNING TASK L2 (you decide, ~6 lines of constants)**
+Only *soft*, user-permitted criteria, one step at a time, each step re-labelled. Suggested shape:
+```java
+// Order matters: earlier = relaxed first. Each entry = filter name + how far.
+static final String[] RELAX_ORDER = { "RATING", "BUDGET", "ZONE" };
+static final double RATING_STEP = 0.5;   // 4.0 → 3.5
+static final double BUDGET_STEP_RM = 5;  // RM20 → RM25 (only if strictBudget=false)
+// ZONE: specific zone → All Areas (still inside the 5 km union)
+// Never relaxed: geography, campus, radius, strictBudget, cuisine (core intent)
+```
+Trade-off to think about: relaxing the rating first keeps the student's budget safe (students care about money), but rating data will be sparse at demo time, so that step may do nothing. Relaxing the zone first gives more results, but they may be further away.
+
+---
+
+## 16. Exact-match, partial-match, filtering and sorting
+
+### 16.1 Criterion evaluation (tri-state)
+
+| Filter | MATCH | FAIL | UNKNOWN |
+|---|---|---|---|
+| Cuisine | any `cuisines[]` equals a requested cuisine (case-insensitive) | has cuisines, none match | `cuisines` empty |
+| Category | `categoryIds` contains the requested ID (or the ID is `ALL`) | categories exist, no match | no categories |
+| Zone | `zoneId == requested` | different known zone | — (Z99 is a known value) |
+| Budget | see L1 | see L1 | `!priceKnown` |
+| Rating | `rating.available && value ≥ min` | available && value < min | not available |
+
+### 16.2 Algorithm
+```
+search(criteria):
+  validate(criteria)                         // throws InvalidPreferenceException
+  filters = buildFilters(criteria)           // polymorphic RestaurantFilter[]
+  exact[] , partial[] (with per-item failed[]/unknown[] names)
+  for i in 0..restaurantCount-1:
+     r = restaurants[i]
+     if r.status != ACTIVE or r.verificationStatus == NEEDS_REVIEW: continue
+     d = originDistance(r, criteria)          // GATE or ALL_ORIGINS
+     if d > criteria.radiusKm + 1e-9: continue           // hard
+     allMatch = true; hardFail = false
+     for f in filters (rating filter LAST — see 16.4):
+        s = f.evaluate(r, ctx)
+        if s != MATCH:
+            allMatch = false
+            if f.isHard(): hardFail = true; break        // strictBudget etc.
+            record s under f.getName()
+     if hardFail: continue
+     if allMatch: add exact  else: add partial
+  sort exact by criteria.sortBy (RestaurantSorter.mergeSort)
+  if exactCount < MIN_EXACT (3) and criteria.allowSoftRelaxation:
+     for step in RELAX_ORDER:
+        re-evaluate partial[] with relaxedCopy() of that filter
+        items now all-MATCH → label CLOSE_MATCH, relaxedCriteria += "rating 4.0 → 3.5"
+        stop when exact+close ≥ MIN_EXACT
+  remaining partial → ALTERNATIVE (cap 20), sorted by (#failed asc, #unknown asc, distance)
+  message = exact>0 ? null : (anyPartial ? "No exact match; showing closest options" : explainEmpty())
+  return SearchResult (exact paged: page, pageSize ≤ 50)
+```
+`explainEmpty()` tells "no restaurant matched" apart from "data insufficient" (e.g. "Price is unknown for 93% of Japanese outlets near G02 — try turning off strict budget").
+
+### 16.3 Sorting
+Modes: `DISTANCE` (asc), `PRICE` (min price asc, known first), `RATING` (desc, available first), `NAME`. Tie-break: name (case-insensitive) → restaurantId. A stable **merge sort** written by hand (O(n log n)). Show the code snippet in the report §3.2.
+
+### 16.4 Rating filter cost control
+Run the cheap local filters first. Call `RatingProvider` only for restaurants that passed all other hard checks, and stop after `MAX_RATING_LOOKUPS` (default 30). The rest get UNKNOWN, and `ratingCoverageComplete=false`. Never fetch ratings for the whole dataset.
+
+### 16.5 Worked example (fictional) — "Japanese, ≤ RM20, ≥ 4★"
+
+| Outlet | Data | Result |
+|---|---|---|
+| A | Japanese, RM18 meal, 4.3 | **EXACT** |
+| B | Japanese, RM18, 3.8 | CLOSE_MATCH after rating relaxed 4.0 → 3.5 (if allowed) |
+| C | Japanese, price unknown, 4.5 | ALTERNATIVE, unknown: [budget]. Hidden if `strictBudget=true` |
+| D | Japanese, RM15, 5.3 km from all origins | not in dataset at all |
+
+---
+
+## 17. Google Places integration and failure handling (Phase 7, 3 Dec)
+
+**[UNVERIFIED] Nothing here has been tested. Re-read the official docs, pricing and SKU tiers before enabling.**
+
+| Use | Endpoint | Field mask (minimal) | Trigger |
+|---|---|---|---|
+| Link a local restaurant to a Place ID | `POST https://places.googleapis.com/v1/places:searchText` | `places.id,places.displayName` | developer/user action, one restaurant at a time |
+| Live details on the detail page | `GET https://places.googleapis.com/v1/places/{placeId}` | `id,businessStatus,currentOpeningHours,websiteUri,googleMapsUri` | user opens the detail page |
+| Supplementary discovery | `POST .../places:searchNearby` | `places.id,places.displayName` | user-triggered only; results shown as "Google suggestion — not in verified list" |
+
+Rules:
+- Headers `X-Goog-Api-Key` (from server config, never committed) + `X-Goog-FieldMask` (field masks are required, and they decide billing).
+- Text Search: `textQuery = name + " " + street`, `locationBias.circle` = OSM coords, radius 150 m. Accept a candidate only if the normalised names match closely → `restaurant_links.txt` with `linkStatus=CANDIDATE`. A human confirms → `CONFIRMED`.
+- **Store only the Place ID**, which is exempt from Google's caching restrictions. Live fields are returned in the response DTO only: never written to TXT, never sent to the LLM, never logged.
+- Don't use Google lat/lng for the campus/zone polygon tests. Google's policies specifically forbid using Places lat/lng as input to point-in-polygon analysis.
+- If Member 1 shows Google data next to a map, it must be a Google map. Places content can't be used with a non-Google map. Tell Member 1.
+- Ratings: Member 3 owns them. Share **one** `PlacesApiService` with M3 so the same Place isn't fetched twice.
+- Failure: no key / 4xx / 5xx / timeout (5 s) → `APIServiceException` caught → `liveDetails: null, liveDetailsAvailable: false, liveDetailsMessage: "Live details unavailable"`. Local data is still returned with HTTP 200.
+
+---
+
+## 18. Food Discovery AI integration (Phase 8, P0 in S5)
+
+Flow: student text → `FoodIntentService.buildPrompt()` → `AIHelper.ask(prompt)` (Member 4) → parse → **Java validation** → `SearchCriteria` → normal `search()` → deterministic explanation.
+
+### 18.1 Prompt (fixed output format, easy to parse without JSON libraries)
+```
+You convert a UM student's food request into search fields.
+Allowed cuisines: <list from cuisine_mapping.txt labels>
+Allowed categoryIds: C01..C06, S_CAFE, S_BAKERY, S_FOODCOURT, S_LIGHT
+Allowed zoneIds: <list>
+Reply with EXACTLY these lines, use NONE if not stated, no other text:
+CUISINES=<comma list or NONE>
+CATEGORIES=<comma list or NONE>
+MAX_BUDGET_RM=<number or NONE>
+ZONE=<zoneId or NONE>
+MIN_RATING=<number or NONE>
+CLARIFY=<one short question if budget AND cuisine/category are both missing, else NONE>
+Request: "<student text, max 300 chars, stripped of newlines>"
+```
+### 18.2 Validation
+Parse `KEY=VALUE` lines. Drop unknown cuisines/categories/zones. Budget must be in 1–500, rating in 0–5. If nothing usable remains → `InvalidPreferenceException("AI could not understand; use manual filters")`.
+If `CLARIFY` is present → return `{needsClarification:true, question}` and no search (max 2 rounds; Member 1 sends the follow-up).
+**Never** ask the AI for restaurant facts, eligibility, ratings or rankings. Explanations come from Java templates ("Matches Japanese · within RM20 · 2.1 km from PJ Gate").
+Failure (`AIServiceException` / timeout) → HTTP 200 `{aiAvailable:false, message:"AI unavailable — use the filters below"}`. Manual search is untouched.
+Privacy: don't put precise location, user IDs or Google content in prompts.
+
+---
+
+## 19. REST API and shared team contracts [PROPOSED, freeze with the team]
+
+All JSON lists are **arrays**. Errors: `{ "errorCode": "...", "field": "...", "message": "..." }`.
+
+| Method | Path | Owner | Notes |
+|---|---|---|---|
+| POST | `/api/restaurants/search` | M2 | body = SearchCriteria |
+| GET | `/api/restaurants/{id}` | M2 | local record + optional `liveDetails` |
+| GET | `/api/restaurants?zoneId=&categoryId=&page=` | M2 | browse |
+| GET | `/api/food-categories` | M2 | from food_categories.txt |
+| GET | `/api/destination-zones` | M2 | shared IDs with M4 |
+| GET | `/api/origins` | M2 | originId, name, type, accessNote (enabled points only) |
+| POST | `/api/origin/nearest-gate` | M2 | `{lat, lon, accuracyM}` → suggestion |
+| POST | `/api/ai/interpret` (food intent) | M2 validates; M4 owns AIHelper | `{text}` (V2 §10; agree path with M4, whose carpool endpoint is `/api/ai/interpret-carpool`) |
+| GET | `/api/restaurants/{id}/external-rating` | **M3** | M2 consumes via RatingProvider |
+| GET/POST | `/api/restaurants/{id}/reviews` | **M3** | uses M2's restaurantId |
+| GET | `/api/dataset/info` | M2 | dataset date, counts, geometryStatus, attribution |
+
+**Search request**
+```json
+{ "originMode":"SELECTED", "originId":"G06", "radiusKm":5,
+  "zoneId":null, "categoryIds":["C05"], "cuisines":["Japanese"],
+  "maxBudgetRM":20, "strictBudget":false,
+  "minRating":4.0, "ratingSource":"INTERNAL",
+  "allowSoftRelaxation":true, "sortBy":"DISTANCE", "page":1, "pageSize":20 }
+```
+**Search response (synthetic)**
+```json
+{ "exactCount":1, "closeCount":1, "alternativeCount":1,
+  "ratingCoverageComplete":false, "geometryStatus":"OSM_SUPPORTED",
+  "message":null,
+  "results":[
+   {"restaurantId":"R00042","name":"Example Kitchen","zoneId":"Z_SS2","zoneName":"SS2",
+    "distanceKm":4.2,"distanceBasis":"G06","categoryIds":["C05"],"cuisines":["Japanese"],
+    "priceKnown":true,"minPriceRM":12.9,"maxPriceRM":18.9,"priceBandIds":["P2"],
+    "description":"Restaurant serving Japanese in SS2.","factualTags":[],
+    "label":"EXACT","relaxedCriteria":[],"failedCriteria":[],"unknownFields":[],
+    "attribution":"© OpenStreetMap contributors"}],
+  "attribution":"Restaurant data © OpenStreetMap contributors, ODbL" }
+```
+Status codes: 200 OK (including empty results) · 400 INVALID_PREFERENCE · 404 RESTAURANT_NOT_FOUND · 503 DATASET_UNAVAILABLE.
+**Give Member 1 this JSON today** as mock data (`docs/mock/search_response.json`).
+
+---
+
+## 20. TXT formats and persistence strategy
+
+General: UTF-8. The first line is `#schema=<name>.v<n>|generated=<ISO>|...`. Field separator `|`, list separator `;`. Escape `\|`, `\;`, `\\`, `\n` via `TxtCodec`. Empty field = unknown. Read with `BufferedReader`. Bad lines are skipped and counted (`DatasetException` per line, caught by the loader).
+
+| File | Line format | Example |
+|---|---|---|
+| `restaurants.txt` | `restaurantId\|osmType\|osmId\|name\|altNames\|establishmentType\|brand\|lat\|lon\|coordBasis\|address\|zoneId\|categoryIds\|primaryCategoryId\|cuisines\|rawCuisine\|mealTypes\|dishTypes\|factualTags\|priceKnown\|minPriceRM\|maxPriceRM\|priceBasis\|priceBandIds\|priceSource\|priceCheckedAt\|openingHoursRaw\|website\|status\|verificationStatus\|collectedAt\|sourceUpdatedAt` | `R00001\|node\|1234567\|Restoran Contoh\|\|RESTAURANT\|\|3.1102000\|101.6403000\|NODE\|Jalan SS 2/24\|Z_SS2\|C01\|C01\|Malaysian;Mamak\|malaysian;mamak\|MAIN\|\|\|false\|\|\|\|PX\|\|\|Mo-Su 07:00-23:00\|\|ACTIVE\|AUTO\|2026-11-29\|` |
+| `restaurant_id_registry.txt` | Section 12 | |
+| `reference_points.txt` | `originId\|name\|lat\|lon\|type(MAIN_GATE/COLLEGE_ENTRANCE)\|role(BOUNDARY_AND_ORIGIN/ORIGIN_ONLY)\|radiusKm\|enabled\|source\|coordMethod(NODE/WAY_BBOX_CENTRE)\|status\|checkedAt\|accessNote` | `G06\|KK13 entrance\|3.1188943\|101.6389443\|COLLEGE_ENTRANCE\|BOUNDARY_AND_ORIGIN\|5\|true\|osm node/7241062109\|NODE\|OSM_SUPPORTED\|2026-11-29\|private; outbound one-way candidate` |
+| `geo_settings.txt` | `key=value`: `onBoundaryM=1`, `reviewBufferM=15`, `centroidReviewM=60` | `reviewBufferM=15` |
+| `manual_review_queue.txt` | generated each build: `osmKey\|name\|lat\|lon\|reason\|nearestCompound\|edgeDistanceM` | `node:123\|Kafe Contoh\|3.1201\|101.6466\|NEAR_COMPOUND_EDGE:17087779:7.4\|KK9\|7.4` |
+| `boundary_review_decisions.txt` | human decisions, kept forever: `osmKey\|decision(INCLUDE/EXCLUDE)\|evidence\|checkedAt\|checkedBy` | `node:123\|INCLUDE\|shop faces Jalan 16/1, outside KK9 fence (street view)\|2026-11-30\|JC` |
+| `campus_boundary.txt` | `POLYGON\|relation:<id>\|<name>\|<policy EXCLUDE_ALL/REVIEW_INSIDE>` / `RING\|OUTER or INNER\|<n>` / `P\|lat,lon` lines / `END` | `POLYGON\|relation:17087779\|KK9\|EXCLUDE_ALL` |
+| `destination_zones.txt` | Section 13 | |
+| `food_categories.txt`, `cuisine_mapping.txt` | Section 14 | |
+| `menus.txt` | Section 15.2 | |
+| `restaurant_links.txt` | `restaurantId\|googlePlaceId\|linkStatus\|linkedAt` | `R00042\|ChIJ…\|CONFIRMED\|2026-12-03` |
+| `corrections.txt` | Section 11.3 | |
+| `dataset_metadata.txt` | `key=value` lines: generatedAt, osmBase, queryFile, rawFile, gateFileStatus, campusStatus, geometryStatus, schemaVersion, attribution | |
+| `data_quality_report.txt` | `metric=value` lines (list below) | `raw_elements=…` |
+| `rejected_restaurants.txt` | `osmType\|osmId\|name\|reason` | `way\|888\|Kafe Kolej\|INSIDE_OR_ON_CAMPUS` |
+| `data/raw/overpass_*.txt` | raw Overpass output (tab-separated), untouched | |
+
+**Quality report metrics:** compound status counts (`excluded`, `manual_review`, `accepted`) and **edge-distance bands for outside points: 0–5 m, 5–10 m, 10–15 m, 15–30 m, 30–60 m** (used to tune `reviewBufferM`), raw_elements, raw_nodes/ways/relations, missing_name, invalid_coordinates, inside_or_on_campus, out_of_range, needs_review_boundary, exact_osm_duplicates, auto_merged_duplicates, duplicate_candidates_flagged, final_active, classified (≥1 category), unclassified, per-category counts, price_known, per-zone counts (incl. Z99), top 20 unmapped cuisine tags, new_ids, reused_ids, missing_in_source. **Never** a precise user location.
+
+**Attribution [CONFIRMED]:** "© OpenStreetMap contributors", with a link to https://www.openstreetmap.org/copyright, in the API response, the UI footer, `data/README.md` and the report. The derived database is ODbL. Note share-alike in `data/README.md`.
+
+---
+
+## 21. Copy-ready ILMUCode instructions (phases)
+
+### 21.0 MASTER RULES — paste this at the start of EVERY ILMUCode session
+```
+You are implementing Member 2 (restaurant data + filtering) of "404 Food Not Found",
+a WIX1002 FOP Hackathon project. Read docs/MEMBER2_IMPLEMENTATION_PLAN.md first.
+
+HARD RULES (academic, non-negotiable):
+1. Backend logic, validation, file I/O and exceptions in Java only. Existing Spring Boot structure.
+2. NO Java Collections to store objects: no ArrayList, LinkedList, HashMap, HashSet, TreeMap,
+   List/Map/Set.of, Arrays.asList, Collections.*, stream collectors, Files.readAllLines.
+   Use plain arrays + a separate int counter. Grow arrays with System.arraycopy.
+   Write sorting yourself (merge sort). DTOs returned by controllers use arrays.
+3. Persist data only in UTF-8 .txt files under data/. Read with BufferedReader.
+4. Use the custom exceptions in the plan; throw AND catch them meaningfully.
+5. HTTP calls with HttpURLConnection. No new Maven dependencies without asking me.
+6. Never commit secrets. API keys come from the existing server config file, gitignored.
+7. Never invent restaurant data, prices, ratings, halal status or coordinates.
+   Unknown stays unknown. Do not store Google content except Place IDs.
+8. Do not implement reviews, photos, ratings retrieval, transport, carpool, chat, frontend.
+9. The project targets Java 17 (pom java.version=17). Use only Java 17 features even though
+   the machine runs JDK 27. No new pom dependencies.
+10. Never hardcode the number of origins (7). Use ReferencePoint[] + pointCount from
+   data/reference_points.txt; only enabled BOUNDARY_AND_ORIGIN points define the 5 km union.
+11. Line endings: never stage or commit files you did not intentionally change
+   (the repo shows CRLF-only "changes"). Stage files explicitly, never `git add .`.
+
+OFFICIAL HACKATHON REQUIREMENTS (plan Section 0.6 — these override everything):
+12. Javadoc comment on EVERY class and every public/key method (what it does, why).
+    Key methods also get "Precondition:" and "Postcondition:" lines (lecture W6 style).
+    Clear names, consistent 4-space indentation. Must compile and run in NetBeans/any IDE.
+13. Demonstrate the WIX1002 W1–W10 topics visibly (plan Section 0.7): constants, casting,
+    Scanner, if/switch, String equals/compareTo, while/do-while/for + sentinel, break/continue,
+    static methods, PrintWriter + BufferedReader + File checks, encapsulation, constructors
+    incl. a copy constructor, this, static variable, toString, equals, overloading, wrapper
+    parsing. Extra Java features are allowed, but never use one to avoid a required topic
+    (e.g. no streams instead of loops, no Files.readAllLines instead of BufferedReader) and
+    never in a way that stores objects in a Collection. Prefer plain readable code.
+14. Arrays + int counter also in tests. Searching/adding/deleting = explicit loops
+    (delete = shift elements left, then count--).
+15. Any HTTP call: java.net.HttpURLConnection only. Any JSON: build/parse with String
+    methods (indexOf, substring) — no JSON library. Read API keys from config.txt only.
+16. AI: never create another AI client. Call AIHelper.ask(String) (Member 4). Catch
+    AIServiceException, show a clear fallback message, keep manual search working, and
+    make sure every AI reply shown to a user is appended to data/ai_log.txt.
+17. Every saved file is a .txt under data/ (generated reports included). Document each
+    new file format in the plan Section 20 table.
+
+WORKING RULES:
+- Only edit files listed for the current phase. Ask before touching pom.xml,
+  application.properties, FoodNotFoundApplication.java, CorsConfig, or other members' files.
+- Small steps. After each phase show: files changed, the full diff, `mvn -q test` output,
+  and the demo command output. List anything you could not do or verify.
+- If sources conflict or something is missing, STOP and report it. Do not guess.
+- Add short comments explaining WHY (a first-year student must understand the code).
+```
+
+---
+
+### PHASE 0 — Repository inspection · ✅ DONE (29 Nov, see Section 2)
+No ILMUCode run needed. Paste the **Repo facts** block below together with the master rules at the start of every session:
+```
+REPO FACTS (checked 29 Nov):
+- backend/ Spring Boot 3.4.2, java.version 17, package com.foodnotfound, JUnit via spring-boot-starter-test.
+  Build/test: cd backend && mvn -q test   (Maven 3.10.2 on PATH; no mvnw)
+- Existing Restaurant.java uses `id` (keep id/getId(); value = stable restaurantId like R00001) and a
+  single `cuisine` String (keep as display text). Do NOT edit Restaurant.java before Phase 3a.
+- No exception package exists: create com.foodnotfound.exception.
+- Do not touch scripts/collect_osm_restaurants.py, data/restaurants_osm_sample.csv or other members' files.
+- File/class names follow Framework V3 + File Allocation p.6: ReferencePoint, GeographyUtils,
+  DatasetImporter (util), OpenStreetMapService (api), reference_points.txt.
+- git shows CRLF-only changes on all files: stage only files you created/changed on purpose.
+```
+
+### PHASE 1 — Geography foundation (7 origins + compounds) · **today, ~1.5 h**
+- **Objective:** origin register, compound polygons and geo maths, with tests.
+- **Human first (you, 5 min):** run the Section 9.5 query in overpass-turbo (4 relations) → *Export → GeoJSON* → save as `data/raw/um_compounds.geojson`. Check all four shapes appear.
+- **Files to create:** `data/reference_points.txt`, `data/campus_boundary.txt` (generated), `model/ReferencePoint.java`, `model/CompoundBoundary.java`, `util/GeographyUtils.java`, `pipeline/CampusBoundaryImporter.java`, `service/ReferencePointService.java`, `exception/DatasetException.java`, tests `GeographyUtilsTest`, `ReferencePointServiceTest`, `CompoundBoundaryTest`.
+- **Prompt (paste after master rules + repo facts):**
+  ```
+  PHASE 1 — Geography foundation (plan Sections 0.5, 10 and 20).
+
+  1. Create data/reference_points.txt with EXACTLY this content (Framework V3 register):
+  #schema=reference_points.v1|checkedAt=2026-11-29|source=Member 2 Framework V3
+  originId|name|lat|lon|type|role|radiusKm|enabled|source|coordMethod|status|checkedAt|accessNote
+  G01|KL Gate|3.118731|101.662779|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm way/1215689958 (UM KL Gate)|WAY_BBOX_CENTRE|OSM_SUPPORTED|2026-11-29|unknown; verify
+  G02|PJ Gate|3.115883|101.651250|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm node/12677971680 (Petaling Jaya Gate)|NODE|OSM_SUPPORTED|2026-11-29|reported permissive
+  G03|Jalan Elmu|3.1188131|101.6511739|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm node/478454242|NODE|OSM_SUPPORTED|2026-11-29|OSM foot=no; bicycle=no
+  G04|Section 16|3.1211717|101.6485602|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm node/9510336360|NODE|OSM_SUPPORTED|2026-11-29|OSM Mo-Fr 06:00-23:59; verify
+  G05|Damansara|3.135996|101.657700|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm node/5382882088 (Damansara Gate)|NODE|OSM_SUPPORTED|2026-11-29|reported permissive
+  G06|KK13 entrance|3.1188943|101.6389443|COLLEGE_ENTRANCE|BOUNDARY_AND_ORIGIN|5|true|osm node/7241062109|NODE|OSM_SUPPORTED|2026-11-29|private; outbound one-way candidate
+  G07|KK9 entrance|3.1202122|101.6462188|COLLEGE_ENTRANCE|BOUNDARY_AND_ORIGIN|5|true|osm node/10157359277|NODE|OSM_SUPPORTED|2026-11-29|private; verify exact resident entrance
+
+  2. Create (backend/src/main/java/com/foodnotfound/):
+     model/ReferencePoint.java (all columns above; role and status as String constants or enums),
+     util/GeographyUtils.java (haversineKm, insideRing, distanceToRingKm — plan 10.1/10.2),
+     model/CompoundBoundary.java (one OSM relation: id, name, policy EXCLUDE_ALL|REVIEW_INSIDE,
+       outer and inner rings stored as double[] lat/lon arrays + ring counters; contains(lat,lon),
+       distanceToEdgeKm(lat,lon)),
+     pipeline/CampusBoundaryImporter.java (main(): read data/raw/um_compounds.geojson, for each
+       feature take its "id" (relation/NNN) and every Polygon/MultiPolygon ring by scanning brackets —
+       no JSON library; write data/campus_boundary.txt in plan Section 20 format. Policy:
+       relation/4046604 (UM), relation/14114109 (KK13), relation/17087779 (KK9) and
+       relation/13327861 (UMMC/PPUM — entire compound, exclusion mask only) = EXCLUDE_ALL.
+       Keep the policy column so other policies are possible later.
+       Unknown relation id -> stop with DatasetException),
+     service/ReferencePointService.java (load reference_points.txt into ReferencePoint[] + pointCount;
+       getCoverageOrigins() = enabled && BOUNDARY_AND_ORIGIN; nearestOrigin(lat, lon, accuracyM)
+       over ALL enabled points per plan 10.4 with uncertain/farFromCampus flags; NEVER log lat/lon),
+     exception/DatasetException.java.
+  3. Never hardcode 5 or 7 — always loop to pointCount.
+  4. Tests (backend/src/test/java/com/foodnotfound/): GeographyUtilsTest, CompoundBoundaryTest,
+     ReferencePointServiceTest:
+     - haversine(3.0,101.0,4.0,101.0) ≈ 111.19 km (±0.05)
+     - point 4.999 km north of G06 is within 5 km of a coverage origin; a point 5.001 km beyond the
+       outermost origin in that direction is not (build points with lat + km/111.19)
+     - square test polygon: centre inside, far point outside, point 10 m from edge -> near edge
+     - polygon with an INNER ring: point in the hole is NOT inside
+     - for EACH of the 4 real compounds (after the importer has run): a point inside -> excluded,
+       a point exactly on an edge vertex -> excluded, a point ~30 m outside -> NOT excluded
+       (pick the test points from campus_boundary.txt; document how each was chosen)
+     - nearestOrigin on each point's own coordinates returns that point
+     - loading a test file with 3 points works (proves no hardcoded count); disabled point ignored;
+       ORIGIN_ONLY point used by nearestOrigin but not by getCoverageOrigins()
+  5. Run: cd backend && mvn -q test. Then compile and run CampusBoundaryImporter and report:
+     polygons found (expect 4), rings per polygon, points per ring, and for each origin G01–G07
+     its distance (m) to the nearest EXCLUDE_ALL edge (entrances sit on compound edges, so most
+     should be small; report any > 300 m as suspicious).
+  Show the full diff, test output and importer output. Stop after Phase 1. Do not commit.
+  ```
+- **Definition of done:** tests green; `campus_boundary.txt` has 4 polygons, all `EXCLUDE_ALL`; each origin's edge distance looks plausible; you checked the diff contains only Phase 1 files.
+
+### PHASE 2 — Real OSM extraction · **today, 1 h**
+- **Objective:** real raw data on disk + raw counts. The Overpass union is generated from `getCoverageOrigins()` (7 today), never a fixed list.
+- **Files:** `pipeline/OverpassQueryBuilder.java`, `api/OpenStreetMapService.java`, `exception/APIServiceException.java` (or reuse the shared one), `util/DatasetImporter.java` (with `--fetch-only`).
+- **Input/Output:** coverage origins → query text → `data/raw/overpass_<ts>.txt`, `_query.txt`, and an `out count` JSON with the osm_base timestamp.
+- **Algorithm:** Section 9.2–9.3 (POST, retries, atomic raw save).
+- **Edge cases:** HTTP 429/504 → backoff. Empty body → APIServiceException. Partial download (no trailing newline / remark line containing "runtime error") → reject the file.
+- **Demo command:** `mvn -q compile && java -cp target/classes com.foodnotfound.util.DatasetImporter --fetch-only` (adjust to the repo).
+- **Expected:** a TSV with a header row; the console prints raw counts by type. **If blocked → manual overpass-turbo export (9.4).**
+- **DoD:** raw file + query committed (the raw file is ODbL data, which is fine). Raw count written in your notes. **V2 asks for incremental coverage:** also report how many unique elements would be lost if G06/G07 were disabled (run the count query twice: 5 main gates vs all 7). **Optional (A14):** also run the query once with the Overpass area subtraction and report how many elements it drops; Phase 3a must confirm each dropped element is also rejected by the Java polygon test before the option may be switched on.
+
+### PHASE 3a — Parse, validate, eligibility, export · **today, 1.5 h**
+- **Files:** `pipeline/OsmCandidate.java`, `pipeline/OsmCsvParser.java`, `pipeline/QualityReport.java`, `util/TxtCodec.java`, `io/RestaurantFileManager.java` (write side), `model/Restaurant.java` (fields per Section 8 — **coordinate the names with the team**), DatasetImporter `--from-raw <file>`.
+- **Algorithm:** parse TSV (`split("\t",-1)`, column positions taken from the header) → validate name + coords → eligibility (10.3) → *temporary* sequential IDs (replaced in 3b) → write `restaurants.txt`, `rejected_restaurants.txt`, `data_quality_report.txt`, `dataset_metadata.txt` atomically.
+- **Edge cases:** names with `|` or newlines (escape); way rows without lat → reject `INVALID_COORDINATES`; `name` empty but `name:en` present → use it; non-UTF-8 chars.
+- **Tests:** `TxtCodecTest` (round trip of `a|b;c\d`), `OsmCsvParserTest` (fixture with fictional rows: node, way, missing name, 6 km from every origin → correct reasons), and **`GeoStatusTest` (A16, all with real compound geometry):**
+
+  | Test point | Expected |
+  |---|---|
+  | inside UM main campus | EXCLUDED (UM) |
+  | exactly on a KK9 boundary vertex | EXCLUDED (on boundary) |
+  | 5 m outside KK9 | MANUAL_REVIEW |
+  | 14.9 m outside a compound | MANUAL_REVIEW |
+  | 15.1 m outside a compound | ACCEPTED |
+  | inside the UMMC hole (UM land) | EXCLUDED (via UM, proves all compounds are checked) |
+  | inside UMMC | EXCLUDED (UMMC) |
+  | way centre 40 m outside an edge | MANUAL_REVIEW (approx. centre) |
+  | > 15 m from every compound, < 5 km from an origin | ACCEPTED |
+  | a `boundary_review_decisions.txt` INCLUDE for a MANUAL_REVIEW record | ACCEPTED on rebuild |
+  | change `reviewBufferM` to 10 in geo_settings.txt | the 14.9 m point becomes ACCEPTED (proves no hardcoded 15) |
+- **Before choosing the final buffer:** read the edge-distance bands in `data_quality_report.txt` and look at the 0–15 m records in `manual_review_queue.txt` on the map. If the queue is small (e.g. < 30), review them by hand; if most are obviously outside, lower `reviewBufferM`.
+- **DoD:** the real run produces the files; the report counts add up (raw = valid + rejected + duplicates).
+
+### PHASE 3b — Dedup + stable IDs · **30 Nov**
+- **Files:** `pipeline/Deduplicator.java`, `pipeline/RestaurantIdRegistry.java`, `util/TextNormalizer.java`, `util/RestaurantSorter.java` (hand-written merge sort with `compare(a, b, sortBy)`; no generics, no Comparator — rule 13).
+- **Algorithm:** Sections 11 + 12.
+- **Tests:** (1) the same osmKey twice → 1 record; (2) "Restoran Ali" node + "Ali Restaurant" way 10 m apart → auto-merge; (3) same brand 400 m apart → 2 records; (4) **run the build twice → identical IDs**; (5) remove one record from the fixture, rebuild → it becomes MISSING_IN_SOURCE and the other IDs are unchanged; (6) add a new record → next ID, old IDs unchanged.
+- **DoD:** test 4–6 pass; `restaurant_id_registry.txt` committed.
+
+### PHASE 3c — Classification, zones, price evidence · **30 Nov**
+- **Files:** `data/food_categories.txt`, `data/cuisine_mapping.txt`, `data/destination_zones.txt` (start with 2–3 zones you traced), `data/menus.txt` (empty header, then add verified rows), `pipeline/RestaurantClassifier.java`, `pipeline/ZoneAssigner.java`, `model/FoodCategory.java`, `model/DestinationZone.java`.
+- **Algorithm:** Sections 13–15.
+- **Tests:** `cuisine=japanese;noodle` → Japanese + Noodles, C05; `amenity=fast_food, cuisine=burger` → C02;C03; `chinese` → no category (D3); a point in two overlapping zones → lower precedence wins; a point in no zone → Z99; a menus row RM8–15 → P1;P2; no menu → PX, priceKnown=false.
+- **DoD:** the quality report shows per-category, per-zone, price_known and top unmapped tags.
+
+### PHASE 4 — Backend load + basic search endpoint · **today if possible, else 30 Nov AM** ← checkpoint slice
+- **Files:** `console/RestaurantConsole.java` (**mandatory Scanner menu, H3** — `run(Scanner in)`: 1) list/search by cuisine + origin, 2) view by ID, 3) nearest origin from typed lat/lon, 0) back; invalid input re-prompts, never crashes), `service/RestaurantManager.java`, `io/RestaurantFileManager.java` (read side + `.bak` fallback), `controller/RestaurantController.java`, `model/SearchCriteria.java`, `model/RestaurantMatch.java`, `model/SearchResult.java`, `exception/RestaurantNotFoundException.java`, `exception/InvalidPreferenceException.java`, `docs/mock/search_response.json`.
+- **Behaviour:** load at startup (`@PostConstruct` or constructor), compute `distanceByOriginKm` at load, sorted ID index for `getById`. V1 search = cuisine/category/zone exact + radius + sort by distance (filters arrive in Phase 5). `GET /api/restaurants/{id}`, `GET /api/dataset/info`, `GET /api/food-categories`, `GET /api/destination-zones`.
+- **Data path:** read `app.data-dir` from `application.properties` (ask first — shared file), default `../data`.
+- **Tests:** `RestaurantManagerTest` (load the fixture → count; getById hit/miss → exception; corrupt line skipped and counted). `curl` demos:
+  ```
+  curl -s localhost:8080/api/dataset/info
+  curl -s -X POST localhost:8080/api/restaurants/search -H "Content-Type: application/json" \
+       -d '{"originMode":"ALL_ORIGINS","radiusKm":5,"cuisines":["Japanese"],"sortBy":"DISTANCE"}'
+  curl -s localhost:8080/api/restaurants/R99999   # expect 404 JSON
+  ```
+- **DoD:** real data searched through HTTP; restarting the app gives the same results (TXT reload).
+
+### PHASE 5 — Full search engine · **1–2 Dec**
+- **Files:** `search/RestaurantFilter.java` (abstract) + 5 subclasses, `search/SearchContext.java`, `search/RatingProvider.java` (**abstract class**), `search/NoRatingProvider.java`, `model/MatchStatus.java`, `model/ResultLabel.java`, `service/RecommendationManager.java`; extend `console/RestaurantConsole.java` with the full search options.
+- **Algorithm:** Section 16 + L1/L2 (**you write `BudgetFilter.evaluate` and `RELAX_ORDER`; ILMUCode leaves TODOs there**).
+- **Console (extends the Phase 4 menu):** search asks origin/all, cuisine, category, budget, strict?, sort. Invalid input → catches `InvalidPreferenceException` and re-prompts. Uses the **shared Scanner passed in** — never `new Scanner(System.in)` inside Member 2 classes (two Scanners on System.in break input).
+- **Tests (each a JUnit test with a fictional fixture of ~12 restaurants):** the 16.5 table rows A–D; strictBudget hides C; unknown never counts as exact; relaxation labels CLOSE_MATCH with its text; hard radius never relaxed; sort ties broken by name then ID; pagination; empty result message distinguishes "no match" from "data insufficient".
+- **DoD:** all tests green; console demo works; the report snippet for merge sort + polymorphism ready.
+
+### PHASE 6 — Location-aware search · **2 Dec**
+- **Files:** `controller/OriginController.java`, `GET /api/origins`.
+- **Tests:** denied location → the frontend sends nothing, and search with ALL_ORIGINS works; accuracy 500 m → uncertain; a point between G03 and G04 → near-tie → uncertain; KK13 resident location → G06 suggested; a point 10 km away → farFromCampus; invalid lat (95) → 400. Confirm that no log line contains coordinates (grep the logs).
+- **With Member 1, on a real phone:** browser geolocation only works in a secure context (HTTPS, or `localhost` during development). Test allow, deny, and a weak indoor signal. A phone opening `http://<laptop-ip>:8080` is **not** a secure context, so use an HTTPS tunnel or deployed HTTPS for that test.
+- **DoD:** Member 1 can call it; behaviour table S2 §03 satisfied.
+
+### PHASE 7 — Google Places (selective) · **3 Dec, only if key + billing ready**
+- **Files:** `api/PlacesApiService.java` (agree with M3 first; `HttpURLConnection`, JSON via `indexOf`/`substring`, key from `config.txt` — H7/H8), `pipeline/PlaceLinker.java` (developer tool), `restaurant_links.txt`, `model/LivePlaceDetails.java`.
+- **Algorithm/rules:** Section 17.
+- **Tests:** a mocked HTTP layer (pass a fake response string) for: success, 403, timeout, malformed body → detail endpoint still returns 200 with local data.
+- **DoD:** no Google field in any TXT except Place IDs (grep); key not in git (`git grep -i "AIza"` returns nothing).
+
+### PHASE 8 — Food Discovery AI · **3 Dec, needs M4's AIHelper**
+- **Files:** `service/FoodIntentService.java`, endpoint `POST /api/ai/interpret` (food intent; agree with M4), plus a console menu option "Describe what you want to eat". Calls **only** `AIHelper.ask(String)` (H7). Catches `AIServiceException` → *"AI is unavailable right now — use the manual filters"* and the manual search keeps working (H9). Every AI reply shown is appended to `data/ai_log.txt` (H10) unless AIHelper already does it — confirm with M4; no secrets, no precise location.
+- **Tests:** feed fixed fake AI replies (no network) via a small `AIHelper` test double / subclass: valid → criteria; unknown cuisine dropped; budget "abc" → ignored; empty → InvalidPreferenceException; CLARIFY → needsClarification; AIHelper throws → aiAvailable=false and manual search still works.
+- **DoD:** P0 AI acceptance in S5 §5: real input → validated structured data → correct Java results → fallback works.
+
+### PHASE 9 — Integration, tests, documentation · **4 Dec + 5–7 Dec**
+- Merge `feature/restaurant` → `main` via PR (after Codex review). Run the full journey with Member 1.
+- Produce: the final UML from the code, the class description table, the data-file table (report §2.4), array/merge-sort snippets (§3.1–3.2), the exception table (§3.3), screenshots (search, partial match labels, error JSON, `data_quality_report.txt`, restart reload), and a demo clip script.
+- **DoD:** report checklist rows 1, 3–6 have Member 2 evidence.
+
+---
+
+## 22. Review, testing and acceptance
+
+### 22.1 Measurable acceptance criteria (Member 2)
+
+| # | Criterion | How to check |
+|---|---|---|
+| A1 | No restaurant > 5.000 km from all coverage origins | test + a scan over restaurants.txt |
+| A2 | No restaurant inside/on the campus polygon | test + scan |
+| A3 | IDs stable across two builds | Phase 3b test 4 |
+| A4 | Unknown price/rating is never EXACT | Phase 5 tests |
+| A5 | Hard constraints never relaxed | Phase 5 tests |
+| A6 | Search on ~thousands of records < 300 ms | log timing in the console demo |
+| A7 | App restart reloads the same data | restart + same curl output |
+| A12 | Course rules (H1, H6) | `grep -rnE -- "->|::|\\bvar\\b|\\brecord\\b|stream\\(" backend/src` → no M2 hits; every M2 class has a Javadoc header |
+| A13 | AI fallback + log (H9, H10) | unplug internet / blank key → clear message, manual search works; `ai_log.txt` gains one line per shown reply |
+| A8 | Zero Collections for storage | `grep -rnE "ArrayList|HashMap|LinkedList|HashSet|List<|Map<|Set<|readAllLines|Arrays\.asList" backend/src/main/java` → no M2 hits |
+| A9 | No secrets / user coords in git or logs | `git grep`, log grep |
+| A10 | API/AI failure never breaks manual search | Phase 7/8 tests |
+| A11 | Attribution visible | response JSON + UI |
+
+### 22.2 Codex / ChatGPT review prompt (paste with the diff)
+```
+Review this diff for Member 2 of a WIX1002 Java project. Report findings as HIGH/MEDIUM/LOW
+with file:line and a concrete fix. Check specifically:
+1. Any Java Collections used to store objects (ArrayList, HashMap, List<>, streams collect,
+   Files.readAllLines, Arrays.asList) — HIGH.
+2. Array counter bugs: off-by-one, not incrementing, not growing, reading past count.
+3. Unknown values treated as matches/zero; hard constraints (5 km, campus, strict budget) relaxed.
+4. restaurantId depending on array position or changing between builds.
+5. Haversine/point-in-polygon math errors, degrees vs radians, lat/lon swapped.
+6. Exceptions swallowed silently; custom exceptions not thrown/caught meaningfully.
+7. TXT escaping (| ; \ newline), partial writes, missing .bak fallback.
+8. Secrets, Google content (other than Place IDs) or user coordinates written to files/logs/AI prompts.
+9. Code a first-year student could not explain; missing comments on algorithms.
+Do NOT rewrite the feature. Do not suggest new libraries.
+```
+
+### 22.3 Claude debugging prompt
+```
+I'm Member 2 (Food Discovery Engine) of 404 Food Not Found. Plan: docs/MEMBER2_IMPLEMENTATION_PLAN.md
+Phase: <n>. Expected behaviour: <...>. Actual: <...>.
+Command run: <...>  Full error/stack trace: <...>
+Relevant files (full content): <...>
+ILMUCode already tried: <...>
+Explain the root cause first, then the smallest fix. Keep arrays-only/TXT/Java rules.
+```
+
+---
+
+## 23. Roadmap, MVP and deadline risks
+
+### 23.1 Smallest feasible end-to-end slice (aim: tonight 29 Nov)
+Phase 0 ✅ → 1 (7 origins + 4 compound polygons) → 2 → 3a → 4.
+**What to show at the checkpoint:** the raw count, `data_quality_report.txt`, the rejected-for-campus/out-of-range counts, one curl search sorted by distance, and a restart reload. **Say honestly:** dedupe-by-name, IDs registry, zones, price, AI and Places are scheduled for 30 Nov–3 Dec.
+
+### 23.2 File-by-file roadmap
+
+| Date | Phase | Files | Evidence for report |
+|---|---|---|---|
+| 29 Nov | 0, 1, 2, 3a, 4 | M2_REPO_ASSESSMENT, Gate, GeographyUtils, ReferencePointService, CampusBoundaryImporter, OverpassQueryBuilder, OpenStreetMapService, OsmCsvParser, QualityReport, TxtCodec, RestaurantFileManager, Restaurant, RestaurantManager, RestaurantController, DTOs, 3 exceptions | raw count screenshot, quality report |
+| 30 Nov | 3b, 3c | Deduplicator, RestaurantIdRegistry, TextNormalizer, RestaurantSorter, Classifier, ZoneAssigner, data/*.txt | ID stability test output |
+| 1–2 Dec | 5, 6 | filter hierarchy, RecommendationManager, RestaurantConsole, OriginController | partial/close match screenshots, console |
+| 2 Dec | — | 20–40 verified menu prices in menus.txt (human work) | price evidence table |
+| 3 Dec | 7, 8 | PlacesApiService (shared), PlaceLinker, FoodIntentService | AI in/out example, fallback screenshot |
+| 4 Dec | 9 | PR to main, integration fixes | full journey run |
+| 5–7 Dec | 9 | report sections, UML, tests | — |
+| 8 Dec | — | demo clip (search → partial → exception → reload) | video |
+| 10 Dec | — | final data check, attribution, no secrets | — |
+
+### 23.3 Priorities
+- **MVP (must):** OSM dataset, 5 km + campus rules, stable IDs, classification, TXT load, exact/partial/relaxed search with explanations, sorting, nearest gate, custom exceptions, console, attribution.
+- **Should:** zones, verified prices for the demo set, Food Discovery AI with fallback.
+- **Could:** Places link + live details, food-court/stall linking, `corrections.txt`, fuzzy name matching.
+- **Won't (V1):** auto refresh schedule, 10 km mode, reviews/photos/ratings retrieval, review-derived labels, feedback chatbot (unless assigned).
+
+---
+
+## 24. Git branch and integration workflow
+
+```
+git checkout main && git pull origin main
+git checkout -b feature/restaurant        # first time; later: git checkout feature/restaurant
+git merge main                            # bring teammates' changes in daily
+# ... ILMUCode works one phase ...
+git add backend/src/main/java/com/foodnotfound/... data/... docs/...
+git commit -m "M2-P3a: parse, validate, eligibility, export restaurants.txt"
+git push origin feature/restaurant
+# Open a PR into main → Codex review → teammate approval → merge
+```
+- Commit **per phase**. Never `git add .` blindly (it catches `config.txt` and IDE files). Check `git status` first.
+- Shared files (`pom.xml`, `application.properties`, `TEAM_API_CONTRACT.md`) change in a **separate small PR**, announced in the group chat.
+- Before 4 Dec: at least 2 merges into main (30 Nov: dataset + basic search; 3 Dec: full search).
+
+---
+
+## 25. Messages to send the team today
+
+1. **Contract:** "Here's the M2 search request/response JSON (Section 19) + mock file. Please confirm the field names by tonight."
+2. **Member 3:** "Ratings: can you implement `RatingProvider.getRating(restaurantId, source)` returning value/count/available/retrievedAt? Can we share one PlacesApiService?"
+3. **Member 4:** "Zone IDs (Z_SS2, Z_SEC17 …, Z99) shared with carpool? `AIHelper.ask(String)` signature and ETA?"
+4. **Member 1:** "Nearest-gate endpoint takes lat/lon/accuracy once, so don't store it. Google data must not be shown on a non-Google map. Attribution footer needed."
+5. **Leader → lecturer:** "Is Spring Boot's built-in JSON (Jackson) OK? Is HttpURLConnection required? Is a Scanner console required alongside the web GUI? Can a Python helper script exist if Java does the real processing?"
+6. **Docs:** update 10 km → seven-origin 5 km union, and the rating ownership (M3) in TEAM_API_CONTRACT.md / TEAM_TASK_ALLOCATION.md / PROVIDER_AND_PRIVACY_RULES.md (separate small PR).
+7. **Whole team (FYI, Framework V3):** "Member 2 V1 uses 7 origins (5 main gates + KK13 + KK9 entrances), 5 km each, all traced to OSM objects. UM, KK13, KK9 and the entire UMMC/PPUM compound are hard exclusions — no dining outlet inside or on them enters the dataset. UMMC is not an origin. Search uses `originMode` SELECTED/ALL_ORIGINS + `originId`. External ratings = Member 3; I only read the rating provider class."
+8. **Leader + Member 4 (official requirement H8–H10, urgent):** "The brief says the AI key must be read from **`config.txt`**. Our `.gitignore` only ignores `config.properties`, so please add `config.txt` and create `config.example.txt` with placeholders. AIHelper must use `HttpURLConnection`, parse JSON with `indexOf`/`substring`, throw `AIServiceException`, and every shown reply must go to `ai_log.txt` — will AIHelper write the log, or should each caller?"
+9. **Whole team (requirement H3):** "We need ONE Scanner text menu for the whole app. I'll provide `RestaurantConsole.run(Scanner in)`; whoever owns the main menu calls it with the shared Scanner."

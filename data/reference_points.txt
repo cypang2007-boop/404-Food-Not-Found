@@ -1,0 +1,9 @@
+#schema=reference_points.v1|checkedAt=2026-11-29|source=Member 2 Framework V3
+originId|name|lat|lon|type|role|radiusKm|enabled|source|coordMethod|status|checkedAt|accessNote
+G01|KL Gate|3.118731|101.662779|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm way/1215689958 (UM KL Gate)|WAY_BBOX_CENTRE|OSM_SUPPORTED|2026-11-29|unknown; verify
+G02|PJ Gate|3.115883|101.651250|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm node/12677971680 (Petaling Jaya Gate)|NODE|OSM_SUPPORTED|2026-11-29|reported permissive
+G03|Jalan Elmu|3.1188131|101.6511739|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm node/478454242|NODE|OSM_SUPPORTED|2026-11-29|OSM foot=no; bicycle=no
+G04|Section 16|3.1211717|101.6485602|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm node/9510336360|NODE|OSM_SUPPORTED|2026-11-29|OSM Mo-Fr 06:00-23:59; verify
+G05|Damansara|3.135996|101.657700|MAIN_GATE|BOUNDARY_AND_ORIGIN|5|true|osm node/5382882088 (Damansara Gate)|NODE|OSM_SUPPORTED|2026-11-29|reported permissive
+G06|KK13 entrance|3.1188943|101.6389443|COLLEGE_ENTRANCE|BOUNDARY_AND_ORIGIN|5|true|osm node/7241062109|NODE|OSM_SUPPORTED|2026-11-29|private; outbound one-way candidate
+G07|KK9 entrance|3.1202122|101.6462188|COLLEGE_ENTRANCE|BOUNDARY_AND_ORIGIN|5|true|osm node/10157359277|NODE|OSM_SUPPORTED|2026-11-29|private; verify exact resident entrance

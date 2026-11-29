@@ -33,11 +33,11 @@ class CompoundBoundaryTest {
     }
 
     @Test
-    void pointOnEdgeVertexIsExcluded() {
+    void pointOnEdgeVertexHasZeroDistance() {
         CompoundBoundary b = square();
-        // Exact vertex (3.00, 101.00): ray casting on a vertex is ambiguous, but
-        // contains() must still exclude it via the 15 m on-edge buffer.
-        assertTrue(b.contains(3.00, 101.00), "exact vertex must be excluded");
+        // contains() is now pure geometry (inside rings only) — edge rules live
+        // in GeoStatusClassifier with the geo_settings.txt thresholds. A point
+        // exactly on a vertex is ON the edge: distance 0.
         assertEquals(0.0, b.distanceToEdgeKm(3.00, 101.00), 1e-9);
     }
 
@@ -50,10 +50,14 @@ class CompoundBoundaryTest {
     }
 
     @Test
-    void pointWithin15mOfEdgeIsExcluded() {
+    void point10mOutsideIsNotInsideGeometry() {
         CompoundBoundary b = square();
         double lat = 3.02 + 10.0 / 110574.0; // 10 m outside the top edge
-        assertTrue(b.contains(lat, 101.01), "10 m outside is inside the 15 m buffer");
+        // Pure geometry: not inside; the near-edge review decision belongs to
+        // the classifier (GeoStatusTest covers it with real thresholds).
+        assertFalse(b.contains(lat, 101.01));
+        assertTrue(b.distanceToEdgeKm(lat, 101.01) > 0.005, "distance ~10 m");
+        assertTrue(b.distanceToEdgeKm(lat, 101.01) < 0.015, "distance ~10 m (under 15 m)");
     }
 
     @Test

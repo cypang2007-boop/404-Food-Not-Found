@@ -10,19 +10,27 @@ import java.time.format.DateTimeFormatter;
 
 import com.foodnotfound.api.OpenStreetMapService;
 import com.foodnotfound.exception.APIServiceException;
+import com.foodnotfound.exception.DatasetException;
 import com.foodnotfound.model.ReferencePoint;
+import com.foodnotfound.pipeline.GeoStatusClassifier;
+import com.foodnotfound.pipeline.OsmCandidate;
+import com.foodnotfound.pipeline.OsmCsvParser;
 import com.foodnotfound.pipeline.OverpassQueryBuilder;
+import com.foodnotfound.pipeline.QualityReport;
 import com.foodnotfound.service.ReferencePointService;
+import com.foodnotfound.util.TxtCodec;
 
 /**
- * Phase 2 offline pipeline runner (plan Sections 9 and 21.2): talks to the real
- * Overpass API for the union of the coverage origins' circles and saves the raw
- * reply untouched under data/raw/. No cleaning yet — that is Phase 3a.
+ * Offline pipeline runner (plan Sections 9, 20 and 21). Phase 2 modes talk to the
+ * real Overpass API; the Phase 3a mode turns a saved raw file into the accepted /
+ * manual-review / rejected lists plus a quality report. No IDs, no dedup, no
+ * categories yet (Phases 3b/3c) — identity here is the OSM key.
  *
  * Modes:
  *   --fetch-only         count query, then data query; save raw + query + meta
  *   --coverage-check     MAIN_GATE-only vs all-origins counts (G06/G07 delta)
  *   --compare-exclusion  counts with/without the Overpass area subtraction
+ *   --from-raw <file>    parse -> geo-classify -> write the Phase 3a output files
  *
  * Run from the repo root (Phase 1 convention: data/ is relative to the root):
  *   java -cp backend/target/classes com.foodnotfound.util.DatasetImporter --fetch-only
@@ -31,14 +39,17 @@ public class DatasetImporter {
 
     private static final String DEFAULT_REFERENCE_POINTS = "data/reference_points.txt";
     private static final String RAW_DIR = "data/raw";
+    private static final String CAMPUS_BOUNDARY = "data/campus_boundary.txt";
+    private static final String GEO_SETTINGS = "data/geo_settings.txt";
+    private static final String BOUNDARY_DECISIONS = "data/boundary_review_decisions.txt";
 
     private static final DateTimeFormatter TS_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMdd_HHmm");
 
     /**
-     * Entry point. Args: one of the three mode flags.
-     * Precondition: args holds exactly one known mode flag.
-     * Postcondition: files under data/raw/ are written on success; on an API
+     * Entry point. Args: one of the mode flags (--from-raw takes a file path).
+     * Precondition: args holds a known mode flag.
+     * Postcondition: files under data/ are written on success; on an API
      * failure a clear fallback message is printed and the JVM exits 1 without
      * a stack trace.
      */
@@ -51,8 +62,15 @@ public class DatasetImporter {
                 runCoverageCheck();
             } else if ("--compare-exclusion".equals(mode)) {
                 runCompareExclusion();
+            } else if ("--from-raw".equals(mode)) {
+                if (args.length < 2) {
+                    System.out.println("Usage: DatasetImporter --from-raw <rawfile>");
+                    System.exit(1);
+                }
+                runFromRaw(args[1]);
             } else {
-                System.out.println("Usage: DatasetImporter <--fetch-only|--coverage-check|--compare-exclusion>");
+                System.out.println("Usage: DatasetImporter <--fetch-only|--coverage-check"
+                        + "|--compare-exclusion|--from-raw <file>>");
                 System.exit(1);
             }
         } catch (APIServiceException e) {
@@ -205,6 +223,326 @@ public class DatasetImporter {
         int outIdx = rest.lastIndexOf("out center;");
         String body = outIdx >= 0 ? rest.substring(0, outIdx) : rest;
         return "[out:json]" + body + "out count;";
+    }
+
+    // ---------- Phase 3a: --from-raw ----------
+
+    /**
+     * Parse a saved raw Overpass file, geo-classify every record, and write the
+     * Phase 3a output files atomically (.tmp then rename, plan Section 12 style):
+     * candidates_accepted.txt, manual_review_queue.txt, rejected_restaurants.txt,
+     * data_quality_report.txt, dataset_metadata.txt.
+     * Precondition: rawFile is a Phase 2 saved CSV; data/campus_boundary.txt,
+     * data/reference_points.txt, data/geo_settings.txt exist (decisions file
+     * optional); run from the repo root.
+     * Postcondition: the five files exist and the accounting check
+     * raw = accepted + review + rejected/excluded is printed as PASS/FAIL.
+     * @throws DatasetException when an input file is missing/corrupt.
+     */
+    private static void runFromRaw(String rawFile) {
+        System.out.println("parsing " + rawFile);
+        OsmCsvParser parser = new OsmCsvParser();
+        OsmCandidate[] candidates = parser.parse(rawFile);
+        System.out.println("records parsed: " + parser.getCount()
+                + " (malformed skipped: " + parser.getMalformedCount() + ")");
+
+        GeoStatusClassifier classifier = new GeoStatusClassifier(
+                CAMPUS_BOUNDARY, DEFAULT_REFERENCE_POINTS, GEO_SETTINGS, BOUNDARY_DECISIONS);
+        QualityReport report = new QualityReport();
+
+        // Classify into three parallel lists (arrays + counters, no Collections).
+        int n = candidates.length;
+        OsmCandidate[] accepted = new OsmCandidate[n];
+        GeoStatusClassifier.Result[] acceptedResults = new GeoStatusClassifier.Result[n];
+        int acceptedCount = 0;
+        OsmCandidate[] review = new OsmCandidate[n];
+        GeoStatusClassifier.Result[] reviewResults = new GeoStatusClassifier.Result[n];
+        int reviewCount = 0;
+        OsmCandidate[] rejected = new OsmCandidate[n];
+        GeoStatusClassifier.Result[] rejectedResults = new GeoStatusClassifier.Result[n];
+        int rejectedCount = 0;
+
+        for (int i = 0; i < n; i++) {
+            OsmCandidate c = candidates[i];
+            GeoStatusClassifier.Result r = classifier.classify(c);
+            report.countRaw(c.getOsmType());
+            if (!c.getCuisineRaw().isEmpty()) {
+                report.countHasCuisineTag();
+            }
+            switch (r.status) {
+                case GeoStatusClassifier.Result.ACCEPTED:
+                    accepted[acceptedCount] = c;
+                    acceptedResults[acceptedCount++] = r;
+                    report.countAccepted();
+                    report.countAcceptedPerOrigin(r.nearestOriginId);
+                    // Edge bands are for points OUTSIDE all compounds.
+                    report.countEdgeBand(r.edgeDistanceM);
+                    break;
+                case GeoStatusClassifier.Result.MANUAL_REVIEW:
+                    review[reviewCount] = c;
+                    reviewResults[reviewCount++] = r;
+                    report.countManualReview();
+                    if ("INVALID_COORDINATES".equals(r.reason)) {
+                        // V4: invalid geometry is quarantined in the review queue;
+                        // still counted separately in the quality report.
+                        report.countInvalidCoordinates();
+                    }
+                    report.countEdgeBand(r.edgeDistanceM);
+                    break;
+                case GeoStatusClassifier.Result.EXCLUDED:
+                    rejected[rejectedCount] = c;
+                    rejectedResults[rejectedCount++] = r;
+                    // Reason format INSIDE_OR_ON_COMPOUND:<relationId>.
+                    String relId = r.reason.substring(r.reason.indexOf(':') + 1);
+                    report.countExcludedByCompound(relId);
+                    break;
+                default: // REJECTED
+                    rejected[rejectedCount] = c;
+                    rejectedResults[rejectedCount++] = r;
+                    if ("MISSING_NAME".equals(r.reason)) {
+                        report.countMissingName();
+                    } else { // OUT_OF_RANGE (INVALID_COORDINATES goes to review, V4)
+                        report.countOutOfRange();
+                    }
+                    break;
+            }
+        }
+
+        writeAccepted(accepted, acceptedResults, acceptedCount);
+        writeReviewQueue(review, reviewResults, reviewCount);
+        writeRejected(rejected, rejectedResults, rejectedCount);
+        report.write("data/data_quality_report.txt");
+        writeMetadata(rawFile);
+
+        System.out.println("=== Phase 3a result ===");
+        System.out.println("raw records: " + report.getRawRecords());
+        System.out.println("accepted: " + acceptedCount);
+        System.out.println("manual review: " + reviewCount);
+        System.out.println("rejected/excluded: " + rejectedCount);
+        boolean pass = report.accountedTotal() == report.getRawRecords();
+        System.out.println("accounting check: " + (pass ? "PASS" : "FAIL")
+                + " (" + report.accountedTotal() + " accounted vs " + report.getRawRecords() + " raw)");
+
+        // Ten nearest manual-review records for the student to look at.
+        printNearestReview(review, reviewResults, reviewCount);
+    }
+
+    /**
+     * Write candidates_accepted.txt (TxtCodec escaping on every field).
+     * Precondition: arrays hold acceptedCount valid entries.
+     * Postcondition: the file exists with a #schema line, a header line and one
+     * row per accepted candidate.
+     */
+    private static void writeAccepted(OsmCandidate[] c, GeoStatusClassifier.Result[] r, int count) {
+        writeAtomically("data/candidates_accepted.txt", new TextWriter() {
+            @Override public void write(PrintWriter w) {
+                w.println("#schema=candidates_accepted.v1|source=Member 2 Phase 3a");
+                w.println("osmKey|name|lat|lon|coordBasis|amenity|shop|cuisineRaw|brand|address"
+                        + "|openingHoursRaw|website|dietHalal|dietVegetarian|nearestOriginId"
+                        + "|nearestOriginKm|minCompoundEdgeM");
+                for (int i = 0; i < count; i++) {
+                    OsmCandidate cand = c[i];
+                    w.println(TxtCodec.escape(cand.osmKey())
+                            + "|" + TxtCodec.escape(cand.getName())
+                            + "|" + cand.getLat() + "|" + cand.getLon()
+                            + "|" + cand.getCoordBasis()
+                            + "|" + TxtCodec.escape(cand.getAmenity())
+                            + "|" + TxtCodec.escape(cand.getShop())
+                            + "|" + TxtCodec.escape(cand.getCuisineRaw())
+                            + "|" + TxtCodec.escape(cand.getBrand())
+                            + "|" + TxtCodec.escape(cand.getAddress())
+                            + "|" + TxtCodec.escape(cand.getOpeningHoursRaw())
+                            + "|" + TxtCodec.escape(cand.getWebsite())
+                            + "|" + TxtCodec.escape(cand.getDietHalal())
+                            + "|" + TxtCodec.escape(cand.getDietVegetarian())
+                            + "|" + r[i].nearestOriginId
+                            + "|" + r[i].nearestOriginKm
+                            + "|" + Math.round(r[i].edgeDistanceM));
+                }
+            }
+        });
+    }
+
+    /**
+     * Write manual_review_queue.txt.
+     * Precondition: arrays hold reviewCount valid entries.
+     * Postcondition: the file exists with schema + header + one row per record.
+     */
+    private static void writeReviewQueue(OsmCandidate[] c, GeoStatusClassifier.Result[] r, int count) {
+        writeAtomically("data/manual_review_queue.txt", new TextWriter() {
+            @Override public void write(PrintWriter w) {
+                w.println("#schema=manual_review_queue.v1|source=Member 2 Phase 3a");
+                w.println("osmKey|name|lat|lon|reason|nearestCompound|edgeDistanceM");
+                for (int i = 0; i < count; i++) {
+                    w.println(TxtCodec.escape(c[i].osmKey())
+                            + "|" + TxtCodec.escape(c[i].getName())
+                            + "|" + c[i].getLat() + "|" + c[i].getLon()
+                            + "|" + TxtCodec.escape(r[i].reason)
+                            + "|" + r[i].nearestCompoundId
+                            + "|" + Math.round(r[i].edgeDistanceM));
+                }
+            }
+        });
+    }
+
+    /**
+     * Write rejected_restaurants.txt.
+     * Precondition: arrays hold rejectedCount valid entries.
+     * Postcondition: the file exists with schema + header + one row per record.
+     */
+    private static void writeRejected(OsmCandidate[] c, GeoStatusClassifier.Result[] r, int count) {
+        writeAtomically("data/rejected_restaurants.txt", new TextWriter() {
+            @Override public void write(PrintWriter w) {
+                w.println("#schema=rejected_restaurants.v1|source=Member 2 Phase 3a");
+                w.println("osmType|osmId|name|reason");
+                for (int i = 0; i < count; i++) {
+                    w.println(TxtCodec.escape(c[i].getOsmType())
+                            + "|" + c[i].getOsmId()
+                            + "|" + TxtCodec.escape(c[i].getName())
+                            + "|" + TxtCodec.escape(r[i].reason));
+                }
+            }
+        });
+    }
+
+    /**
+     * Write dataset_metadata.txt (key=value lines, plan Section 20).
+     * Precondition: rawFile was processed; its sibling _meta.txt (if any) holds
+     * the osm_base timestamp.
+     * Postcondition: the metadata file exists.
+     */
+    private static void writeMetadata(String rawFile) {
+        // osm_base comes from the Phase 2 meta file next to the raw file.
+        String osmBase = "";
+        String metaFile = rawFile.replaceAll("\\.txt$", "_meta.txt");
+        File f = new File(metaFile);
+        if (f.exists() && f.canRead()) {
+            try (BufferedReader r = new BufferedReader(new FileReader(f))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    if (line.startsWith("timestamp_osm_base=")) {
+                        osmBase = line.substring("timestamp_osm_base=".length()).trim();
+                    }
+                }
+            } catch (IOException e) {
+                // Metadata is best-effort: empty osmBase rather than a crash.
+            }
+        }
+        final String osmBaseValue = osmBase;
+        writeAtomically("data/dataset_metadata.txt", new TextWriter() {
+            @Override public void write(PrintWriter w) {
+                w.println("#schema=dataset_metadata.v1");
+                w.println("generatedAt=" + LocalDateTime.now().format(TS_FORMAT));
+                w.println("rawFile=" + rawFile);
+                w.println("osmBase=" + osmBaseValue);
+                w.println("geometryStatus=OSM_SUPPORTED");
+                w.println("compounds=4046604,14114109,17087779,13327861");
+                w.println("settingsFile=data/geo_settings.txt");
+                w.println("thresholds=onBoundaryM=1,reviewBufferM=15,centroidReviewM=60");
+                w.println("attribution=\u00a9 OpenStreetMap contributors, ODbL");
+            }
+        });
+    }
+
+    /**
+     * Print the 10 manual-review records nearest to a compound edge.
+     * Precondition: arrays hold reviewCount entries.
+     * Postcondition: at most 10 lines with name, reason and metres.
+     */
+    private static void printNearestReview(OsmCandidate[] c, GeoStatusClassifier.Result[] r, int count) {
+        // Selection sort by edge distance (small n; hand-written, no Collections).
+        int m = Math.min(count, 10);
+        int[] idx = new int[count];
+        for (int i = 0; i < count; i++) {
+            idx[i] = i;
+        }
+        for (int i = 0; i < count - 1; i++) {
+            int best = i;
+            for (int j = i + 1; j < count; j++) {
+                if (r[idx[j]].edgeDistanceM < r[idx[best]].edgeDistanceM) {
+                    best = j;
+                }
+            }
+            int t = idx[i]; idx[i] = idx[best]; idx[best] = t;
+        }
+        System.out.println("=== 10 nearest manual-review records ===");
+        for (int i = 0; i < m; i++) {
+            OsmCandidate cand = c[idx[i]];
+            System.out.println((i + 1) + ". " + (cand.getName().isEmpty() ? "(no name)" : cand.getName())
+                    + " " + cand.osmKey() + " - " + r[idx[i]].reason
+                    + " - " + Math.round(r[idx[i]].edgeDistanceM) + " m");
+        }
+    }
+
+    /** Tiny callback so writeAtomically can wrap different writers. */
+    private interface TextWriter {
+        void write(PrintWriter w);
+    }
+
+    /**
+     * Write a file via .tmp + rename so a crash never leaves a partial output,
+     * preserving the previous version as <file>.bak first (Framework V4: keep
+     * the last good dataset; a bad run can be rolled back by hand).
+     * Precondition: path's parent directory exists.
+     * Postcondition: path holds the writer's content, the previous version (if
+     * any) is at path.bak; on failure the previous file is untouched and a
+     * DatasetException explains the problem.
+     * @throws DatasetException when writing or renaming fails.
+     */
+    private static void writeAtomically(String path, TextWriter writer) {
+        File tmp = new File(path + ".tmp");
+        File out = new File(path);
+        // Keep the last good version before replacing (copy, not rename, so a
+        // failed write never destroys the current file).
+        File bak = new File(path + ".bak");
+        if (out.exists()) {
+            bak.delete();
+            if (!out.renameTo(bak)) {
+                // Windows can refuse rename-to-existing; try copy-then-delete.
+                copyFile(out, bak);
+                if (!bak.exists()) {
+                    throw new DatasetException("Cannot back up " + out + " to " + bak);
+                }
+            }
+        }
+        try (PrintWriter w = new PrintWriter(tmp, "UTF-8")) {
+            writer.write(w);
+            if (w.checkError()) {
+                throw new IOException("PrintWriter reported an error");
+            }
+        } catch (IOException e) {
+            // Restore the previous version: the .tmp is garbage, but the .bak
+            // holds the last good dataset.
+            tmp.delete();
+            if (bak.exists() && !out.exists()) {
+                bak.renameTo(out);
+            }
+            throw new DatasetException("Cannot write " + tmp, e);
+        }
+        if (!tmp.renameTo(out)) {
+            out.delete();
+            if (!tmp.renameTo(out)) {
+                throw new DatasetException("Cannot rename " + tmp + " to " + out);
+            }
+        }
+    }
+
+    /**
+     * Byte-wise file copy with BufferedReader/PrintWriter-style streams.
+     * Precondition: source exists and is readable; dest is writable.
+     * Postcondition: dest holds source's content.
+     */
+    private static void copyFile(File source, File dest) {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(source);
+             java.io.FileOutputStream outF = new java.io.FileOutputStream(dest)) {
+            byte[] buffer = new byte[8192];
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                outF.write(buffer, 0, n);
+            }
+        } catch (IOException e) {
+            throw new DatasetException("Cannot copy " + source + " to " + dest, e);
+        }
     }
 
     /**

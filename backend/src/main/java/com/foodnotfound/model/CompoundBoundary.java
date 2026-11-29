@@ -85,19 +85,19 @@ public class CompoundBoundary {
     }
 
     /**
-     * True when the point lies inside any polygon: inside the polygon's OUTER ring
-     * and not inside any of its INNER rings (holes). Exact-on-edge points are also
-     * reported inside via the 15 m edge buffer so "inside or on" matches plan D2/10.3.
+     * True when the point lies strictly inside any polygon: inside the polygon's
+     * OUTER ring and not inside any of its INNER rings (holes). Pure geometry —
+     * the "on/near the edge" buffer thresholds live in GeoStatusClassifier and
+     * its settings file (data/geo_settings.txt), so they stay configurable.
      * Precondition: at least one polygon with an outer ring has been added.
-     * Postcondition: returns true exactly when the point must be EXCLUDED from the
-     * dataset because of this compound (inside, on an edge, or within 15 m of one).
+     * Postcondition: returns true exactly when the point is inside this
+     * compound's area; callers combine with distanceToEdgeKm for edge rules.
      */
     public boolean contains(double lat, double lon) {
         for (int p = 0; p < polygonCount; p++) {
             boolean outerFound = false;
             boolean insideOuter = false;
             boolean inHole = false;
-            boolean nearEdge = false;
             for (int r = 0; r < MAX_RINGS_PER_POLYGON; r++) {
                 if (ringLat[p][r] == null) {
                     continue;
@@ -105,22 +105,15 @@ public class CompoundBoundary {
                 if (!ringIsInner[p][r]) {
                     outerFound = true;
                     insideOuter = GeographyUtils.insideRing(lat, lon, ringLat[p][r], ringLon[p][r], ringCount[p][r]);
-                    // "inside or on": points within 15 m of the outer edge count as on
-                    // the compound (plan decision D2).
-                    nearEdge = ringDistanceKm(p, r, lat, lon) <= 0.015;
                 } else if (GeographyUtils.insideRing(lat, lon, ringLat[p][r], ringLon[p][r], ringCount[p][r])) {
                     inHole = true;
                 }
             }
-            if (outerFound && (insideOuter || nearEdge) && !inHole) {
+            if (outerFound && insideOuter && !inHole) {
                 return true;
             }
         }
         return false;
-    }
-
-    private double ringDistanceKm(int polygon, int ring, double lat, double lon) {
-        return GeographyUtils.distanceToRingKm(lat, lon, ringLat[polygon][ring], ringLon[polygon][ring], ringCount[polygon][ring]);
     }
 
     /**

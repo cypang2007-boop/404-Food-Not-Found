@@ -1,0 +1,9 @@
+#schema=dataset_metadata.v1
+generatedAt=20261130_0120
+rawFile=data/raw/overpass_20261130_0000.txt
+osmBase=2026-11-29T15:57:51Z
+geometryStatus=OSM_SUPPORTED
+compounds=4046604,14114109,17087779,13327861
+settingsFile=data/geo_settings.txt
+thresholds=onBoundaryM=1,reviewBufferM=15,centroidReviewM=60
+attribution=© OpenStreetMap contributors, ODbL

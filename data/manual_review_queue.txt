@@ -1,0 +1,2 @@
+#schema=manual_review_queue.v1|source=Member 2 Phase 3a
+osmKey|name|lat|lon|reason|nearestCompound|edgeDistanceM

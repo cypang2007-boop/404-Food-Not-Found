@@ -1,82 +1,30 @@
 package com.foodnotfound.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
-import java.time.LocalDate;
+import com.foodnotfound.util.CuisineDirectory;
+import com.foodnotfound.util.JsonText;
+import com.foodnotfound.util.TimeUtil;
 
 /**
- * The single central AI service for all interpretation/analysis modules
- * (framework doc §4: "A single central AIHelper can serve the application").
- * Every request passes through ask(prompt) per course rule §4.1; every
- * consumer applies its own Java validation gate to the parsed result.
- * AI only reads/analyses/proposes; Java managers stay authoritative for
- * all state changes and decisions.
+ * Food search, review summary, outing narration and moderation prompts (framework doc §3).
+ * All AI traffic goes through the ONE AiHelper client (#97 HttpURLConnection, 20 s timeout); every
+ * consumer applies its own Java validation gate to the parsed result. #96 plain arrays only.
+ * #97 the AI's JSON answers are read with our own util.JsonText parser (no Jackson in our code).
+ * AI only reads/analyses/proposes; Java managers stay authoritative for all state changes and decisions.
  */
 @Service
 public class InterpretationService {
- private final String baseUrl, apiKey, model;
- private final boolean enabled;
- // generous timeouts: slow student networks must not kill AI calls
- private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(30)).build();
- private final ObjectMapper json = new ObjectMapper();
+ private final AiHelper helper;
 
- public InterpretationService(@Value("${ai.base.url:https://api.ilmu.ai/v1/chat/completions}") String baseUrl,
-                              @Value("${ai.model:ilmu-glm-5.3-flash}") String model,
-                              @Value("${ai.api.key:}") String apiKey) {
-  this.baseUrl = baseUrl;
-  this.model = model;
-  this.apiKey = apiKey == null ? "" : apiKey.trim();
-  this.enabled = !this.apiKey.isEmpty() && !"replace_me".equals(this.apiKey);
- }
+ public InterpretationService(AiHelper helper) { this.helper = helper; }
 
- public boolean isEnabled() { return enabled; }
+ public boolean isEnabled() { return helper!=null && helper.isEnabled(); }
 
- /** Raw call used by AIHelper.ask contract in the blueprint; returns assistant text. */
+ /** One AI call (tests override this). Throws AIServiceException on failure. */
  public String ask(String prompt) {
-  if(!enabled) throw new IllegalStateException("AI is not configured (missing ai.api.key)");
-  String body;
-  try {
-   body = json.writeValueAsString(java.util.Map.of(
-    "model", model,
-    "messages", new Object[]{ java.util.Map.of("role","user","content",prompt) },
-    "temperature", 0.1
-   ));
-  } catch(IOException e) { throw new IllegalStateException("Could not serialise AI request", e); }
-  HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl))
-   .timeout(Duration.ofSeconds(60))
-   .header("Content-Type","application/json")
-   .header("Authorization","Bearer "+apiKey)
-   .POST(HttpRequest.BodyPublishers.ofString(body))
-   .build();
-  try {
-   HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
-   if(response.statusCode()/100 != 2) {
-    String detail = response.body();
-    if(detail != null && detail.length()>200) detail = detail.substring(0,200);
-    throw new IllegalStateException("AI service returned HTTP "+response.statusCode()+" "+detail);
-   }
-   JsonNode root = json.readTree(response.body());
-   String providerError = providerError(root);
-   if(providerError != null) throw new IllegalStateException("AI service rejected the request: "+providerError);
-   JsonNode content = root.path("choices").path(0).path("message").path("content");
-   if(content.isMissingNode() || content.asText().isBlank())
-    throw new IllegalStateException("AI response had no message content");
-   return content.asText();
-  } catch(InterruptedException e) {
-   Thread.currentThread().interrupt();
-   throw new IllegalStateException("AI request was interrupted", e);
-  } catch(IOException | IllegalArgumentException e) {
-   throw new IllegalStateException("AI request failed: "+e.getMessage(), e);
-  }
+  if(!isEnabled()) throw new AIServiceException("AI is not configured (missing ai.api.key)");
+  return helper.ask(null, prompt);
  }
 
  // === shared result shapes ===
@@ -95,13 +43,13 @@ public class InterpretationService {
                                    boolean manualFallback, String message) {}
 
  public FoodDiscoveryResult interpretFoodSearch(String text) {
-  if(!enabled) return foodFallback("AI is not configured. Use the manual filters below.");
+  if(!isEnabled()) return foodFallback("AI is not configured. Use the manual filters below.");
   if(text==null || text.isBlank()) return foodFallback("Nothing to interpret.");
   String raw;
   try {
-   raw = ask("Current date: "+LocalDate.now()+".\nStudent food wish: "+text+"\n\n"+FOOD_PROMPT);
+   raw = ask("Current date: "+TimeUtil.now().toLocalDate()+".\nStudent food wish: "+text+"\n\n"+FOOD_PROMPT);
   } catch(RuntimeException e) { return foodFallback("AI unavailable ("+e.getMessage()+"). Use the manual filters."); }
-  JsonNode node = parseJson(stripCodeFence(raw));
+  JsonText.Value node = parseJson(stripCodeFence(raw));
   if(node==null) return foodFallback("AI returned malformed JSON. Use the manual filters.");
   String cuisine = textOf(node,"cuisine");
   Double budget = numOf(node,"maxBudget");
@@ -133,37 +81,42 @@ public class InterpretationService {
   * Java counts the reviews and provides the text; AI never adds facts.
   */
  public record ReviewAspect(String aspect, String finding, String sentiment) {}
+ /** #76 restaurantLabel = the restaurant's name when Member 2's list has it, else "restaurant <id>". */
  public record ReviewSummaryResult(boolean ok, ReviewAspect[] aspects, int writtenReviewsAnalysed,
-                                   boolean manualFallback, String message) {}
+                                   boolean manualFallback, String message, String restaurantLabel) {}
+ private static ReviewSummaryResult review(String label, boolean ok, ReviewAspect[] aspects, int count, boolean manual, String message) {
+  return new ReviewSummaryResult(ok, aspects, count, manual, message, label);
+ }
 
  public ReviewSummaryResult summariseReviews(String restaurantName, String[][] writtenComments) {
   int count = writtenComments==null ? 0 : writtenComments.length;
-  if(count==0) return new ReviewSummaryResult(true, new ReviewAspect[0], 0, false,
+  if(count==0) return review(restaurantName, true, new ReviewAspect[0], 0, false,
    "No written reviews yet — star-only ratings are not counted as written feedback.");
-  if(!enabled) return new ReviewSummaryResult(false, null, count, true,
+  if(!isEnabled()) return review(restaurantName, false, null, count, true,
    "AI is not configured. Show the individual reviews instead.");
   StringBuilder sb = new StringBuilder();
   for(int i=0;i<count;i++) sb.append("- ").append(writtenComments[i][1].replace("\n"," ")).append("\n");
   String raw;
   try {
    raw = ask("Restaurant: "+restaurantName+"\nFirst-party written reviews (count "+count+"):\n"+sb+"\n"+REVIEW_PROMPT);
-  } catch(RuntimeException e) { return new ReviewSummaryResult(false, null, count, true, "AI unavailable ("+e.getMessage()+"). Show the individual reviews."); }
-  JsonNode node = parseJson(stripCodeFence(raw));
-  if(node==null) return new ReviewSummaryResult(false, null, count, true, "AI returned malformed JSON. Show the individual reviews.");
-  JsonNode arr = node.get("aspects");
-  if(arr==null || !arr.isArray() || arr.isEmpty()) return new ReviewSummaryResult(false, null, count, true, "AI returned no aspects. Show the individual reviews.");
+  } catch(RuntimeException e) { return review(restaurantName, false, null, count, true, "AI unavailable ("+e.getMessage()+"). Show the individual reviews."); }
+  JsonText.Value node = parseJson(stripCodeFence(raw));
+  if(node==null) return review(restaurantName, false, null, count, true, "AI returned malformed JSON. Show the individual reviews.");
+  JsonText.Value arr = node.get("aspects");
+  if(!arr.isArray() || arr.size()==0) return review(restaurantName, false, null, count, true, "AI returned no aspects. Show the individual reviews.");
   int n = Math.min(arr.size(), 20);
-  java.util.List<ReviewAspect> parsed = new java.util.ArrayList<>();
+  ReviewAspect[] parsed = new ReviewAspect[n]; int pc = 0;
   for(int i=0;i<n;i++) {
-   JsonNode a = arr.get(i);
+   JsonText.Value a = arr.at(i);
    String aspect = textOf(a,"aspect"), finding = textOf(a,"finding"), sentiment = textOf(a,"sentiment");
    if(aspect==null || finding==null) continue;
    if(aspect.length()>50 || finding.length()>300) continue; // gate: no runaway text
-   parsed.add(new ReviewAspect(aspect, finding, sentiment));
+   parsed[pc++] = new ReviewAspect(aspect, finding, sentiment);
   }
-  if(parsed.isEmpty()) return new ReviewSummaryResult(false, null, count, true, "AI summary failed validation. Show the individual reviews.");
-  ReviewAspect[] out = parsed.toArray(new ReviewAspect[0]);
-  return new ReviewSummaryResult(true, out, count, false,
+  if(pc==0) return review(restaurantName, false, null, count, true, "AI summary failed validation. Show the individual reviews.");
+  ReviewAspect[] out = new ReviewAspect[pc];
+  for(int i=0;i<pc;i++) out[i] = parsed[i];
+  return review(restaurantName, true, out, count, false,
    "Summary of "+count+" written review"+(count==1?"":"s")+". External ratings are shown separately.");
  }
 
@@ -176,26 +129,27 @@ public class InterpretationService {
  public record ModerationResult(boolean ok, boolean flagged, String[] reasons, boolean manualFallback, String message) {}
 
  public ModerationResult checkContent(String contentType, String text) {
-  if(!enabled) return new ModerationResult(true, false, new String[0], true, "Moderation AI not configured; content accepted unmoderated.");
+  if(!isEnabled()) return new ModerationResult(true, false, new String[0], true, "Moderation AI not configured; content accepted unmoderated.");
   if(text==null || text.isBlank()) return new ModerationResult(true, false, new String[0], false, "Nothing to check.");
   String raw;
   try {
    raw = ask("Content type: "+contentType+"\nContent:\n\"\"\"\n"+text.substring(0, Math.min(text.length(),1000))+"\n\"\"\"\n\n"+MODERATION_PROMPT);
   } catch(RuntimeException e) { return new ModerationResult(true, false, new String[0], true, "Moderation AI unavailable; content accepted."); }
-  JsonNode node = parseJson(stripCodeFence(raw));
+  JsonText.Value node = parseJson(stripCodeFence(raw));
   if(node==null) return new ModerationResult(true, false, new String[0], true, "Moderation AI malformed; content accepted.");
-  boolean flagged = node.path("flagged").asBoolean(false);
-  JsonNode arr = node.get("reasons");
-  java.util.List<String> reasons = new java.util.ArrayList<>();
-  if(arr!=null && arr.isArray()) {
+  boolean flagged = node.get("flagged").asBool(false);
+  JsonText.Value arr = node.get("reasons");
+  String[] reasons = new String[5]; int rc = 0;
+  if(arr.isArray()) {
    for(int i=0;i<Math.min(arr.size(),5);i++) {
-    String r = arr.get(i).asText(null);
-    if(r!=null && !r.isBlank() && r.length()<=200) reasons.add(r.trim());
+    String r = arr.at(i).text(null);
+    // gate: only the fixed category set is allowed to appear in reasons
+    if(r!=null && !r.isBlank() && r.length()<=200 && containsAny(r, MODERATION_CATEGORIES)) reasons[rc++] = r.trim();
    }
   }
-  // gate: only the fixed category set is allowed to appear in reasons
-  reasons.removeIf(r -> !containsAny(r, MODERATION_CATEGORIES));
-  return new ModerationResult(true, flagged, reasons.toArray(new String[0]), false,
+  String[] kept = new String[rc];
+  for(int i=0;i<rc;i++) kept[i] = reasons[i];
+  return new ModerationResult(true, flagged, kept, false,
    flagged ? "Flagged for human review — no action has been taken." : "No concerns detected.");
  }
 
@@ -209,7 +163,7 @@ public class InterpretationService {
 
  public OutingPlanResult narrateOutingPlan(String restaurantName, String restaurantAddress,
                                            String departure, String[][] carpoolOptions, String transportUrl, String returnNote) {
-  if(!enabled) return new OutingPlanResult(false, null, null, true, "AI is not configured. See the structured plan sections below.");
+  if(!isEnabled()) return new OutingPlanResult(false, null, null, true, "AI is not configured. See the structured plan sections below.");
   StringBuilder sb = new StringBuilder();
   sb.append("Restaurant: ").append(restaurantName).append(" (").append(restaurantAddress).append(")\n");
   sb.append("Intended departure: ").append(departure).append("\n");
@@ -222,18 +176,26 @@ public class InterpretationService {
   try {
    raw = ask(sb+"\n"+PLANNER_PROMPT);
   } catch(RuntimeException e) { return new OutingPlanResult(false, null, null, true, "AI unavailable ("+e.getMessage()+"). See the structured sections."); }
-  JsonNode node = parseJson(stripCodeFence(raw));
+  JsonText.Value node = parseJson(stripCodeFence(raw));
   if(node==null) return new OutingPlanResult(false, null, null, true, "AI returned malformed JSON. See the structured sections.");
   String narrative = textOf(node,"narrative");
   if(narrative==null || narrative.isBlank() || narrative.length()>1500) return new OutingPlanResult(false, null, null, true, "AI narrative failed validation. See the structured sections.");
-  JsonNode unresolved = node.get("unresolved");
-  java.util.List<String> items = new java.util.ArrayList<>();
-  if(unresolved!=null && unresolved.isArray())
+  // #9 the same grounding gate as the chat: no drivers/booking, no RM amounts or groups that aren't in the data
+  String why = com.foodnotfound.service.assistant.ReplyComposer.gate(narrative, sb.toString(), null, false);
+  if(why!=null) {
+   org.slf4j.LoggerFactory.getLogger(InterpretationService.class).info("Outing narrative rejected by the grounding gate ({})", why);
+   return new OutingPlanResult(false, null, null, true, "The AI text mentioned something that isn't in the verified data, so it was discarded. See the structured sections.");
+  }
+  JsonText.Value unresolved = node.get("unresolved");
+  String[] items = new String[8]; int ic = 0;
+  if(unresolved.isArray())
    for(int i=0;i<Math.min(unresolved.size(),8);i++) {
-    String u = unresolved.get(i).asText(null);
-    if(u!=null && !u.isBlank() && u.length()<=300) items.add(u.trim());
+    String u = unresolved.at(i).text(null);
+    if(u!=null && !u.isBlank() && u.length()<=300) items[ic++] = u.trim();
    }
-  return new OutingPlanResult(true, narrative, items.toArray(new String[0]), false, "AI presented your plan from verified data.");
+  String[] kept = new String[ic];
+  for(int i=0;i<ic;i++) kept[i] = items[i];
+  return new OutingPlanResult(true, narrative, kept, false, "AI presented your plan from verified data.");
  }
 
  // === Module 5: Personal Preference Memory (P2) — framework doc §3.5 ===
@@ -244,17 +206,19 @@ public class InterpretationService {
   * them in preferences.txt. AI interpretation is optional and never required.
   */
  public record PreferenceExtraction(boolean ok, String cuisine, Double maxBudget, Double minRating) {}
- public java.util.List<String[]> extractPreferenceRuleBased(String text) {
-  java.util.List<String[]> found = new java.util.ArrayList<>();
-  if(text==null) return found;
+ public String[][] extractPreferenceRuleBased(String text) {
+  if(text==null) return new String[0][];
+  String[][] found = new String[3][]; int n = 0;
+  String cuisine = CuisineDirectory.findCuisineInText(text); // #63 known cuisines only
+  if(cuisine!=null) found[n++] = new String[]{"cuisine", cuisine};
   String lower = text.toLowerCase();
-  String[] cuisines = {"malaysian","chinese","indian","japanese","korean","thai","italian","western","vietnamese","arab","turkish","indonesian","mamak","nasi kandar","burger","seafood","vegetarian"};
-  for(String c:cuisines) if(lower.contains(c)) { found.add(new String[]{"cuisine", c}); break; }
-  java.util.regex.Matcher m = java.util.regex.Pattern.compile("rm\\s?(\\d{1,3})").matcher(lower);
-  if(m.find()) found.add(new String[]{"maxBudget", m.group(1)});
+  java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<![a-z0-9])rm\\s?(\\d{1,3})(?![\\d])").matcher(lower);
+  if(m.find()) found[n++] = new String[]{"maxBudget", m.group(1)};
   java.util.regex.Matcher r = java.util.regex.Pattern.compile("(\\d(\\.\\d)?)\\s?(star|stars)").matcher(lower);
-  if(r.find()) found.add(new String[]{"minRating", r.group(1)});
-  return found;
+  if(r.find()) found[n++] = new String[]{"minRating", r.group(1)};
+  String[][] out = new String[n][];
+  for(int i=0;i<n;i++) out[i] = found[i];
+  return out;
  }
 
  // === shared helpers ===
@@ -312,41 +276,19 @@ public class InterpretationService {
   return false;
  }
 
- private JsonNode parseJson(String s) {
-  try { return json.readTree(s); } catch(IOException e) { return null; }
+ /** #97 our own parser; null when the AI's text isn't valid JSON (→ manual fallback). */
+ private static JsonText.Value parseJson(String s) { return JsonText.parseObjectLenient(s); } // tolerates prose around the JSON
+
+ private static String textOf(JsonText.Value node, String field) {
+  JsonText.Value v = node.get(field);
+  if(v.isAbsent() || v.text().isBlank()) return null;
+  return v.text().trim();
  }
 
- private static String textOf(JsonNode node, String field) {
-  JsonNode v = node.get(field);
-  if(v==null || v.isNull() || v.asText().isBlank()) return null;
-  return v.asText().trim();
- }
-
- private static Double numOf(JsonNode node, String field) {
-  JsonNode v = node.get(field);
-  if(v==null || v.isNull()) return null;
-  if(v.isNumber()) return v.asDouble();
-  try { return Double.parseDouble(v.asText().trim()); } catch(NumberFormatException e) { return null; }
- }
-
- /** Detects error bodies across OpenAI-compatible variants: {"error":{...}}, {"code":401,"msg":...}, {"success":false}. */
- private static String providerError(JsonNode root) {
-  JsonNode err = root.get("error");
-  if(err != null && !err.isNull()) {
-   if(err.isObject()) return err.path("message").asText(err.asText());
-   return err.asText();
-  }
-  JsonNode code = root.get("code");
-  if(code != null && code.isNumber() && code.asInt() != 200) {
-   JsonNode msg = root.path("msg");
-   return msg.isMissingNode() ? ("HTTP "+code.asInt()) : msg.asText();
-  }
-  JsonNode success = root.get("success");
-  if(success != null && success.isBoolean() && !success.asBoolean()) {
-   JsonNode msg = root.path("msg");
-   return msg.isMissingNode() ? "unknown error" : msg.asText();
-  }
-  return null;
+ private static Double numOf(JsonText.Value node, String field) {
+  JsonText.Value v = node.get(field);
+  if(v.isAbsent()) return null;
+  try { double d = Double.parseDouble(v.text().trim()); return Double.isFinite(d) ? d : null; } catch(NumberFormatException e) { return null; }
  }
 
  private static String stripCodeFence(String s) {

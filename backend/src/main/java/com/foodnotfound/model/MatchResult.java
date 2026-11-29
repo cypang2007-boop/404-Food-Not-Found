@@ -1,21 +1,61 @@
 package com.foodnotfound.model;
-/** A match suggestion with the explanation the blueprint requires the frontend to display. Flat shape for easy rendering. */
+import com.foodnotfound.util.JsonText;
+
+/**
+ * A public match suggestion (#12 never contains member IDs). All explanation text is written
+ * by Java (#29/#53); AI may only paraphrase it.
+ */
 public class MatchResult {
- private CarpoolGroup group;
- private String whyMatched;
- private long minutesFromQuery;
- private int seatsLeft;
- public MatchResult(CarpoolGroup group, String whyMatched, long minutesFromQuery, int seatsLeft) {
-  this.group=group; this.whyMatched=whyMatched; this.minutesFromQuery=minutesFromQuery; this.seatsLeft=seatsLeft;
+ private final String groupId, destinationArea, departureDateTime, status, pickupPoint, returnBy;
+ private final int memberCount, capacity, seatsLeft;
+ private final String matchType, whyMatched, timeExplanation, returnNote;
+ private final long minutesFromQuery;   // signed: + = group leaves after your time
+ private final Boolean pickupMatch;     // null when either side has no pickup point
+ private final FareEstimate fareEstimate; // v3 "≈ RM x each" (estimate); null when the area's distance is unknown
+ private final String departureLabel, leavesIn; // v3 "Tomorrow 7:00 pm", "in 1 day"
+
+ public MatchResult(CarpoolGroup g, String matchType, String whyMatched, long minutesFromQuery,
+                    String timeExplanation, Boolean pickupMatch, String returnNote) {
+  this(g, matchType, whyMatched, minutesFromQuery, timeExplanation, pickupMatch, returnNote, null);
  }
- // flattened getters so the frontend can render one object directly
- public String getGroupId(){return group.getGroupId();}
- public String getDestinationArea(){return group.getDestinationArea();}
- public String getDepartureDateTime(){return group.getDepartureDateTime();}
- public String getStatus(){return group.getStatus();}
- public int getMemberCount(){return group.getMemberCount();}
- public int getCapacity(){return group.getCapacity();}
+
+ public MatchResult(CarpoolGroup g, String matchType, String whyMatched, long minutesFromQuery,
+                    String timeExplanation, Boolean pickupMatch, String returnNote, FareEstimate fareEstimate) {
+  groupId=g.getGroupId(); destinationArea=g.getDestinationArea(); departureDateTime=g.getDepartureDateTime();
+  status=g.getStatus(); pickupPoint=g.getPickupPoint(); returnBy=g.getReturnBy();
+  memberCount=g.getMemberCount(); capacity=g.getCapacity(); seatsLeft=g.getSeatsLeft();
+  this.matchType=matchType; this.whyMatched=whyMatched; this.minutesFromQuery=minutesFromQuery;
+  this.timeExplanation=timeExplanation; this.pickupMatch=pickupMatch; this.returnNote=returnNote;
+  this.fareEstimate=fareEstimate;
+  java.time.LocalDateTime dep = com.foodnotfound.util.TimeUtil.parseOrNull(departureDateTime);
+  departureLabel = com.foodnotfound.util.TimeUtil.departureLabel(dep);
+  leavesIn = com.foodnotfound.util.TimeUtil.leavesIn(dep);
+ }
+ public String getGroupId(){return groupId;}
+ public String getDestinationArea(){return destinationArea;}
+ public String getDepartureDateTime(){return departureDateTime;}
+ public String getStatus(){return status;}
+ public int getMemberCount(){return memberCount;}
+ public int getCapacity(){return capacity;}
+ public int getSeatsLeft(){return seatsLeft;}
+ public String getPickupPoint(){return pickupPoint;}
+ public String getReturnBy(){return returnBy;}
+ public String getMatchType(){return matchType;}
  public String getWhyMatched(){return whyMatched;}
  public long getMinutesFromQuery(){return minutesFromQuery;}
- public int getSeatsLeft(){return seatsLeft;}
+ public String getTimeExplanation(){return timeExplanation;}
+ public Boolean getPickupMatch(){return pickupMatch;}
+ public String getReturnNote(){return returnNote;}
+ public FareEstimate getFareEstimate(){return fareEstimate;}
+ public String getDepartureLabel(){return departureLabel;}
+ public String getLeavesIn(){return leavesIn;}
+ /** #97 hand-written JSON for the MATCHES_EXIST error body — the same field names Spring uses for the getters. */
+ public JsonText.Obj toJson() {
+  return new JsonText.Obj().put("groupId", groupId).put("destinationArea", destinationArea)
+   .put("departureDateTime", departureDateTime).put("status", status).put("memberCount", memberCount)
+   .put("capacity", capacity).put("seatsLeft", seatsLeft).put("pickupPoint", pickupPoint).put("returnBy", returnBy)
+   .put("matchType", matchType).put("whyMatched", whyMatched).put("minutesFromQuery", minutesFromQuery)
+   .put("timeExplanation", timeExplanation).put("pickupMatch", pickupMatch).put("returnNote", returnNote)
+   .put("fareEstimate", fareEstimate==null ? null : fareEstimate.toJson()).put("departureLabel", departureLabel).put("leavesIn", leavesIn);
+ }
 }

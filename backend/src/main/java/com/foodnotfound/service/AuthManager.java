@@ -1,0 +1,400 @@
+package com.foodnotfound.service;
+import com.foodnotfound.util.FileStore;
+import com.foodnotfound.util.Mailer;
+import com.foodnotfound.util.TimeUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import jakarta.annotation.PostConstruct;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.LocalDateTime;
+
+/**
+ * #1/#2 student ID (8 digits) + 6-digit PIN sign-in.
+ * #18 an account can only be CREATED (or a forgotten PIN reset) by someone who can read
+ * <studentId>@siswa.um.edu.my: we email a 6-digit code there and the student types it back.
+ *  - codes: SecureRandom, stored only as salted SHA-256 in memory arrays (never on disk), valid 10 min,
+ *    single use, bound to studentId + purpose ("register" / "reset"), 5 wrong tries → destroyed;
+ *  - throttles: one code per ID per 60 s, at most 5 per ID per hour;
+ *  - no SMTP configured → the code is written to the server log (demo mode), never into an HTTP response.
+ * PINs are stored only as salted SHA-256; tokens are 32 random bytes, stored only as SHA-256,
+ * valid 7 days and kept on disk so a restart doesn't log everyone out.
+ */
+@Service
+public class AuthManager {
+ public record LoginResult(String studentId, String token, boolean created) {}
+ /** #18 answer to request-code: masked address only — the code itself is NEVER in a response. */
+ public record CodeSent(String sentTo, int expiresInMinutes, String delivery) {}
+
+ private static final Logger log = LoggerFactory.getLogger(AuthManager.class);
+ private static final int MAX_USERS = 2000, MAX_TOKENS = 5000;
+ private static final int MAX_FAILS = 5, FAIL_WINDOW_MIN = 10, LOCK_MIN = 5;
+ private static final SecureRandom RANDOM = new SecureRandom();
+
+ // users: parallel arrays + counter (assignment rule)
+ private final String[] userIds = new String[MAX_USERS], salts = new String[MAX_USERS],
+  pinHashes = new String[MAX_USERS], createdAt = new String[MAX_USERS];
+ private final int[] fails = new int[MAX_USERS];
+ private final LocalDateTime[] failWindowStart = new LocalDateTime[MAX_USERS], lockedUntil = new LocalDateTime[MAX_USERS];
+ private int userCount = 0;
+ // tokens
+ private final String[] tokenHashes = new String[MAX_TOKENS], tokenUsers = new String[MAX_TOKENS], tokenExpiry = new String[MAX_TOKENS];
+ private int tokenCount = 0;
+ // #18 email codes: one row per student ID (parallel arrays + counter). The row stays after the code is
+ // used so the 60 s cooldown and the 5-per-hour limit still apply. Memory only — a restart forgets them.
+ private static final int MAX_CODE_ROWS = 1000, CODE_MINUTES = 10, CODE_MAX_TRIES = 5,
+  COOLDOWN_SECONDS = 60, MAX_CODES_PER_HOUR = 5;
+ public static final String PURPOSE_REGISTER = "register", PURPOSE_RESET = "reset";
+ private final String[] codeIds = new String[MAX_CODE_ROWS], codePurpose = new String[MAX_CODE_ROWS],
+  codeSalt = new String[MAX_CODE_ROWS], codeHash = new String[MAX_CODE_ROWS];   // codeHash null = no live code
+ private final LocalDateTime[] codeExpires = new LocalDateTime[MAX_CODE_ROWS], codeLastSent = new LocalDateTime[MAX_CODE_ROWS],
+  codeHourStart = new LocalDateTime[MAX_CODE_ROWS];
+ private final int[] codeTries = new int[MAX_CODE_ROWS], codeHourCount = new int[MAX_CODE_ROWS];
+ private int codeRowCount = 0;
+
+ private final Path usersFile, tokensFile;
+ private final int tokenDays;
+ private final Mailer mailer;        // null or not configured → the code goes to the server log (demo mode)
+ private final String emailDomain;
+
+ /** Tests / console: no email set up (codes go to the server log). */
+ public AuthManager(String dataDir) { this(dataDir, 7, null, "siswa.um.edu.my"); }
+ /** Tests: a capturing mailer reads the codes. */
+ public AuthManager(String dataDir, Mailer mailer) { this(dataDir, 7, mailer, "siswa.um.edu.my"); }
+
+ @Autowired
+ public AuthManager(@Value("${carpool.data.dir:../data}") String dataDir, @Value("${auth.token.days:7}") int tokenDays,
+                    Mailer mailer, @Value("${auth.email.domain:siswa.um.edu.my}") String emailDomain) {
+  this.usersFile = Path.of(dataDir, "user_pins.txt");
+  this.tokensFile = Path.of(dataDir, "auth_tokens.txt");
+  this.tokenDays = tokenDays;
+  this.mailer = mailer;
+  this.emailDomain = emailDomain==null || emailDomain.isBlank() ? "siswa.um.edu.my" : emailDomain.trim();
+ }
+
+ @PostConstruct
+ public synchronized void load() {
+  userCount = 0; tokenCount = 0;
+  for(String line:FileStore.readLines(usersFile)) {
+   String[] f = FileStore.splitFields(line);
+   if(f.length<4 || !CarpoolManager.isStudentId(f[0].trim()) || userCount>=MAX_USERS) continue;
+   userIds[userCount]=f[0].trim(); salts[userCount]=f[1].trim(); pinHashes[userCount]=f[2].trim(); createdAt[userCount]=f[3].trim();
+   userCount++;
+  }
+  LocalDateTime now = TimeUtil.now();
+  boolean dropped = false;
+  for(String line:FileStore.readLines(tokensFile)) {
+   String[] f = FileStore.splitFields(line);
+   LocalDateTime exp = f.length<3 ? null : TimeUtil.parseOrNull(f[2]);
+   if(exp==null || !exp.isAfter(now) || tokenCount>=MAX_TOKENS) { dropped = true; continue; } // expired tokens compacted
+   tokenHashes[tokenCount]=f[0].trim(); tokenUsers[tokenCount]=f[1].trim(); tokenExpiry[tokenCount]=f[2].trim();
+   tokenCount++;
+  }
+  if(dropped) saveTokens();
+ }
+
+ /** Sign in with an existing account. #18 an unknown ID is NOT auto-registered any more → 404 NOT_REGISTERED. */
+ public synchronized LoginResult login(String studentId, String pin) {
+  String id = checkId(studentId);
+  String p = checkPin(pin);
+  LocalDateTime now = TimeUtil.now();
+  int u = findUser(id);
+  if(u<0) throw new NotFoundException("NOT_REGISTERED", "No account for this student ID yet — we'll email a code to your siswamail to create one");
+  if(lockedUntil[u]!=null && now.isBefore(lockedUntil[u]))
+   throw new RateLimitedException("LOCKED", "Too many wrong PINs — try again in "+LOCK_MIN+" minutes");
+  if(!sameHash(sha256(salts[u]+p), pinHashes[u])) {
+   if(failWindowStart[u]==null || failWindowStart[u].isBefore(now.minusMinutes(FAIL_WINDOW_MIN))) { failWindowStart[u]=now; fails[u]=0; }
+   fails[u]++;
+   if(fails[u]>=MAX_FAILS) { lockedUntil[u]=now.plusMinutes(LOCK_MIN); fails[u]=0; failWindowStart[u]=null; }
+   throw new AuthException("WRONG_PIN", "Wrong PIN for this student ID");
+  }
+  fails[u]=0; failWindowStart[u]=null; lockedUntil[u]=null;
+  return new LoginResult(id, issueToken(id, now), false);
+ }
+
+ // ================= #18 verification code sent to <studentId>@siswa.um.edu.my =================
+ /**
+  * Makes a new code and emails it. Not synchronized as a whole on purpose: the slow SMTP conversation
+  * (up to 15 s) runs OUTSIDE the lock so other students can still sign in meanwhile; the checks and the
+  * code itself are made inside the synchronized prepareCode().
+  */
+ public CodeSent requestCode(String studentId, String purpose) {
+  String id = checkId(studentId);
+  String why = checkPurpose(purpose);
+  String code = prepareCode(id, why);
+  if(mailer==null || !mailer.isConfigured()) {
+   // demo mode: no SMTP server set up → print the code where only the person running the server can see it
+   log.warn("EMAIL NOT CONFIGURED — verification code for {}: {} ({}, valid {} min)", maskId(id), code, why, CODE_MINUTES);
+   return new CodeSent(maskEmail(id), CODE_MINUTES, "server-log");
+  }
+  try {
+   mailer.send(id+"@"+emailDomain, EMAIL_SUBJECT, emailBody(id, code, why));
+  } catch(Exception e) {
+   log.warn("Verification email to {} failed: {}", maskEmail(id), e.getMessage()); // details stay in the server log
+   dropCode(id);
+   throw new EmailFailedException();
+  }
+  return new CodeSent(maskEmail(id), CODE_MINUTES, "email");
+ }
+
+ /** Create the account: the emailed code proves the student can read that siswamail. */
+ public synchronized LoginResult register(String studentId, String code, String pin) {
+  String id = checkId(studentId);
+  String c = checkCode(code);
+  String p = checkPin(pin);
+  if(findUser(id)>=0) throw new ConflictException("ALREADY_REGISTERED", "This student ID already has an account — sign in with your PIN instead");
+  if(userCount>=MAX_USERS) throw new ConflictException("STORAGE_FULL", "Sign-up is full right now — please try again later");
+  LocalDateTime now = TimeUtil.now();
+  verifyCode(id, PURPOSE_REGISTER, c, now);
+  String salt = randomHex(16);
+  int u = userCount++;
+  userIds[u]=id; salts[u]=salt; pinHashes[u]=sha256(salt+p); createdAt[u]=TimeUtil.stamp();
+  fails[u]=0; failWindowStart[u]=null; lockedUntil[u]=null;
+  FileStore.appendLine(usersFile, FileStore.joinFields(id, salt, pinHashes[u], createdAt[u]));
+  return new LoginResult(id, issueToken(id, now), true);
+ }
+
+ /** Forgot PIN: new PIN, lockout cleared, and EVERY old token of this student is revoked (other devices signed out). */
+ public synchronized LoginResult resetPin(String studentId, String code, String pin) {
+  String id = checkId(studentId);
+  String c = checkCode(code);
+  String p = checkPin(pin);
+  int u = findUser(id);
+  if(u<0) throw new NotFoundException("NOT_REGISTERED", "No account for this student ID yet — create one instead");
+  LocalDateTime now = TimeUtil.now();
+  verifyCode(id, PURPOSE_RESET, c, now);
+  salts[u]=randomHex(16); pinHashes[u]=sha256(salts[u]+p);
+  fails[u]=0; failWindowStart[u]=null; lockedUntil[u]=null;
+  saveUsers();
+  int n=0; // revoke all tokens of this student
+  for(int i=0;i<tokenCount;i++) if(!tokenUsers[i].equals(id)) { tokenHashes[n]=tokenHashes[i]; tokenUsers[n]=tokenUsers[i]; tokenExpiry[n]=tokenExpiry[i]; n++; }
+  tokenCount=n;
+  saveTokens();
+  return new LoginResult(id, issueToken(id, now), false);
+ }
+
+ /** Checks + throttles, then a fresh code (replacing any older one). Returns the plain code — it lives only in this call. */
+ private synchronized String prepareCode(String id, String purpose) {
+  LocalDateTime now = TimeUtil.now();
+  boolean exists = findUser(id)>=0;
+  if(PURPOSE_REGISTER.equals(purpose) && exists)
+   throw new ConflictException("ALREADY_REGISTERED", "This student ID already has an account — sign in with your PIN, or use \"Forgot PIN?\"");
+  if(PURPOSE_RESET.equals(purpose) && !exists)
+   throw new NotFoundException("NOT_REGISTERED", "No account for this student ID yet — create one instead");
+  int r = findCodeRow(id);
+  if(r<0) r = newCodeRow(id, now);
+  if(codeLastSent[r]!=null) {
+   long secs = Duration.between(codeLastSent[r], now).getSeconds();
+   if(secs<COOLDOWN_SECONDS)
+    throw new RateLimitedException("CODE_COOLDOWN", "Please wait "+(COOLDOWN_SECONDS-secs)+" s before asking for another code");
+  }
+  if(codeHourStart[r]==null || !now.isBefore(codeHourStart[r].plusHours(1))) { codeHourStart[r]=now; codeHourCount[r]=0; }
+  if(codeHourCount[r]>=MAX_CODES_PER_HOUR) {
+   long mins = Math.max(1, (Duration.between(now, codeHourStart[r].plusHours(1)).getSeconds()+59)/60);
+   throw new RateLimitedException("TOO_MANY_CODES", "Too many codes for this student ID — try again in "+mins+" minute"+(mins==1?"":"s"));
+  }
+  String code = String.format("%06d", RANDOM.nextInt(1_000_000));
+  codePurpose[r]=purpose; codeSalt[r]=randomHex(16); codeHash[r]=sha256(codeSalt[r]+code);
+  codeExpires[r]=now.plusMinutes(CODE_MINUTES); codeTries[r]=0;
+  codeLastSent[r]=now; codeHourCount[r]++;
+  return code;
+ }
+
+ /** The email never left: forget the code (the cooldown stays, hence "try again in a minute"). */
+ private synchronized void dropCode(String id) {
+  int r = findCodeRow(id);
+  if(r>=0) destroyCode(r);
+ }
+
+ /** Correct, unexpired, right purpose → used up (single use). Wrong → 401 WRONG_CODE; the 5th wrong try destroys it. */
+ private void verifyCode(String id, String purpose, String code, LocalDateTime now) {
+  int r = findCodeRow(id);
+  if(r<0 || codeHash[r]==null || !purpose.equals(codePurpose[r]))
+   throw new CodeExpiredException("No active code for this student ID — request a new code");
+  if(!now.isBefore(codeExpires[r])) { destroyCode(r); throw new CodeExpiredException("This code has expired — request a new code"); }
+  if(!sameHash(sha256(codeSalt[r]+code), codeHash[r])) {   // constant-time compare
+   codeTries[r]++;
+   int left = CODE_MAX_TRIES-codeTries[r];
+   if(left<=0) { destroyCode(r); throw new AuthException("WRONG_CODE", "Wrong code — that was the last try. Request a new code"); }
+   throw new AuthException("WRONG_CODE", "Wrong code — "+left+" "+(left==1 ? "try" : "tries")+" left");
+  }
+  destroyCode(r);
+ }
+
+ private void destroyCode(int r) { codeHash[r]=null; codeSalt[r]=null; codePurpose[r]=null; codeExpires[r]=null; codeTries[r]=0; }
+
+ private int findCodeRow(String id) {
+  for(int i=0;i<codeRowCount;i++) if(codeIds[i].equals(id)) return i;
+  return -1;
+ }
+
+ /** New row; when the table is full, rows with no live code and no request in the last hour are compacted out. */
+ private int newCodeRow(String id, LocalDateTime now) {
+  if(codeRowCount>=MAX_CODE_ROWS) {
+   int n=0;
+   for(int i=0;i<codeRowCount;i++) {
+    boolean keep = codeHash[i]!=null || (codeLastSent[i]!=null && codeLastSent[i].isAfter(now.minusHours(1)));
+    if(keep) {
+     codeIds[n]=codeIds[i]; codePurpose[n]=codePurpose[i]; codeSalt[n]=codeSalt[i]; codeHash[n]=codeHash[i];
+     codeExpires[n]=codeExpires[i]; codeLastSent[n]=codeLastSent[i]; codeHourStart[n]=codeHourStart[i];
+     codeTries[n]=codeTries[i]; codeHourCount[n]=codeHourCount[i]; n++;
+    }
+   }
+   codeRowCount=n;
+   if(codeRowCount>=MAX_CODE_ROWS) throw new RateLimitedException("TOO_MANY_CODES", "Too many sign-ups right now — please try again in a few minutes");
+  }
+  int r = codeRowCount++;
+  codeIds[r]=id; destroyCode(r); codeLastSent[r]=null; codeHourStart[r]=null; codeHourCount[r]=0;
+  return r;
+ }
+
+ static final String EMAIL_SUBJECT = "404 Food Not Found — your verification code";
+
+ static String emailBody(String id, String code, String purpose) {
+  String what = PURPOSE_RESET.equals(purpose) ? "set a new PIN for" : "create your account for";
+  return "Hi "+id+",\n\n"
+   + "Your 404 Food Not Found verification code is:\n\n"
+   + "    "+code+"\n\n"
+   + "Type it on the website to "+what+" student ID "+id+". It is valid for "+CODE_MINUTES+" minutes and works once.\n\n"
+   + "If you didn't ask for this, ignore this email — nobody can use your student ID without this code.\n\n"
+   + "BM: Kod pengesahan anda ialah "+code+" (sah selama "+CODE_MINUTES+" minit). Abaikan e-mel ini jika anda tidak memintanya.\n\n"
+   + "— 404 Food Not Found (WIX1002 student project, Universiti Malaya)\n";
+ }
+
+ /** 26005281 → 2600**** (logs and responses never show the whole ID next to a code). */
+ static String maskId(String id) { return id.substring(0, 4)+"****"; }
+ private String maskEmail(String id) { return maskId(id)+"@"+emailDomain; }
+
+ /** The signed-in student for an "Authorization: Bearer ..." header, else 401 AUTH_REQUIRED. */
+ public synchronized String requireUser(String authorizationHeader) {
+  String user = optionalUser(authorizationHeader);
+  if(user==null) throw new AuthException("Please sign in with your student ID and PIN");
+  return user;
+ }
+
+ /** Same as requireUser but null when the header is absent/invalid/expired. */
+ public synchronized String optionalUser(String authorizationHeader) {
+  int t = findToken(authorizationHeader);
+  return t<0 ? null : tokenUsers[t];
+ }
+
+ public synchronized void logout(String authorizationHeader) {
+  int t = findToken(authorizationHeader);
+  if(t<0) throw new AuthException("Please sign in with your student ID and PIN");
+  removeToken(t);
+  saveTokens();
+ }
+
+ /** #1 the acting user is the token's user; a different userId in the body/param → 403 NOT_YOU. */
+ public static void requireSameUser(String actingUser, String claimedUserId) {
+  if(claimedUserId!=null && !claimedUserId.isBlank() && !claimedUserId.trim().equals(actingUser))
+   throw new ForbiddenException("NOT_YOU", "You can only act as yourself");
+ }
+
+ // ---------- helpers ----------
+ private static String checkId(String studentId) {
+  String id = studentId==null ? "" : studentId.trim();
+  if(!CarpoolManager.isStudentId(id)) throw new IllegalArgumentException("Student ID must be 8 digits, e.g. 26005281");
+  return id;
+ }
+ private static String checkPin(String pin) {
+  String p = pin==null ? "" : pin.trim();
+  if(!p.matches("^\\d{6}$")) throw new IllegalArgumentException("PIN must be 6 digits");
+  return p;
+ }
+ private static String checkCode(String code) {
+  String c = code==null ? "" : code.trim();
+  if(!c.matches("^\\d{6}$")) throw new IllegalArgumentException("The code is the 6 digits from the email");
+  return c;
+ }
+ private static String checkPurpose(String purpose) {
+  String p = purpose==null ? "" : purpose.trim().toLowerCase();
+  if(!p.equals(PURPOSE_REGISTER) && !p.equals(PURPOSE_RESET)) throw new IllegalArgumentException("purpose must be \"register\" or \"reset\"");
+  return p;
+ }
+ /** Constant-time comparison of two hex hashes (no early exit that could leak how many characters matched). */
+ private static boolean sameHash(String a, String b) {
+  return a!=null && b!=null && MessageDigest.isEqual(a.getBytes(StandardCharsets.UTF_8), b.getBytes(StandardCharsets.UTF_8));
+ }
+
+ private String issueToken(String id, LocalDateTime now) {
+  if(tokenCount>=MAX_TOKENS) { compactTokens(now); if(tokenCount>=MAX_TOKENS) { removeToken(0); } } // oldest goes
+  String token = randomHex(32);
+  tokenHashes[tokenCount]=sha256(token); tokenUsers[tokenCount]=id; tokenExpiry[tokenCount]=TimeUtil.stamp(now.plusDays(tokenDays));
+  FileStore.appendLine(tokensFile, FileStore.joinFields(tokenHashes[tokenCount], id, tokenExpiry[tokenCount]));
+  tokenCount++;
+  return token;
+ }
+
+ private int findToken(String header) {
+  if(header==null) return -1;
+  String h = header.trim();
+  if(h.length()<8 || !h.substring(0,7).equalsIgnoreCase("Bearer ")) return -1;
+  String token = h.substring(7).trim();
+  if(!token.matches("^[0-9a-fA-F]{64}$")) return -1;
+  String hash = sha256(token.toLowerCase());
+  LocalDateTime now = TimeUtil.now();
+  for(int i=0;i<tokenCount;i++) if(tokenHashes[i].equals(hash)) {
+   LocalDateTime exp = TimeUtil.parseOrNull(tokenExpiry[i]);
+   return exp!=null && exp.isAfter(now) ? i : -1;
+  }
+  return -1;
+ }
+
+ private void compactTokens(LocalDateTime now) {
+  int n=0;
+  for(int i=0;i<tokenCount;i++) {
+   LocalDateTime exp = TimeUtil.parseOrNull(tokenExpiry[i]);
+   if(exp!=null && exp.isAfter(now)) { tokenHashes[n]=tokenHashes[i]; tokenUsers[n]=tokenUsers[i]; tokenExpiry[n]=tokenExpiry[i]; n++; }
+  }
+  tokenCount=n;
+  saveTokens();
+ }
+
+ private void removeToken(int t) {
+  for(int i=t;i<tokenCount-1;i++) { tokenHashes[i]=tokenHashes[i+1]; tokenUsers[i]=tokenUsers[i+1]; tokenExpiry[i]=tokenExpiry[i+1]; }
+  tokenCount--;
+ }
+
+ /** Full rewrite of user_pins.txt (after a PIN reset). */
+ private void saveUsers() {
+  String[] lines = new String[userCount];
+  for(int i=0;i<userCount;i++) lines[i]=FileStore.joinFields(userIds[i], salts[i], pinHashes[i], createdAt[i]);
+  FileStore.writeLines(usersFile, lines);
+ }
+
+ private void saveTokens() {
+  String[] lines = new String[tokenCount];
+  for(int i=0;i<tokenCount;i++) lines[i]=FileStore.joinFields(tokenHashes[i], tokenUsers[i], tokenExpiry[i]);
+  FileStore.writeLines(tokensFile, lines);
+ }
+
+ private int findUser(String id) {
+  for(int i=0;i<userCount;i++) if(userIds[i].equals(id)) return i;
+  return -1;
+ }
+
+ private static String randomHex(int bytes) {
+  byte[] b = new byte[bytes];
+  RANDOM.nextBytes(b);
+  return hex(b);
+ }
+
+ static String sha256(String s) {
+  try { return hex(MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8))); }
+  catch(NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+ }
+
+ private static String hex(byte[] b) {
+  StringBuilder sb = new StringBuilder(b.length*2);
+  for(byte x:b) sb.append(String.format("%02x", x));
+  return sb.toString();
+ }
+}

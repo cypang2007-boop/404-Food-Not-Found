@@ -1,7 +1,6 @@
 package com.foodnotfound.service;
 import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
-import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** M1/M3/M4/M6 AI-gate tests (stubbed ask) + M5 rule-based extraction tests. */
@@ -9,11 +8,11 @@ class InterpretationServiceTest {
  private static final String FUTURE = LocalDateTime.now().plusDays(2).withHour(19).withMinute(0).withNano(0).toString();
 
  private InterpretationService serviceReturning(String raw) {
-  return new InterpretationService("http://localhost/x", "m", "test-key") {
+  return new InterpretationService(new AiHelper("http://localhost/x", "m", "test-key")) {
    @Override public String ask(String prompt) { return raw; }
   };
  }
- private InterpretationService disabled() { return new InterpretationService("http://localhost/x", "m", ""); }
+ private InterpretationService disabled() { return new InterpretationService(new AiHelper("http://localhost/x", "m", "")); }
 
  // === Module 1: Food Discovery ===
  @Test void foodSearchValidExtraction() {
@@ -88,6 +87,16 @@ class InterpretationServiceTest {
    .narrateOutingPlan("A","SS2",FUTURE,null,"u","");
   assertFalse(r.ok()); assertTrue(r.manualFallback());
  }
+ @Test void p9_outingPlanNarrativeWithDriversOrInventedFaresIsDiscarded() {
+  InterpretationService.OutingPlanResult drivers = serviceReturning(
+   "{\"narrative\":\"Post a request and let drivers come to you.\",\"unresolved\":[]}")
+   .narrateOutingPlan("Rest A","SS2",FUTURE,null,"https://maps",null);
+  assertFalse(drivers.ok()); assertTrue(drivers.manualFallback());
+  InterpretationService.OutingPlanResult fare = serviceReturning(
+   "{\"narrative\":\"A Grab there costs about RM12.\",\"unresolved\":[]}")
+   .narrateOutingPlan("Rest A","SS2",FUTURE,null,"https://maps",null);
+  assertFalse(fare.ok());
+ }
  @Test void outingPlanDisabledFallsBack() {
   InterpretationService.OutingPlanResult r = disabled().narrateOutingPlan("A","SS2",FUTURE,null,"u",null);
   assertFalse(r.ok()); assertTrue(r.manualFallback());
@@ -122,10 +131,13 @@ class InterpretationServiceTest {
 
  // === Module 5: rule-based preference extraction ===
  @Test void preferenceExtractionFindsCuisineBudgetRating() {
-  List<String[]> found = disabled().extractPreferenceRuleBased("japanese food under rm25 at least 4 star");
-  assertEquals(3, found.size());
+  String[][] found = disabled().extractPreferenceRuleBased("japanese food under rm25 at least 4 star");
+  assertEquals(3, found.length);
+  assertEquals("Japanese", found[0][1]); // #63 canonical cuisine
+  assertEquals(0, disabled().extractPreferenceRuleBased("asdfgh under rm25").length - 1, "unknown cuisine is not suggested");
  }
  @Test void preferenceExtractionEmptyOnNothing() {
-  assertTrue(disabled().extractPreferenceRuleBased("i dont know what to eat").isEmpty());
+  assertEquals(0, disabled().extractPreferenceRuleBased("i dont know what to eat").length);
+  assertEquals(0, disabled().extractPreferenceRuleBased("from KK8 please").length, "#57 KK8 is not RM8");
  }
 }

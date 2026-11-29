@@ -1,0 +1,170 @@
+package com.foodnotfound.service.assistant;
+
+import com.foodnotfound.model.Restaurant;
+import com.foodnotfound.model.Review;
+import com.foodnotfound.service.PreferenceManager;
+import com.foodnotfound.service.Recommender;
+import com.foodnotfound.service.RestaurantManager;
+import com.foodnotfound.service.ReviewManager;
+import com.foodnotfound.util.TimeUtil;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+/**
+ * Food help. The Recommender (Java) ranks; the AI may only re-word the ranked list.
+ * #63 cuisines/dietary come from CuisineDirectory; halal/vegetarian/no-pork status is NOT in the data,
+ *     so the reply says so honestly.
+ * #77 when Member 2's restaurant list is empty, say so, keep what was understood, offer carpool/trip
+ *     help and a fill_search button — and never loop asking "what cuisine?".
+ * Module 5: the student's taste notes go to the Recommender (every effect names the note), the honest
+ *     "can't check that from our data" lines are added, and the AI composer gets the notes as clearly
+ *     labelled context. Only a button ever saves a note (TasteMemory).
+ */
+public class FoodSpecialist {
+ private final RestaurantManager restaurants;
+ private final ReviewManager reviews;
+ private final PreferenceManager preferences;
+ private final Recommender recommender;
+ private final TasteMemory memory;
+
+ public FoodSpecialist(RestaurantManager restaurants, ReviewManager reviews, PreferenceManager preferences, Recommender recommender, TasteMemory memory) {
+  this.restaurants = restaurants; this.reviews = reviews; this.preferences = preferences; this.recommender = recommender; this.memory = memory;
+ }
+
+ public Draft handle(TurnContext ctx) {
+  Slots s = ctx.slots();
+  String cuisine = s.get("cuisine"), dietary = s.get("dietary"), area = s.get("destination");
+  boolean spicy = s.has("spicy");
+  Integer budget = s.getInt("maxBudget");
+  if(ctx.x.cuisine!=null) ctx.session.addSignal("cuisine", ctx.x.cuisine);
+  PreferenceManager.Summary taste = ctx.signedIn() ? preferences.summary(ctx.userId()) : null;
+  if(taste!=null && taste.isEmpty()) taste = null;
+  String understood = understood(cuisine, budget, spicy, dietary, area, s.get("date"));
+  String honesty = honesty(dietary, spicy);
+  String notesForAi = TasteMemory.notesForAi(taste);
+  String remembered = TasteMemory.shortSummary(taste, 4);
+  Restaurant[] all = restaurants.getAll();
+  Draft d;
+  if(all.length==0) {
+   String text = "The restaurant list isn't loaded yet (our teammate is still adding it), so I can't honestly recommend a specific place right now."
+    + (understood.isEmpty() ? "" : " I noted what you want: "+understood+".") + honesty
+    + (remembered.isEmpty() ? "" : " I'll keep your taste notes in mind ("+remembered+").")
+    + " Meanwhile I can find ride-buddies"+(area!=null ? " to "+area : "")+" or plan the trip — e.g. \"carpool to "+(area!=null ? area : "SS2")+" tonight 8pm\".";
+   String facts = "RESTAURANT LIST: not loaded yet (0 restaurants) — no restaurant can be named or recommended\n"
+    + "UNDERSTOOD: "+(understood.isEmpty() ? "nothing specific yet" : understood)+"\n"
+    + (honesty.isEmpty() ? "" : "DATA LIMITS:"+honesty+"\n")
+    + "CAN STILL HELP WITH: finding carpool ride-buddy groups"+(area!=null ? " to "+area : "")+", planning the trip with a Google Maps link\n"
+    + notesForAi;
+   d = Draft.text(text).compose(facts, "Explain honestly that the restaurant list is not loaded so no restaurant can be suggested, repeat what was understood, "
+    + "mention the data limits if any, and offer carpool or trip help. Do not name any restaurant or dish.");
+   d.maxWords = 80;
+   d.suggestions = new String[]{"Carpool to "+(area!=null ? area : "SS2")+" tonight 8pm",
+    ctx.signedIn() ? "What do you remember about me?" : "Plan my trip to Mid Valley Friday 7pm"};
+  } else {
+   if(cuisine==null && budget==null && !spicy && dietary==null && taste==null && !ctx.session.askedFoodQuestion) {
+    ctx.session.askedFoodQuestion = true; // asked once per session, then we just rank (#77 no loops)
+    ctx.session.pendingSlot = "cuisine"; // Suggestions offers "Japanese" / "Malay" / "Under RM15" chips
+    return Draft.text("What are you in the mood for — a cuisine (Malay, Chinese, Indian, Japanese…) or a budget (e.g. under RM15)?");
+   }
+   Recommender.Scored[] ranked = recommender.rank(all, new Recommender.Intent(cuisine,
+     budget!=null ? Double.valueOf(budget) : null, null, false, taste), signalsFor(all));
+   String caveats = caveats(recommender.tasteCaveats(taste, all), honesty);
+   int n = Math.min(5, ranked.length);
+   StringBuilder list = new StringBuilder();
+   String[] used = new String[24]; int uc = 0;
+   for(int i=0;i<n;i++) {
+    Recommender.Scored sc = ranked[i];
+    for(String u:sc.usedNotes) { // v3 "Used your notes": only notes that changed a listed pick's score
+     boolean seen = false;
+     for(int k=0;k<uc;k++) if(used[k].equals(u)) seen = true;
+     if(!seen && uc<used.length) used[uc++] = u;
+    }
+    list.append(i+1).append(". ").append(sc.restaurant.getName());
+    if(sc.reasons.length>0) list.append(" — ").append(String.join("; ", sc.reasons));
+    if(sc.misses.length>0) list.append(" (note: ").append(String.join("; ", sc.misses)).append(")");
+    list.append('\n');
+   }
+   String areaNote = area==null ? "" : " I can't filter by area yet, so these aren't sorted by distance from "+area+".";
+   String text = "Top picks from our list"+(understood.isEmpty() ? "" : " for "+understood)+":\n"+list+honesty+caveats+areaNote;
+   d = Draft.text(text.trim()).compose("RANKED RESTAURANTS (Java-scored, best first):\n"+list+"UNDERSTOOD: "+understood+"\n"
+    + (honesty.isEmpty() && caveats.isEmpty() ? "" : "DATA LIMITS:"+honesty+caveats+"\n") + (areaNote.isEmpty() ? "" : "NOTE:"+areaNote+"\n")
+    + notesForAi,
+    "Present the top pick and one or two alternatives using only the given reasons and notes. You may mention which of the student's "
+    + "taste notes a pick matches, exactly as the reasons say.");
+   d.maxWords = 100;
+   d.usedNotes = new String[uc];
+   for(int k=0;k<uc;k++) d.usedNotes[k] = used[k];
+   d.suggestions = foodChips(ctx, cuisine, spicy, area);
+  }
+  d.action(new TurnResult.Action("fill_search", "Use these filters in Discover", (cuisine!=null ? cuisine : "")+"|"+(budget!=null ? budget : "")));
+  if(area!=null) d.action(new TurnResult.Action("fill_carpool", "Find ride-buddies to "+area, area+"|"+departureOrEmpty(ctx)+"|||"));
+  memory.offer(ctx, d);                         // "I'm vegetarian" → a "Remember this" button
+  memory.offerCuisine(ctx, d, cuisine, taste);  // the same cuisine twice → ask once
+  return d;
+ }
+
+ /** Follow-ups after a ranked list; "Remember I like …" only for a signed-in student who hasn't saved it yet. */
+ private String[] foodChips(TurnContext ctx, String cuisine, boolean spicy, String area) {
+  String[] out = new String[3]; int n = 0;
+  out[n++] = "Cheaper options";
+  out[n++] = "Somewhere near "+(area!=null ? area : "SS2");
+  if(ctx.signedIn() && (cuisine!=null || spicy)) {
+   String note = "I like "+(spicy ? "spicy " : "")+(cuisine!=null ? cuisine+" food" : "food");
+   if(!preferences.hasNote(ctx.userId(), note)) out[n++] = "Remember "+note;
+  }
+  String[] exact = new String[n];
+  for(int i=0;i<n;i++) exact[i] = out[i];
+  return exact;
+ }
+
+ /** The data-limit lines for the notes, minus anything the dietary/spicy honesty line already said. */
+ private static String caveats(String[] lines, String honesty) {
+  StringBuilder b = new StringBuilder();
+  for(String l:lines) {
+   if(honesty.contains("Halal") && l.startsWith("Halal")) continue;
+   if(honesty.contains("spicy") && l.contains("spiciness")) continue;
+   b.append(' ').append(l);
+  }
+  return b.toString();
+ }
+
+ private static String understood(String cuisine, Integer budget, boolean spicy, String dietary, String area, String date) {
+  StringBuilder b = new StringBuilder();
+  if(cuisine!=null) add(b, cuisine);
+  if(spicy) add(b, "spicy");
+  if(dietary!=null && !dietary.equalsIgnoreCase(cuisine)) add(b, dietary); // "vegetarian" is both a cuisine and a diet — say it once
+  if(budget!=null) add(b, "under RM"+budget+" per person");
+  if(area!=null) add(b, "near "+area);
+  if(date!=null) {
+   LocalDate d = LocalDate.parse(date);
+   add(b, d.equals(TimeUtil.now().toLocalDate()) ? "today" : WhenParser.dayLabel(d));
+  }
+  return b.toString();
+ }
+
+ private static String honesty(String dietary, boolean spicy) {
+  String out = "";
+  if(dietary!=null) out += " "+dietary+" status isn't in our data yet — please check with the restaurant before you go.";
+  if(spicy) out += " How spicy a place is isn't in our data, so I can't rank by it.";
+  return out;
+ }
+
+ private static void add(StringBuilder b, String s) { if(b.length()>0) b.append(", "); b.append(s); }
+
+ private static String departureOrEmpty(TurnContext ctx) {
+  LocalDateTime dep = ctx.slots().get("time")==null ? null : ctx.departure();
+  if(dep==null || dep.isBefore(ctx.now.plusMinutes(ctx.minLeadMinutes))) return ""; // never prefill a past time
+  return TimeUtil.minutes(dep);
+ }
+
+ private Recommender.ReviewSignals[] signalsFor(Restaurant[] all) {
+  Recommender.ReviewSignals[] out = new Recommender.ReviewSignals[all.length];
+  for(int i=0;i<all.length;i++) {
+   String id = all[i].getId()!=null ? all[i].getId() : all[i].getName();
+   Review[] rs = id==null ? new Review[0] : reviews.getByRestaurant(id);
+   out[i] = recommender.signalsFromReviews(rs);
+  }
+  return out;
+ }
+}

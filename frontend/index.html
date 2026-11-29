@@ -1,18 +1,24 @@
 <!doctype html>
 <html lang="en">
 <head>
- <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
- <title>404 Food Not Found | Discover Food. Match Your Ride.</title>
- <link rel="stylesheet" href="css/styles.css">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Discover off-campus food and plan your trip from University of Malaya.">
+<title>404 Food Not Found</title>
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="main.js"></script>
 </head>
 <body>
- <header><a class="brand" href="#">404 FOOD NOT FOUND</a><nav><a href="#discover">Discover</a><a href="#carpool">Ride-buddy</a><a href="#transport">Public transport</a></nav></header>
- <main>
-  <section class="hero"><p class="eyebrow">FOR UNIVERSITY OF MALAYA STUDENTS</p><h1>Discover Food.<br><span>Match Your Ride.</span></h1><p>Find off-campus food that fits your preferences, then connect with students heading towards the same destination.</p><a class="button" href="#discover">Explore restaurants</a></section>
-  <section id="discover"><p class="eyebrow">FOOD DISCOVERY GAP</p><h2>Find your next makan spot</h2><form id="search-form"><label>Cuisine<input id="cuisine" placeholder="e.g. Japanese"></label><label>Maximum budget (RM)<input id="budget" type="number" min="0"></label><label>Minimum rating<select id="rating"><option value="">Any</option><option>3</option><option>4</option><option>4.5</option></select></label><button class="button">Search</button></form><p id="search-status">Backend connection required.</p><div id="restaurant-results" class="cards"></div></section>
-  <section id="carpool" class="tint"><p class="eyebrow">TRANSPORTATION COORDINATION GAP</p><h2>Find a ride-buddy</h2><form id="carpool-form"><label>User ID<input id="user-id" required placeholder="U001"></label><label>Destination area<input id="destination-area" required placeholder="SS2"></label><label>Departure time<input id="departure-time" type="datetime-local" required></label><label>Preferred group size<input id="group-size" type="number" min="2" value="4"></label><button class="button">Create request</button></form><p id="carpool-status"></p><small>Users arrange their own ride. This app does not provide a driver or book Grab.</small></section>
-  <section id="transport"><p class="eyebrow">ANOTHER WAY TO GET THERE</p><h2>Public transport directions</h2><form id="transport-form"><label>Origin<input id="transport-origin" value="University of Malaya"></label><label>Destination<input id="transport-destination" required placeholder="Restaurant or area"></label><button class="button">Get directions</button></form><div id="transport-result"></div></section>
- </main>
- <footer>404 FOOD NOT FOUND · Discover Food. Match Your Ride.</footer>
- <script src="js/config.js"></script><script src="js/app.js"></script>
-</body></html>
+<a class="skip" href="#content">Skip to content</a>
+<header class="mobile"><button id="open-nav" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">☰</button><strong>404. Food Not Found</strong></header>
+<button id="backdrop" hidden aria-label="Close navigation" tabindex="-1"></button>
+<aside id="sidebar" aria-label="Application navigation">
+<div class="brand"><a href="#home" aria-label="404 Food Not Found home"><b>404<span>.</span></b><small>Food Not Found</small></a><button id="toggle-nav" aria-label="Collapse navigation" aria-expanded="true">‹</button><button id="close-nav" aria-label="Close navigation">×</button></div>
+<nav id="navigation"></nav>
+<div class="identity"><label for="student">Demo student</label><select id="student"><option value="U001">Aina</option><option value="U002">Marcus</option><option value="U003">Priya</option></select></div>
+</aside>
+<main id="content" tabindex="-1"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="confirm"><form method="dialog"><h2 id="confirm-title">Join this group?</h2><p>Other students in this group can see your display name.</p><div class="actions"><button value="cancel" autofocus>Cancel</button><button class="primary" value="join">Confirm join</button></div></form></dialog>
+</body>
+</html>

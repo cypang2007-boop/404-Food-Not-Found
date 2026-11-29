@@ -12,11 +12,13 @@ import com.foodnotfound.api.OpenStreetMapService;
 import com.foodnotfound.exception.APIServiceException;
 import com.foodnotfound.exception.DatasetException;
 import com.foodnotfound.model.ReferencePoint;
+import com.foodnotfound.pipeline.Deduplicator;
 import com.foodnotfound.pipeline.GeoStatusClassifier;
 import com.foodnotfound.pipeline.OsmCandidate;
 import com.foodnotfound.pipeline.OsmCsvParser;
 import com.foodnotfound.pipeline.OverpassQueryBuilder;
 import com.foodnotfound.pipeline.QualityReport;
+import com.foodnotfound.pipeline.RestaurantIdRegistry;
 import com.foodnotfound.service.ReferencePointService;
 import com.foodnotfound.util.TxtCodec;
 
@@ -42,6 +44,13 @@ public class DatasetImporter {
     private static final String CAMPUS_BOUNDARY = "data/campus_boundary.txt";
     private static final String GEO_SETTINGS = "data/geo_settings.txt";
     private static final String BOUNDARY_DECISIONS = "data/boundary_review_decisions.txt";
+    // Phase 3b paths.
+    private static final String CANDIDATES_ACCEPTED = "data/candidates_accepted.txt";
+    private static final String CANDIDATES_IDENTIFIED = "data/candidates_identified.txt";
+    private static final String ID_REGISTRY = "data/restaurant_id_registry.txt";
+    private static final String DUPLICATE_QUEUE = "data/duplicate_review_queue.txt";
+    private static final String DUPLICATE_DECISIONS = "data/duplicate_decisions.txt";
+    private static final String DEDUP_SETTINGS = "data/dedup_settings.txt";
 
     private static final DateTimeFormatter TS_FORMAT =
             DateTimeFormatter.ofPattern("yyyyMMdd_HHmm");
@@ -68,9 +77,11 @@ public class DatasetImporter {
                     System.exit(1);
                 }
                 runFromRaw(args[1]);
+            } else if ("--dedup-and-id".equals(mode)) {
+                runDedupAndId();
             } else {
                 System.out.println("Usage: DatasetImporter <--fetch-only|--coverage-check"
-                        + "|--compare-exclusion|--from-raw <file>>");
+                        + "|--compare-exclusion|--from-raw <file>|--dedup-and-id>");
                 System.exit(1);
             }
         } catch (APIServiceException e) {
@@ -333,6 +344,260 @@ public class DatasetImporter {
      * Postcondition: the file exists with a #schema line, a header line and one
      * row per accepted candidate.
      */
+    // ---------- Phase 3b: --dedup-and-id ----------
+
+    /**
+     * Read candidates_accepted.txt -> Deduplicator -> RestaurantIdRegistry ->
+     * write candidates_identified.txt, restaurant_id_registry.txt and
+     * duplicate_review_queue.txt, and append the Phase 3b counters to the
+     * quality report. All writes atomic with .bak preservation.
+     * Precondition: Phase 3a ran (candidates_accepted.txt exists); the dedup
+     * settings file exists; run from the repo root.
+     * Postcondition: the three files exist; identified_total = accepted -
+     * auto_merged is printed as PASS/FAIL.
+     * @throws DatasetException when an input file is missing/corrupt.
+     */
+    private static void runDedupAndId() {
+        OsmCandidate[] candidates = readCandidatesAccepted();
+        int acceptedCount = candidates.length;
+        System.out.println("candidates loaded: " + acceptedCount);
+
+        Deduplicator dedup = new Deduplicator(DEDUP_SETTINGS, DUPLICATE_DECISIONS);
+        Deduplicator.DuplicatePair[] pairs = new Deduplicator.DuplicatePair[acceptedCount];
+        int[] pairCount = {0};
+        Deduplicator.DedupedCandidate[] survivors = dedup.dedup(candidates, acceptedCount, pairs, pairCount);
+        System.out.println("auto-merged: " + dedup.getAutoMerged()
+                + ", duplicate candidates flagged: " + dedup.getDuplicateCandidatesFlagged()
+                + ", exact osm duplicates: " + dedup.getExactOsmDuplicates());
+
+        // Permanent IDs: the registry remembers the previous build; the previous
+        // candidates file provides names/coords for re-identification.
+        String today = LocalDateTime.now().toLocalDate().toString();
+        RestaurantIdRegistry registry = new RestaurantIdRegistry(ID_REGISTRY, today, CANDIDATES_IDENTIFIED);
+        String[] ids = registry.assignIds(survivors);
+        registry.save();
+        System.out.println("new ids: " + registry.getNewIds()
+                + ", reused: " + registry.getReusedIds()
+                + ", reidentified: " + registry.getReidentifiedIds()
+                + ", missing in source: " + registry.getMissingInSource());
+
+        writeIdentified(survivors, ids);
+        writeDuplicateQueue(pairs, pairCount[0]);
+        appendQualityReport(dedup, registry, survivors.length, acceptedCount);
+
+        System.out.println("=== Phase 3b result ===");
+        System.out.println("accepted (input): " + acceptedCount);
+        System.out.println("auto-merged: " + dedup.getAutoMerged());
+        System.out.println("identified_total: " + survivors.length);
+        boolean pass = survivors.length == acceptedCount - dedup.getAutoMerged();
+        System.out.println("sum check: " + (pass ? "PASS" : "FAIL")
+                + " (identified " + survivors.length + " vs accepted - merged "
+                + (acceptedCount - dedup.getAutoMerged()) + ")");
+
+        // First 15 flagged pairs for the report.
+        int shown = Math.min(pairCount[0], 15);
+        System.out.println("first " + shown + " duplicate-candidate pairs:");
+        for (int i = 0; i < shown; i++) {
+            Deduplicator.DuplicatePair p = pairs[i];
+            System.out.println((i + 1) + ". \"" + p.nameA + "\" <-> \"" + p.nameB + "\" - "
+                    + Math.round(p.metres) + " m (" + p.keyA + " / " + p.keyB + ")");
+        }
+    }
+
+    /**
+     * Read candidates_accepted.txt back into OsmCandidate form (BufferedReader +
+     * TxtCodec; the raw Overpass file is NOT re-parsed). The three Phase 3a
+     * trailing columns (nearestOriginId, nearestOriginKm, minCompoundEdgeM) are
+     * carried in the class-level extraXxx arrays, aligned by index with the
+     * returned candidates (they are passthrough values, not dedup inputs).
+     * Precondition: the Phase 3a output exists.
+     * Postcondition: returns one candidate per data row; extraCount == length.
+     * @throws DatasetException when the file is missing or unreadable.
+     */
+    private static String[] extraOriginId = new String[0];
+    private static String[] extraOriginKm = new String[0];
+    private static String[] extraEdgeM = new String[0];
+    private static String[] extraKeys = new String[0];
+
+    private static OsmCandidate[] readCandidatesAccepted() {
+        File file = new File(CANDIDATES_ACCEPTED);
+        if (!file.exists() || !file.canRead()) {
+            throw new DatasetException("Run --from-raw first: " + CANDIDATES_ACCEPTED + " is missing");
+        }
+        OsmCandidate[] items = new OsmCandidate[64];
+        String[] keys = new String[64];
+        String[] originIds = new String[64];
+        String[] originKms = new String[64];
+        String[] edgeMs = new String[64];
+        int count = 0;
+        try (BufferedReader r = new BufferedReader(new FileReader(file))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#") || line.startsWith("osmKey")) {
+                    continue;
+                }
+                String[] f = line.split("\\|", -1);
+                // Layout: osmKey|name|lat|lon|coordBasis|amenity|shop|cuisineRaw|brand|
+                //         address|openingHoursRaw|website|dietHalal|dietVegetarian|
+                //         nearestOriginId|nearestOriginKm|minCompoundEdgeM
+                if (f.length < 17) {
+                    continue; // corrupt row: skip
+                }
+                String key = TxtCodec.unescape(f[0]);
+                int colon = key.indexOf(':');
+                String type = key.substring(0, colon);
+                long id = Long.parseLong(key.substring(colon + 1));
+                OsmCandidate c = new OsmCandidate(type, id,
+                        Double.parseDouble(f[2]), Double.parseDouble(f[3]),
+                        f[4], TxtCodec.unescape(f[1]), "", TxtCodec.unescape(f[8]),
+                        TxtCodec.unescape(f[5]), TxtCodec.unescape(f[6]),
+                        TxtCodec.unescape(f[7]), TxtCodec.unescape(f[12]),
+                        TxtCodec.unescape(f[13]), TxtCodec.unescape(f[9]),
+                        TxtCodec.unescape(f[10]), TxtCodec.unescape(f[11]), "");
+                if (count == items.length) {
+                    items = growCandidates(items);
+                    keys = growStrings(keys);
+                    originIds = growStrings(originIds);
+                    originKms = growStrings(originKms);
+                    edgeMs = growStrings(edgeMs);
+                }
+                items[count] = c;
+                keys[count] = key;
+                originIds[count] = f[14];
+                originKms[count] = f[15];
+                edgeMs[count] = f[16];
+                count++;
+            }
+        } catch (IOException e) {
+            throw new DatasetException("Cannot read " + CANDIDATES_ACCEPTED, e);
+        }
+        OsmCandidate[] result = new OsmCandidate[count];
+        System.arraycopy(items, 0, result, 0, count);
+        extraKeys = new String[count];
+        extraOriginId = new String[count];
+        extraOriginKm = new String[count];
+        extraEdgeM = new String[count];
+        System.arraycopy(keys, 0, extraKeys, 0, count);
+        System.arraycopy(originIds, 0, extraOriginId, 0, count);
+        System.arraycopy(originKms, 0, extraOriginKm, 0, count);
+        System.arraycopy(edgeMs, 0, extraEdgeM, 0, count);
+        return result;
+    }
+
+    private static OsmCandidate[] growCandidates(OsmCandidate[] old) {
+        OsmCandidate[] bigger = new OsmCandidate[old.length * 2];
+        System.arraycopy(old, 0, bigger, 0, old.length);
+        return bigger;
+    }
+
+    private static String[] growStrings(String[] old) {
+        String[] bigger = new String[old.length * 2];
+        System.arraycopy(old, 0, bigger, 0, old.length);
+        return bigger;
+    }
+
+    /**
+     * The Phase 3a trailing columns for a survivor's osmKey (passthrough):
+     * {nearestOriginId, nearestOriginKm, minCompoundEdgeM}; empty strings when
+     * the key is absent (e.g. a merged winner whose extras were read under its
+     * own key, so this almost never misses).
+     */
+    private static String[] extraFor(String osmKey) {
+        for (int i = 0; i < extraKeys.length; i++) {
+            if (extraKeys[i].equals(osmKey)) {
+                return new String[] {extraOriginId[i], extraOriginKm[i], extraEdgeM[i]};
+            }
+        }
+        return new String[] {"", "", ""};
+    }
+
+    /**
+     * Write candidates_identified.txt: candidates_accepted columns with
+     * restaurantId first and aliases appended.
+     * Precondition: survivors/ids arrays aligned.
+     * Postcondition: the file exists (atomic write, .bak kept).
+     */
+    private static void writeIdentified(Deduplicator.DedupedCandidate[] survivors, String[] ids) {
+        writeAtomically(CANDIDATES_IDENTIFIED, new TextWriter() {
+            @Override public void write(PrintWriter w) {
+                w.println("#schema=candidates_identified.v1|source=Member 2 Phase 3b");
+                w.println("restaurantId|osmKey|name|lat|lon|coordBasis|amenity|shop|cuisineRaw|brand"
+                        + "|address|openingHoursRaw|website|dietHalal|dietVegetarian|aliases"
+                        + "|nearestOriginId|nearestOriginKm|minCompoundEdgeM");
+                for (int i = 0; i < survivors.length; i++) {
+                    OsmCandidate c = survivors[i].candidate;
+                    String[] extra = extraFor(c.osmKey());
+                    w.println(ids[i]
+                            + "|" + TxtCodec.escape(c.osmKey())
+                            + "|" + TxtCodec.escape(c.getName())
+                            + "|" + c.getLat() + "|" + c.getLon()
+                            + "|" + c.getCoordBasis()
+                            + "|" + TxtCodec.escape(c.getAmenity())
+                            + "|" + TxtCodec.escape(c.getShop())
+                            + "|" + TxtCodec.escape(c.getCuisineRaw())
+                            + "|" + TxtCodec.escape(c.getBrand())
+                            + "|" + TxtCodec.escape(c.getAddress())
+                            + "|" + TxtCodec.escape(c.getOpeningHoursRaw())
+                            + "|" + TxtCodec.escape(c.getWebsite())
+                            + "|" + TxtCodec.escape(c.getDietHalal())
+                            + "|" + TxtCodec.escape(c.getDietVegetarian())
+                            + "|" + survivors[i].aliasesJoined()
+                            + "|" + extra[0] + "|" + extra[1] + "|" + extra[2]);
+                }
+            }
+        });
+    }
+
+    /**
+     * Write duplicate_review_queue.txt: one row per flagged pair.
+     * Precondition: pairs[0..count-1] valid.
+     * Postcondition: the file exists (atomic write, .bak kept).
+     */
+    private static void writeDuplicateQueue(Deduplicator.DuplicatePair[] pairs, int count) {
+        final int n = count;
+        final Deduplicator.DuplicatePair[] p = pairs;
+        writeAtomically(DUPLICATE_QUEUE, new TextWriter() {
+            @Override public void write(PrintWriter w) {
+                w.println("#schema=duplicate_review_queue.v1|source=Member 2 Phase 3b");
+                w.println("osmKeyA|osmKeyB|nameA|nameB|metres");
+                for (int i = 0; i < n; i++) {
+                    w.println(TxtCodec.escape(p[i].keyA)
+                            + "|" + TxtCodec.escape(p[i].keyB)
+                            + "|" + TxtCodec.escape(p[i].nameA)
+                            + "|" + TxtCodec.escape(p[i].nameB)
+                            + "|" + Math.round(p[i].metres));
+                }
+            }
+        });
+    }
+
+    /**
+     * Append the Phase 3b counters to data_quality_report.txt.
+     * Precondition: the Phase 3a report exists.
+     * Postcondition: the counters are appended as key=value lines.
+     */
+    private static void appendQualityReport(Deduplicator dedup, RestaurantIdRegistry registry,
+                                            int identifiedTotal, int acceptedCount) {
+        File out = new File("data/data_quality_report.txt");
+        try (PrintWriter w = new PrintWriter(new java.io.FileWriter(out, true))) {
+            w.println("exact_osm_duplicates=" + dedup.getExactOsmDuplicates());
+            w.println("auto_merged=" + dedup.getAutoMerged());
+            w.println("duplicate_candidates_flagged=" + dedup.getDuplicateCandidatesFlagged());
+            w.println("distinct_brands_with_branches=" + dedup.getBranchPairsKept());
+            w.println("new_ids=" + registry.getNewIds());
+            w.println("reused_ids=" + registry.getReusedIds());
+            w.println("reidentified_ids=" + registry.getReidentifiedIds());
+            w.println("missing_in_source=" + registry.getMissingInSource());
+            w.println("identified_total=" + identifiedTotal);
+            if (w.checkError()) {
+                throw new IOException("PrintWriter reported an error");
+            }
+        } catch (IOException e) {
+            throw new DatasetException("Cannot append to data/data_quality_report.txt", e);
+        }
+    }
+
     private static void writeAccepted(OsmCandidate[] c, GeoStatusClassifier.Result[] r, int count) {
         writeAtomically("data/candidates_accepted.txt", new TextWriter() {
             @Override public void write(PrintWriter w) {

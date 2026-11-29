@@ -1,0 +1,28 @@
+[out:csv(::type,::id,::lat,::lon,name,"name:en","name:ms","name:zh",alt_name,brand,
+         amenity,shop,cuisine,"diet:halal","diet:vegetarian",
+         "addr:housenumber","addr:street","addr:suburb","addr:city","addr:postcode",
+         opening_hours,website,"contact:website",check_date;true;"\t")][timeout:180];
+(
+  nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|ice_cream)$"](around:5000,3.118731,101.662779);
+  nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:5000,3.118731,101.662779);
+  nwr["cuisine"~"(^|;)bubble_tea(;|$)"](around:5000,3.118731,101.662779);
+  nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|ice_cream)$"](around:5000,3.115883,101.65125);
+  nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:5000,3.115883,101.65125);
+  nwr["cuisine"~"(^|;)bubble_tea(;|$)"](around:5000,3.115883,101.65125);
+  nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|ice_cream)$"](around:5000,3.1188131,101.6511739);
+  nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:5000,3.1188131,101.6511739);
+  nwr["cuisine"~"(^|;)bubble_tea(;|$)"](around:5000,3.1188131,101.6511739);
+  nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|ice_cream)$"](around:5000,3.1211717,101.6485602);
+  nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:5000,3.1211717,101.6485602);
+  nwr["cuisine"~"(^|;)bubble_tea(;|$)"](around:5000,3.1211717,101.6485602);
+  nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|ice_cream)$"](around:5000,3.135996,101.6577);
+  nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:5000,3.135996,101.6577);
+  nwr["cuisine"~"(^|;)bubble_tea(;|$)"](around:5000,3.135996,101.6577);
+  nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|ice_cream)$"](around:5000,3.1188943,101.6389443);
+  nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:5000,3.1188943,101.6389443);
+  nwr["cuisine"~"(^|;)bubble_tea(;|$)"](around:5000,3.1188943,101.6389443);
+  nwr["amenity"~"^(restaurant|fast_food|cafe|food_court|ice_cream)$"](around:5000,3.1202122,101.6462188);
+  nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:5000,3.1202122,101.6462188);
+  nwr["cuisine"~"(^|;)bubble_tea(;|$)"](around:5000,3.1202122,101.6462188);
+);
+out center;

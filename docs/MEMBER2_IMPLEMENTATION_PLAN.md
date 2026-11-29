@@ -2,7 +2,7 @@
 
 **Project:** 404 Food Not Found (WIX1002 FOP Hackathon, UM)
 **Owner:** Member 2 — Restaurant data collection, processing, classification, filtering, sorting, recommendation
-**Plan version:** 1.4 — 29 Nov 2026 (Framework V3 + official hackathon requirements, Section 0.6 + **lecture topic map, Section 0.7**)
+**Plan version:** 1.5 — 30 Nov 2026 (v1.4 + **Framework V5: A17 taxonomy / evidence-aware classification, revised D3 (Option B)**; Phase 3c now starts with a dry run)
 **Put this file in the repo at:** `docs/MEMBER2_IMPLEMENTATION_PLAN.md`. ILMUCode, Claude and Codex should all read it before touching Member 2 code.
 
 > **Status tags used everywhere in this file**
@@ -46,6 +46,7 @@
 | A5 | Exclusion zones | UM only | **Four hard exclusion compounds (`EXCLUDE_ALL`): UM `relation/4046604`, KK13 `relation/14114109`, KK9 `relation/17087779`, UMMC/PPUM `relation/13327861`.** No restaurant, café, cafeteria, beverage shop or other dining outlet inside **or on** any of these boundaries enters the master dataset | **CONFIRMED (Framework V3)** |
 | A6 | UMMC/PPUM role | — | **Exclusion mask only — never a coverage origin.** The entire compound is excluded; no per-outlet classification inside it | **CONFIRMED (Framework V3)** |
 | A14 | Where exclusion happens | Java only | **Optional** Overpass area subtraction during collection (only after it is validated against the four polygons); **Java polygon validation is always the final authority** | **CONFIRMED (Framework V3)** |
+| A17 | Phase 3c taxonomy and evidence-aware classification | Labels C01 Local food / C02 Western food / C03 Fast food / C04 Local desserts / C05 International food / C06 Beverages & ice cream; `amenity=cafe` → `S_CAFE` only; `burger` → C02;C03; generic `chinese`/`indian` → no category (D3); never infer from names | **Same IDs, new labels** (short UI label in brackets): C01 Malaysian & Local Favourites [Malaysian] · C02 Western Cuisine [Western] · C03 Fast Food & Quick Bites [Fast Food] · C04 Desserts & Sweet Treats [Desserts] · C05 International Cuisine [International] · C06 Cafés, Drinks & Ice Cream [Cafés & Drinks]. Six non-exclusive browsing views; one permanent `restaurantId` per outlet. **(a)** every `amenity=cafe` → C06 + `S_CAFE` (no assumed meals). **(b)** burger alone → C02 only; C03 needs `amenity=fast_food` or verified quick-service evidence. **(c)** generic Chinese/Indian → C01 as a *browsing convention* (see revised D3). **(d)** C04 = local **and** international desserts (cake, bingsu, waffle…); bakery/pastry alone = `S_BAKERY`. **(e)** C05 = Japanese, Korean, Thai, Vietnamese, Taiwanese, Arab…; Indonesian, seafood, asian, sandwich are *reviewed*, not forced. **(f)** controlled name keywords (`name_keyword_mapping.txt`) allowed with evidence `NAME_INFERRED` = "likely, not verified"; they fill only missing dimensions, never override stronger evidence, never infer halal/allergen/price/rating/taste, and count as UNKNOWN for exact/strict cuisine or category filters. **(g)** evidence stored per category/cuisine/dish/meal: `VERIFIED` > `OSM_TAG_SUPPORTED` > `NAME_INFERRED` > `UNKNOWN`. **(h)** 4–5 focused card labels, fewer when evidence is sparse; factual labels stay separate from Member 3's review-derived labels. **(i)** decode TXT escapes **before** splitting cuisine tags. **(j)** Phase 3c begins with a **dry run**; no production classification, registry or config change until Member 2 reviews it | **DECIDED by Member 2, 30 Nov (Framework V5).** Team-lead acknowledgement of Option B and the new labels is **pending** |
 | A16 | Boundary uncertainty | Within 15 m of an edge → excluded | **Three statuses:** inside or on (≤ 1 m) a compound → `EXCLUDED`; **outside but ≤ `reviewBufferM` (default 15 m) from any compound edge → `MANUAL_REVIEW`** (kept in a review queue, hidden from search until a human decides); further away → `ACCEPTED` (candidate for the next filters). Every record is checked against **all four** compounds before a status is chosen. `reviewBufferM` is a setting, tuned after measuring real data (Phase 3a distance bands) | **DECIDED by Member 2, 29 Nov 19:21** |
 | A15 | Origin coordinates | G01/G02/G05 provisional (V2) | **All seven OSM-supported working values** (V3). G01 = way bounding-box centre; G02–G07 = OSM nodes. Store source, coordinate method, status and access separately; access is **not** verified | **CONFIRMED (Framework V3)** |
 | A12 | Ratings | — | **External rating retrieval is not Member 2 scope.** M2 never calls Google for ratings and stores no ratings; the rating filter only reads Member 3's `RatingProvider` abstract class (stub → UNKNOWN until M3 delivers) | **CONFIRMED** |
@@ -175,7 +176,7 @@ The official rule is *demonstrate* W1–W10; extra Java is allowed. So every top
 - "Overpass returns every restaurant": it doesn't. Report *observed* coverage only.
 - "`out center` = restaurant entrance": for ways/relations it is the **centre of the bounding box**, which may even lie outside the building.
 - "Google priceLevel = RM band": it isn't. Never convert.
-- "`chinese` cuisine = Malaysian Chinese": the framework says don't assume (decision D3).
+- "`chinese` cuisine = Malaysian Chinese": **still do not claim it.** V5 (A17, revised D3) puts generic Chinese/Indian under C01 only as a browsing convention; the cuisine label stays Chinese/Indian.
 - "`Files.readAllLines()` is fine": it returns a `java.util.List`. Avoid it (Section 6.4).
 
 ---
@@ -238,7 +239,7 @@ The official rule is *demonstrate* W1–W10; extra Java is allowed. So every top
 |---|---|---|
 | D1 | Max distance tie-break / boundary | `distance <= 5.0 km` (inclusive, with `1e-9` tolerance) is eligible |
 | D2 | Campus edge buffer | **Decided (A16):** inside or on (≤ `onBoundaryM` = 1 m) → `EXCLUDED`; outside ≤ `reviewBufferM` (15 m, tunable) → `MANUAL_REVIEW`; way/relation centres ≤ `centroidReviewM` (60 m) from an edge → `MANUAL_REVIEW` (a bbox centre is approximate); else `ACCEPTED`. Settings live in `data/geo_settings.txt` |
-| D3 | Generic `chinese` / `indian` cuisine | Keep the cuisine label, **no primary category** unless a local tag (`malaysian`, `mamak`, `nyonya`, `malay`…) or a verified correction exists. Visible under All Food + cuisine search |
+| D3 | Generic `chinese` / `indian` cuisine | **REVISED 30 Nov (A17, Option B):** keep the actual cuisine label (Chinese / Indian) and add **C01** as a *local-market browsing convention* with evidence `OSM_TAG_SUPPORTED`. Never relabel as "Malaysian Chinese/Indian" or claim local origin without evidence. Stronger or more specific evidence wins (e.g. `sichuan`, `north_indian` → C05 if the mapping supports it; a verified Malaysian-style outlet stays C01). Supersedes the earlier "no primary category" default. Team-lead acknowledgement pending |
 | D4 | "Too few exact results" threshold | `< 3` exact → run relaxation |
 | D5 | Relaxation order | See Section 15.5 (**your call**, Learning task L2) |
 | D6 | Budget match semantics | See Section 15.4 (**your call**, Learning task L1) |
@@ -478,6 +479,9 @@ classDiagram
 | mealTypes | String[] (MAIN, LIGHT, DESSERT, DRINK, SNACK) | – | Classifier | empty |
 | dishTypes | String[] | – | cuisine tags like `burger`, `noodle`, `chicken` | empty |
 | factualTags | String[] | – | evidence-backed only (e.g. `HALAL_TAGGED_OSM`, `VEGETARIAN_OPTIONS_OSM`, `HAS_WEBSITE`) | empty |
+| categoryEvidence / cuisineEvidence / dishTypeEvidence / mealTypeEvidence | String[] aligned index-by-index with `categoryIds` / `cuisines` / `dishTypes` / `mealTypes` | ✔ when the matching array is non-empty | Classifier | each value `VERIFIED`, `OSM_TAG_SUPPORTED` or `NAME_INFERRED`; an empty array means `UNKNOWN` |
+| nameHints | String[] (`ruleId:keyword`) | – | name_keyword_mapping.txt | empty; keeps the matched keyword as evidence |
+| cardLabels / cardLabelEvidence | String[≤5] aligned | derived at load | `CardLabelBuilder` | up to 4–5 distinct labels from cuisine, dish, meal/product type and format; fewer when evidence is sparse; `NAME_INFERRED` labels are shown as "Likely — not verified"; never padded |
 | priceKnown | boolean | ✔ | menus.txt | false |
 | minPriceRM / maxPriceRM | double | if priceKnown | menus.txt | ignored when !priceKnown |
 | priceBasis | String (MEAL, ITEM, DRINK) | if priceKnown | menus.txt | "" |
@@ -690,54 +694,80 @@ ZONE|Z_SEC17|Section 17|precedence=10|...
 
 ## 14. Multi-dimensional food classification
 
-### 14.1 Category file `data/food_categories.txt`
+### 14.1 Category file `data/food_categories.txt` (schema v2 — IDs are permanent, labels may change)
 ```
-C01|Local food|PRIMARY
-C02|Western food|PRIMARY
-C03|Fast food|PRIMARY
-C04|Local desserts|PRIMARY
-C05|International food|PRIMARY
-C06|Beverages & ice cream|PRIMARY
-S_CAFE|Cafés|SECONDARY
-S_BAKERY|Bakeries|SECONDARY
-S_FOODCOURT|Food courts|SECONDARY
-S_LIGHT|Light meals|SECONDARY
-S_OTHER|Other food|SECONDARY
-ALL|All Food|SECONDARY
+#schema=food_categories.v2|columns=categoryId|fullLabel|shortLabel|type
+C01|Malaysian & Local Favourites|Malaysian|PRIMARY
+C02|Western Cuisine|Western|PRIMARY
+C03|Fast Food & Quick Bites|Fast Food|PRIMARY
+C04|Desserts & Sweet Treats|Desserts|PRIMARY
+C05|International Cuisine|International|PRIMARY
+C06|Cafés, Drinks & Ice Cream|Cafés & Drinks|PRIMARY
+S_CAFE|Cafés|Cafés|SECONDARY
+S_BAKERY|Bakeries|Bakeries|SECONDARY
+S_FOODCOURT|Food courts|Food Courts|SECONDARY
+S_LIGHT|Light meals|Light Meals|SECONDARY
+S_OTHER|Other food|Other Food|SECONDARY
+ALL|All Food|All Food|SECONDARY
+```
+The six primary categories are **non-exclusive browsing views**, not backend classes. One outlet may sit in several, and every other dimension (cuisine, dish type, meal purpose, establishment/service type, zone, price evidence, evidence status) is stored separately. The frontend must key on the **ID**, never the label. `ALL` always works, so an unclassified outlet is still found.
+
+### 14.2 Controlled mapping `data/cuisine_mapping.txt` (schema v2; extend over time — "improvement without training")
+```
+#rawTag|cuisineLabel|categoryIds|mealTypes|dishTypes|ruleId        <- initial draft; final after the dry-run review
+malaysian|Malaysian|C01|MAIN||M01
+malay|Malay|C01|MAIN||M02
+mamak|Mamak|C01|MAIN||M03
+nyonya|Nyonya|C01|MAIN||M04
+chinese|Chinese|C01|MAIN||M05          <- D3 Option B: browsing convention, label stays Chinese
+indian|Indian|C01|MAIN||M06            <- D3 Option B
+japanese|Japanese|C05|MAIN||M10
+korean|Korean|C05|MAIN||M11
+thai|Thai|C05|MAIN||M12
+vietnamese|Vietnamese|C05|MAIN||M13
+taiwanese|Taiwanese|C05|MAIN||M14
+arab|Arab|C05|MAIN||M15
+international|International|C05|MAIN||M16
+western|Western|C02|MAIN||M20
+italian|Italian|C02|MAIN||M21
+french|French|C02|MAIN||M22
+spanish|Spanish|C02|MAIN||M23
+american|American|C02|MAIN||M24
+steak_house|Steakhouse|C02|MAIN|STEAK|M25
+burger|Burger|C02|MAIN|BURGER|M26    <- C02 ONLY; never C03 from the tag alone
+pizza|Pizza|C02|MAIN|PIZZA|M27
+sandwich|Sandwich||LIGHT|SANDWICH|M30  <- ambiguous: no category by default, listed in the dry-run report
+chicken|Chicken||MAIN|CHICKEN|M31
+noodle|Noodles||MAIN|NOODLES|M32
+indonesian|Indonesian|||M40               <- review, not forced
+seafood|Seafood||MAIN||M41                <- review
+asian|Asian|||M42  and  regional|Regional|||M43   <- label only
+coffee_shop|Coffee|C06|DRINK||M50
+tea|Tea|C06|DRINK||M51
+bubble_tea|Bubble tea|C06|DRINK||M52
+juice|Juice|C06|DRINK||M53
+ice_cream|Ice cream|C06;C04|DESSERT||M54   <- C04 overlap listed in the dry-run report
+dessert|Dessert|C04|DESSERT||M60
+cake|Cake|C04|DESSERT|CAKE|M61
+bingsu|Bingsu|C04|DESSERT||M62
+waffle|Waffle|C04|DESSERT||M63
+sichuan|Sichuan|C05|MAIN||M70            <- example of a specific non-local tag that outranks generic `chinese`; use only if it appears in the data
+north_indian|North Indian|C05|MAIN||M71   <- same idea for `indian`
 ```
 
-### 14.2 Controlled mapping `data/cuisine_mapping.txt` (extend over time — "improvement without training")
-```
-#rawTag|cuisineLabel|categoryIds|mealTypes|dishTypes
-malaysian|Malaysian|C01|MAIN|
-malay|Malay|C01|MAIN|
-mamak|Mamak|C01|MAIN|
-nyonya|Nyonya|C01|MAIN|
-indian|Indian||MAIN|                 <- D3: no category
-chinese|Chinese||MAIN|               <- D3: no category
-japanese|Japanese|C05|MAIN|
-korean|Korean|C05|MAIN|
-thai|Thai|C05|MAIN|
-western|Western|C02|MAIN|
-burger|Burger|C02;C03|MAIN|BURGER
-pizza|Pizza|C02|MAIN|PIZZA
-chicken|Chicken||MAIN|CHICKEN
-noodle|Noodles||MAIN|NOODLES
-coffee_shop|Coffee|C06|DRINK|
-bubble_tea|Bubble tea|C06|DRINK|
-dessert|Dessert|C04|DESSERT|         <- C04 only if local evidence; else S_OTHER (review)
-ice_cream|Ice cream|C06|DESSERT|
-```
 ### 14.3 Rules (applied in this order)
-1. Split `cuisine` on `;`, trim, lower-case, map each value. Unknown raw values are kept in `rawCuisine` and counted in the report ("top unmapped tags", so you know what to add).
-2. `amenity=fast_food` → +C03, `establishmentType=QUICK_SERVICE`.
-3. `amenity=cafe` → +S_CAFE. If cuisine is coffee/bubble_tea → +C06.
-4. `amenity=ice_cream` or `shop=ice_cream` → +C06.
-5. `shop=bakery|pastry` → +S_BAKERY. `amenity=food_court` → +S_FOODCOURT.
-6. Nothing matched → no category (it still shows under ALL/All Food).
-7. **Never** infer from the name alone (no "Nasi Kandar X → mamak").
-8. Factual tags only from tags: `diet:halal=yes` → `HALAL_TAGGED_OSM` (displayed as "Tagged halal on OpenStreetMap — not a certification"). `diet:vegetarian=yes|only` → `VEGETARIAN_OPTIONS_OSM`.
-9. `primaryCategoryId` = the first match by priority C01, C05, C02, C03, C04, C06, then secondary.
+1. **Decode first.** Undo the `TxtCodec` escaping *before* splitting `cuisine` (the identified file shows values like `ice_cream\sbubble_tea`: read `TxtCodec` for the exact scheme, do not guess). Then split on `;`, trim, lower-case, map each value through `cuisine_mapping.txt`. Result evidence = `OSM_TAG_SUPPORTED`. Keep `rawCuisine`; count unmapped tags for the report.
+2. `amenity=fast_food` → +C03, `establishmentType=QUICK_SERVICE`. A burger tag alone never gives C03. A verified quick-service brand/outlet may.
+3. `amenity=cafe` → +C06 **and** +S_CAFE, `establishmentType=CAFE`. Do not assume meals, a specific drink, study facilities or prices; `mealTypes` gets DRINK only when coffee/tea evidence exists.
+4. `amenity=ice_cream` or `shop=ice_cream` → +C06 (C04 overlap per the mapping row).
+5. `shop=bakery|pastry` → +S_BAKERY (C04 only with dessert/cake evidence). `amenity=food_court` → +S_FOODCOURT.
+6. **Generic Chinese/Indian** → C01 (M05/M06) with the original cuisine label. If a more specific or non-local value is present (M70/M71, or explicit international evidence), the stronger evidence decides the category; record the conflict in the report.
+7. **Name keywords** (`data/name_keyword_mapping.txt`, rows `APPLY` or `REPORT_ONLY`): whole-word/phrase match on the normalized name. Result evidence = `NAME_INFERRED`. Allowed only to fill a dimension that has **no** stronger evidence; never overrides or contradicts a tag; never produces halal, vegetarian, allergen, price, rating, popularity or taste claims; keeps `ruleId:keyword` in `nameHints`. It does **not** set a global `NEEDS_REVIEW`; the outlet stays in All Food.
+8. Nothing matched → `UNKNOWN`: no category, no label, still in All Food.
+9. Factual tags only from tags (`diet:halal=yes` → `HALAL_TAGGED_OSM`, shown as "Tagged halal on OpenStreetMap — not a certification"; `diet:vegetarian=yes|only` → `VEGETARIAN_OPTIONS_OSM`).
+10. `primaryCategoryId`: take the strongest evidence level present (`VERIFIED` > `OSM_TAG_SUPPORTED` > `NAME_INFERRED`); inside that level the first by priority C01, C05, C02, C03, C04, C06, then secondary. A `NAME_INFERRED`-only primary is allowed only when nothing stronger exists, and carries that evidence.
+11. **Filters:** `NAME_INFERRED` counts as `UNKNOWN` for exact/strict cuisine and category filters (Section 16). It may appear only as a labelled *potential match* when alternatives are permitted and every hard rule passes.
+12. **Card labels** (`CardLabelBuilder`, Section 15.3): up to 4–5 distinct labels in the order cuisine → distinctive dish → meal/product type → format; fewer when evidence is sparse; never padded. Name-based labels read "Likely … — not verified". "Sweet" is allowed only when a supported dessert/sweet item exists. Never infer spicy/sweet taste from Chinese or Indian alone. Subjective taste/popularity labels stay with Member 3.
 
 ---
 
@@ -757,7 +787,7 @@ R00042|MEAL|12.90|18.90|OFFICIAL_MENU|https://example.com/menu|2026-11-30|JC
 ### 15.3 Description template (deterministic, no AI needed)
 `"{EstablishmentLabel} serving {cuisines joined ' · '}" + (zone != Z99 ? " in {zoneName}" : "") + "."`
 → "Quick-service outlet serving Korean · Chicken in SS2."
-No cuisine → "Food outlet listed on OpenStreetMap." Show max 4–5 factual labels on a card (that's a UI rule, not a storage limit).
+No cuisine → "Food outlet listed on OpenStreetMap." Cards show **up to 4–5 focused labels** (Section 14.3 rule 12), fewer when evidence is sparse and never padded to reach five (a UI rule, not a storage limit). Name-inferred labels are marked "Likely — not verified".
 
 ### 15.4 Budget semantics — 🧑‍💻 **LEARNING TASK L1 (you write this, ~8 lines)**
 `BudgetFilter.evaluate()` must return MATCH / FAIL / UNKNOWN. The framework gives two valid interpretations:
@@ -786,8 +816,8 @@ Trade-off to think about: relaxing the rating first keeps the student's budget s
 
 | Filter | MATCH | FAIL | UNKNOWN |
 |---|---|---|---|
-| Cuisine | any `cuisines[]` equals a requested cuisine (case-insensitive) | has cuisines, none match | `cuisines` empty |
-| Category | `categoryIds` contains the requested ID (or the ID is `ALL`) | categories exist, no match | no categories |
+| Cuisine | any `cuisines[]` whose evidence is **not** `NAME_INFERRED` equals a requested cuisine (case-insensitive) | has evidence-backed cuisines, none match | `cuisines` empty **or only `NAME_INFERRED`** (potential match only, never exact) |
+| Category | `categoryIds` contains the requested ID with evidence not `NAME_INFERRED` (or the ID is `ALL`) | evidence-backed categories exist, no match | no categories **or only `NAME_INFERRED`** |
 | Zone | `zoneId == requested` | different known zone | — (Z99 is a known value) |
 | Budget | see L1 | see L1 | `!priceKnown` |
 | Rating | `rating.available && value ≥ min` | available && value < min | not available |
@@ -899,7 +929,7 @@ All JSON lists are **arrays**. Errors: `{ "errorCode": "...", "field": "...", "m
 | POST | `/api/restaurants/search` | M2 | body = SearchCriteria |
 | GET | `/api/restaurants/{id}` | M2 | local record + optional `liveDetails` |
 | GET | `/api/restaurants?zoneId=&categoryId=&page=` | M2 | browse |
-| GET | `/api/food-categories` | M2 | from food_categories.txt |
+| GET | `/api/food-categories` | M2 | from food_categories.txt: `categoryId`, `fullLabel`, `shortLabel`, `type`. Member 1 keys on the ID and displays the labels from here |
 | GET | `/api/destination-zones` | M2 | shared IDs with M4 |
 | GET | `/api/origins` | M2 | originId, name, type, accessNote (enabled points only) |
 | POST | `/api/origin/nearest-gate` | M2 | `{lat, lon, accuracyM}` → suggestion |
@@ -923,7 +953,8 @@ All JSON lists are **arrays**. Errors: `{ "errorCode": "...", "field": "...", "m
   "message":null,
   "results":[
    {"restaurantId":"R00042","name":"Example Kitchen","zoneId":"Z_SS2","zoneName":"SS2",
-    "distanceKm":4.2,"distanceBasis":"G06","categoryIds":["C05"],"cuisines":["Japanese"],
+    "distanceKm":4.2,"distanceBasis":"G06","categoryIds":["C05"],"categoryEvidence":["OSM_TAG_SUPPORTED"],"cuisines":["Japanese"],"cuisineEvidence":["OSM_TAG_SUPPORTED"],
+    "cardLabels":[{"text":"Japanese","evidence":"OSM_TAG_SUPPORTED"}],
     "priceKnown":true,"minPriceRM":12.9,"maxPriceRM":18.9,"priceBandIds":["P2"],
     "description":"Restaurant serving Japanese in SS2.","factualTags":[],
     "label":"EXACT","relaxedCriteria":[],"failedCriteria":[],"unknownFields":[],
@@ -949,7 +980,8 @@ General: UTF-8. The first line is `#schema=<name>.v<n>|generated=<ISO>|...`. Fie
 | `boundary_review_decisions.txt` | human decisions, kept forever: `osmKey\|decision(INCLUDE/EXCLUDE)\|evidence\|checkedAt\|checkedBy` | `node:123\|INCLUDE\|shop faces Jalan 16/1, outside KK9 fence (street view)\|2026-11-30\|JC` |
 | `campus_boundary.txt` | `POLYGON\|relation:<id>\|<name>\|<policy EXCLUDE_ALL/REVIEW_INSIDE>` / `RING\|OUTER or INNER\|<n>` / `P\|lat,lon` lines / `END` | `POLYGON\|relation:17087779\|KK9\|EXCLUDE_ALL` |
 | `destination_zones.txt` | Section 13 | |
-| `food_categories.txt`, `cuisine_mapping.txt` | Section 14 | |
+| `food_categories.txt`, `cuisine_mapping.txt`, `name_keyword_mapping.txt` | Section 14 (versioned schemas) | `name_keyword_mapping.txt`: `ruleId\|keyword\|dimension\|label\|categoryIds\|mealTypes\|dishTypes\|action(APPLY/REPORT_ONLY)` |
+| `restaurants.txt` v2 (Phase 3c) | adds `categoryEvidence\|cuisineEvidence\|dishTypeEvidence\|mealTypeEvidence\|nameHints` (arrays aligned with their fields, `;`-separated) and bumps the schema version. Coordinate the DTO change with Member 1; `restaurantId` never changes | |
 | `menus.txt` | Section 15.2 | |
 | `restaurant_links.txt` | `restaurantId\|googlePlaceId\|linkStatus\|linkedAt` | `R00042\|ChIJ…\|CONFIRMED\|2026-12-03` |
 | `corrections.txt` | Section 11.3 | |
@@ -958,7 +990,7 @@ General: UTF-8. The first line is `#schema=<name>.v<n>|generated=<ISO>|...`. Fie
 | `rejected_restaurants.txt` | `osmType\|osmId\|name\|reason` | `way\|888\|Kafe Kolej\|INSIDE_OR_ON_CAMPUS` |
 | `data/raw/overpass_*.txt` | raw Overpass output (tab-separated), untouched | |
 
-**Quality report metrics:** compound status counts (`excluded`, `manual_review`, `accepted`) and **edge-distance bands for outside points: 0–5 m, 5–10 m, 10–15 m, 15–30 m, 30–60 m** (used to tune `reviewBufferM`), raw_elements, raw_nodes/ways/relations, missing_name, invalid_coordinates, inside_or_on_campus, out_of_range, needs_review_boundary, exact_osm_duplicates, auto_merged_duplicates, duplicate_candidates_flagged, final_active, classified (≥1 category), unclassified, per-category counts, price_known, per-zone counts (incl. Z99), top 20 unmapped cuisine tags, new_ids, reused_ids, missing_in_source. **Never** a precise user location.
+**Quality report metrics:** compound status counts (`excluded`, `manual_review`, `accepted`) and **edge-distance bands for outside points: 0–5 m, 5–10 m, 10–15 m, 15–30 m, 30–60 m** (used to tune `reviewBufferM`), raw_elements, raw_nodes/ways/relations, missing_name, invalid_coordinates, inside_or_on_campus, out_of_range, needs_review_boundary, exact_osm_duplicates, auto_merged_duplicates, duplicate_candidates_flagged, final_active, classified (≥1 category), unclassified, per-category counts (overlap allowed, with denominator 2,248), evidence levels per dimension, name-inference counts, classification conflicts, price_known, per-zone counts (incl. Z99), top 20 unmapped cuisine tags, new_ids, reused_ids, missing_in_source. **Never** a precise user location.
 
 **Attribution [CONFIRMED]:** "© OpenStreetMap contributors", with a link to https://www.openstreetmap.org/copyright, in the API response, the UI footer, `data/README.md` and the report. The derived database is ODbL. Note share-alike in `data/README.md`.
 
@@ -1134,11 +1166,14 @@ REPO FACTS (checked 29 Nov):
 - **Tests:** (1) the same osmKey twice → 1 record; (2) "Restoran Ali" node + "Ali Restaurant" way 10 m apart → auto-merge; (3) same brand 400 m apart → 2 records; (4) **run the build twice → identical IDs**; (5) remove one record from the fixture, rebuild → it becomes MISSING_IN_SOURCE and the other IDs are unchanged; (6) add a new record → next ID, old IDs unchanged.
 - **DoD:** test 4–6 pass; `restaurant_id_registry.txt` committed.
 
-### PHASE 3c — Classification, zones, price evidence · **30 Nov**
-- **Files:** `data/food_categories.txt`, `data/cuisine_mapping.txt`, `data/destination_zones.txt` (start with 2–3 zones you traced), `data/menus.txt` (empty header, then add verified rows), `pipeline/RestaurantClassifier.java`, `pipeline/ZoneAssigner.java`, `model/FoodCategory.java`, `model/DestinationZone.java`.
-- **Algorithm:** Sections 13–15.
-- **Tests:** `cuisine=japanese;noodle` → Japanese + Noodles, C05; `amenity=fast_food, cuisine=burger` → C02;C03; `chinese` → no category (D3); a point in two overlapping zones → lower precedence wins; a point in no zone → Z99; a menus row RM8–15 → P1;P2; no menu → PX, priceKnown=false.
-- **DoD:** the quality report shows per-category, per-zone, price_known and top unmapped tags.
+### PHASE 3c — Evidence-aware classification, zones, price evidence · **30 Nov** (V5 / A17)
+- **Instruction file:** `docs/ilmucode/ILMUCODE_PHASE3C.md` (paste it after MASTER_RULES).
+- **Stage 1 = DRY RUN (mandatory gate).** Classify the existing `candidates_identified.txt` and write **only** to `data/dryrun/`. No change to `candidates_identified.txt`, `restaurant_id_registry.txt`, `geo_settings.txt`, `dedup_settings.txt` or any production output. Report: category distribution (overlap allowed, denominator 2,248), evidence levels, overlaps, ambiguous keywords, conflicts, unknown cuisines, top unmapped tags, zones (incl. Z99) and price coverage. **Member 2 reviews before Stage 2.**
+- **Stage 2 (only after the written approval "APPROVE 3c PRODUCTION"):** write production classification output with the schema bump and the quality-report additions.
+- **Files:** `data/food_categories.txt`, `data/cuisine_mapping.txt`, `data/name_keyword_mapping.txt`, `data/destination_zones.txt` (header-only until traced), `data/menus.txt` (header-only until verified rows exist), `pipeline/RestaurantClassifier.java`, `pipeline/ZoneAssigner.java`, `pipeline/CardLabelBuilder.java`, `model/FoodCategory.java`, `model/DestinationZone.java`.
+- **Algorithm:** Sections 13–15 (rules in 14.3).
+- **Tests:** `cuisine=japanese;noodle` → Japanese + Noodles, C05 (`OSM_TAG_SUPPORTED`); `amenity=cafe` → C06 + S_CAFE; `burger` alone → C02 only; `burger` + `amenity=fast_food` → C02 + C03; generic `chinese`/`indian` → C01 with label unchanged; `sichuan` beats generic `chinese`; dessert/cake → C04; bakery only → S_BAKERY; name "…Sushi…" with no tag → `NAME_INFERRED`; explicit `japanese` tag → `OSM_TAG_SUPPORTED`; name hint never overrides a tag; no halal/price/taste from a name; an escaped multi-value tag decodes correctly; cards show ≤5 labels and never padded; `NAME_INFERRED` = UNKNOWN in the exact filter; a point in two overlapping zones → lower precedence wins; a point in no zone → Z99; a menus row RM8–15 → P1;P2; no menu → PX, priceKnown=false; IDs unchanged after classification.
+- **DoD:** dry-run report reviewed and approved; then the quality report shows per-category, per-zone, evidence-level, price_known and top unmapped tags.
 
 ### PHASE 4 — Backend load + basic search endpoint · **today if possible, else 30 Nov AM** ← checkpoint slice
 - **Files:** `console/RestaurantConsole.java` (**mandatory Scanner menu, H3** — `run(Scanner in)`: 1) list/search by cuisine + origin, 2) view by ID, 3) nearest origin from typed lat/lon, 0) back; invalid input re-prompts, never crashes), `service/RestaurantManager.java`, `io/RestaurantFileManager.java` (read side + `.bak` fallback), `controller/RestaurantController.java`, `model/SearchCriteria.java`, `model/RestaurantMatch.java`, `model/SearchResult.java`, `exception/RestaurantNotFoundException.java`, `exception/InvalidPreferenceException.java`, `docs/mock/search_response.json`.

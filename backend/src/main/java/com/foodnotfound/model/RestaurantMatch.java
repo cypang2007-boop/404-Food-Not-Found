@@ -1,0 +1,99 @@
+package com.foodnotfound.model;
+
+/**
+ * One item of a V1 search result (plan Section 19): a restaurant summary plus
+ * the match metadata. Uncertainty is shown, never hidden: zoneId may be "Z99",
+ * priceKnown may be false, priceBandIds may be ["PX"] - all exactly as stored.
+ */
+public class RestaurantMatch {
+
+    private String restaurantId;
+    private String name;
+    private String zoneId;              // may be Z99 (unknown zone)
+    private String zoneName;            // display name, "" for Z99
+    private double distanceKm;          // to the search origin
+    private String distanceBasis;       // origin id the distance was measured from
+    private String[] categoryIds = new String[0];
+    private String[] cuisines = new String[0];
+    private boolean priceKnown;
+    private Double minPriceRM;          // null when !priceKnown
+    private Double maxPriceRM;          // null when !priceKnown
+    private String[] priceBandIds = new String[0];
+    private String description;         // factual one-line description
+    private String[] factualTags = new String[0];
+    private String[] cardLabels = new String[0];
+    private String label = "EXACT";     // V1: always EXACT (no partial matches)
+    private String[] nameHints = new String[0];
+    private String attribution = "© OpenStreetMap contributors";
+
+    /** Copy constructor (WIX1002 topic): independent copy of a match item. */
+    public RestaurantMatch(RestaurantMatch other) {
+        this.restaurantId = other.restaurantId;
+        this.name = other.name;
+        this.zoneId = other.zoneId;
+        this.zoneName = other.zoneName;
+        this.distanceKm = other.distanceKm;
+        this.distanceBasis = other.distanceBasis;
+        this.categoryIds = copy(other.categoryIds);
+        this.cuisines = copy(other.cuisines);
+        this.priceKnown = other.priceKnown;
+        this.minPriceRM = other.minPriceRM;
+        this.maxPriceRM = other.maxPriceRM;
+        this.priceBandIds = copy(other.priceBandIds);
+        this.description = other.description;
+        this.factualTags = copy(other.factualTags);
+        this.cardLabels = copy(other.cardLabels);
+        this.label = other.label;
+        this.nameHints = copy(other.nameHints);
+        this.attribution = other.attribution;
+    }
+
+    private static String[] copy(String[] src) {
+        if (src == null) {
+            return new String[0];
+        }
+        String[] out = new String[src.length];
+        System.arraycopy(src, 0, out, 0, src.length);
+        return out;
+    }
+
+    public RestaurantMatch() {
+    }
+
+    public String getRestaurantId() { return restaurantId; }
+    public void setRestaurantId(String v) { this.restaurantId = v; }
+    public String getName() { return name; }
+    public void setName(String v) { this.name = v; }
+    public String getZoneId() { return zoneId; }
+    public void setZoneId(String v) { this.zoneId = v; }
+    public String getZoneName() { return zoneName; }
+    public void setZoneName(String v) { this.zoneName = v; }
+    public double getDistanceKm() { return distanceKm; }
+    public void setDistanceKm(double v) { this.distanceKm = v; }
+    public String getDistanceBasis() { return distanceBasis; }
+    public void setDistanceBasis(String v) { this.distanceBasis = v; }
+    public String[] getCategoryIds() { return categoryIds; }
+    public void setCategoryIds(String[] v) { this.categoryIds = v == null ? new String[0] : v; }
+    public String[] getCuisines() { return cuisines; }
+    public void setCuisines(String[] v) { this.cuisines = v == null ? new String[0] : v; }
+    public boolean isPriceKnown() { return priceKnown; }
+    public void setPriceKnown(boolean v) { this.priceKnown = v; }
+    public Double getMinPriceRM() { return minPriceRM; }
+    public void setMinPriceRM(Double v) { this.minPriceRM = v; }
+    public Double getMaxPriceRM() { return maxPriceRM; }
+    public void setMaxPriceRM(Double v) { this.maxPriceRM = v; }
+    public String[] getPriceBandIds() { return priceBandIds; }
+    public void setPriceBandIds(String[] v) { this.priceBandIds = v == null ? new String[0] : v; }
+    public String getDescription() { return description; }
+    public void setDescription(String v) { this.description = v; }
+    public String[] getFactualTags() { return factualTags; }
+    public void setFactualTags(String[] v) { this.factualTags = v == null ? new String[0] : v; }
+    public String[] getCardLabels() { return cardLabels; }
+    public void setCardLabels(String[] v) { this.cardLabels = v == null ? new String[0] : v; }
+    public String getLabel() { return label; }
+    public void setLabel(String v) { this.label = v; }
+    public String[] getNameHints() { return nameHints; }
+    public void setNameHints(String[] v) { this.nameHints = v == null ? new String[0] : v; }
+    public String getAttribution() { return attribution; }
+    public void setAttribution(String v) { this.attribution = v; }
+}

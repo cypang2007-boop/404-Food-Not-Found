@@ -14,7 +14,7 @@
 | 3d zones | Phase approved; no zone approved | Not started | `destination_zones.txt` = Z99 placeholder |
 | 3e prices | Phase and 40 + 15 sample approved | Not started | every outlet PX; `menus.txt` header only |
 | R3 refinement | Proposal only | Not started. **Also the step that fills `dishTypeEvidence` / `mealTypeEvidence`** (§2b) | `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md` |
-| 4 | **Authorised 30 Nov** (Stage 2 accepted) | Prompt in preparation: `docs/ilmucode/ILMUCODE_PHASE4.md` | Must load and preserve all 37 fields (§2b) |
+| 4 | **Authorised 30 Nov** (Stage 2 accepted) | **Implemented incl. Fix 1; accepted 1 Dec; uncommitted until the owner commits** | Reported: 214 tests, 0 failures. `/api/dataset/info`: 2,248 rows, 0 skipped, ungraded dish 297 / meal 1,117, misaligned 0 (matches Claude's file check). Card labels rebuilt with the approved `CardLabelBuilder`: 0/1,112/565/436/59/76 = the post-KI-1-fix dry run exactly (Claude computed). Protected `data/` unchanged (`b8938fcb…`) |
 
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 
@@ -29,11 +29,11 @@ Denominator 2,248 identified outlets. UNIQUE = counted once; VALUES = an outlet 
 | Category VALUES total | 2,153 → 2,215 (= 1,609 primary + 448 + 81 + 77) |
 | Category evidence (VALUES) | OSM_TAG_SUPPORTED 2,110→2,144 · NAME_INFERRED 43→71 · VERIFIED 0 |
 | Cuisine evidence (VALUES) | tag 1,147→1,142 · name 74→97; outlets with no cuisine 1,179→1,163 |
-| Card labels 0 / 1 / 2 / 3 / 4 / 5 | 742/437/585/398/25/61 → **0 / 1,089 / 577 / 433 / 67 / 82** |
+| Card labels 0 / 1 / 2 / 3 / 4 / 5 | 742/437/585/398/25/61 → 0 / 1,089 / 577 / 433 / 67 / 82 (R2, **before** the KI-1 fix) → **0 / 1,112 / 565 / 436 / 59 / 76 after the KI-1 fix** (`data/dryrun/phase3c_dryrun_classified.txt`; Phase 4 rebuilds exactly this) |
 | Rows changed vs run 1 | 82 (categoryIds differ) |
 | Keyword conflicts | 2 (R00176 Komugi Japanese Bakery; R00014 Mokky's Pizza & Coffee Bukit Tunku) |
 | Zones / prices | 2,248 Z99 / 2,248 PX |
-| Tests | **170, 0 failures (Reported by ILMUCode after Stage 2; not re-run by Claude).** Earlier: 165 (after the KI-1 fix), 161 (R2), 134 (Stage 1). Stage 2 added 5 tests (`ClassifyExportTest`). |
+| Tests | **214, 0 failures (Reported by ILMUCode after Phase 4 Fix 1; not re-run by Claude, no Maven on the device shell).** Phase 4: 209; Stage 2: 170. Earlier: 165 (after the KI-1 fix), 161 (R2), 134 (Stage 1). Stage 2 added 5 tests (`ClassifyExportTest`). |
 
 ## 2b. Stage 2 production dataset (accepted 30 Nov, commit `4bee1d5`)
 
@@ -66,6 +66,8 @@ Denominator 2,248 identified outlets. UNIQUE = counted once; VALUES = an outlet 
 | KI-6 | `ReferencePointService.MAX_COVERAGE_RADIUS_KM = 5.0` unused. | Latent trap if someone wires it in. | Remove or externalise later (low priority) |
 | KI-7 | Untracked and never to be staged: `.bak` files, `restaurants.txt.bak`, `data/dryrun/`, `data/raw/overpass_*_meta.txt`. Tracked files are clean at `4bee1d5`. | Staging them would pollute the PR. | Owner: add by explicit file list only |
 | KI-8 | `dishTypeEvidence` / `mealTypeEvidence` empty (see §2b). | Exact dish/meal filtering and Phase 8 dish/meal use are blocked. | Fill in R3 re-export |
+| D-1 (1 Dec) | **Owner decision:** destination zones do not have to match Member 4's 26 carpool areas (prototype list). Member 4 adopts Member 2's final zone names; `carpoolAreaName` stays blank. Team lead owns the zone boundaries; input pack: `docs/PHASE3D_ZONE_CANDIDATES.md`, `coverage_map.html`, `zone_candidates_osm.geojson`. | Supersedes the 26-area mapping and COVERED/THIN/NOT_COVERED report in the V6.1 3d spec | Update `ILMUCODE_PHASE3D_V2.md` before the 3d run |
+| KI-10 | `RestaurantConsole.run(Scanner)` exists but nothing calls it (H3 mandatory Scanner menu). | Not reachable in the demo until wired. | Agree the shared main-menu hook with Member 1/4 |
 | KI-9 | Commits since `039a529` are unpushed; no checkpoint tag existed when verified. | Local-only history. | Owner: tag (§4), push when ready |
 
 ## 4. Next development tasks (order as of 30 Nov)

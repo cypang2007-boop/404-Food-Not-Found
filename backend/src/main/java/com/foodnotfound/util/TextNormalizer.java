@@ -22,8 +22,69 @@ public final class TextNormalizer {
     }
 
     /**
-     * Normalise an outlet name for comparison: lower-case, keep letters/digits
-     * and spaces only, strip filler words, collapse runs of spaces, trim.
+     * Normalisation for CLASSIFICATION ONLY (Phase 3c R2, spec 2.3): lower-case,
+     * strip diacritics and punctuation, split into whole words, collapse spaces
+     * - but KEEP words like cafe, kafe, restoran, bakery, kopitiam that the
+     * dedup normalizer strips. Two purposes, two methods: dedup compares shop
+     * identities (filler words hide identity); classification matches keywords
+     * (filler words carry meaning, e.g. the "bakery" keyword rule).
+     * Precondition: name may be null or any text.
+     * Postcondition: "Cafe Jiran" -> "cafe jiran" (the word cafe survives);
+     * never changes the output of normalize() for dedup.
+     */
+    public static String normalizeForClassification(String name) {
+        if (name == null) {
+            return "";
+        }
+        String s = name.toLowerCase();
+        // Strip punctuation, folding common accented vowels to their base
+        // letter (simple, readable, sufficient for KL shop names).
+        StringBuilder cleaned = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (Character.isLetterOrDigit(c)) {
+                cleaned.append(foldAccent(c));
+            } else {
+                cleaned.append(' ');
+            }
+        }
+        // Collapse runs of spaces and trim (keeps every word, incl. filler).
+        StringBuilder collapsed = new StringBuilder(cleaned.length());
+        boolean lastWasSpace = true;
+        for (int i = 0; i < cleaned.length(); i++) {
+            char c = cleaned.charAt(i);
+            if (c == ' ') {
+                if (!lastWasSpace) {
+                    collapsed.append(' ');
+                }
+                lastWasSpace = true;
+            } else {
+                collapsed.append(c);
+                lastWasSpace = false;
+            }
+        }
+        return collapsed.toString().trim();
+    }
+
+    /** Fold common accented characters to their base letter (e.g. é -> e). */
+    private static char foldAccent(char c) {
+        switch (c) {
+            case 'à': case 'á': case 'â': case 'ã': case 'ä': return 'a';
+            case 'è': case 'é': case 'ê': case 'ë': return 'e';
+            case 'ì': case 'í': case 'î': case 'ï': return 'i';
+            case 'ò': case 'ó': case 'ô': case 'õ': case 'ö': return 'o';
+            case 'ù': case 'ú': case 'û': case 'ü': return 'u';
+            case 'ç': return 'c';
+            case 'ñ': return 'n';
+            default: return c;
+        }
+    }
+
+    /**
+     * Normalise an outlet name for DEDUPLICATION: lower-case, keep
+     * letters/digits and spaces only, strip filler words, collapse runs of
+     * spaces, trim. (Behaviour unchanged since Phase 3b; classification must
+     * call normalizeForClassification instead.)
      * Precondition: name may be null or any text.
      * Postcondition: returns a comparable form; "Restoran Ali" and
      * "Ali Restaurant" both become "ali".

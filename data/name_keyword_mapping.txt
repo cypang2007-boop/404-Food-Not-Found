@@ -1,0 +1,33 @@
+#schema=name_keyword_mapping.v1|columns=ruleId|keyword|dimension|label|categoryIds|mealTypes|dishTypes|action
+N01|sushi|cuisine|Japanese|C05|MAIN|SUSHI|APPLY
+N02|ramen|cuisine|Japanese|C05|MAIN|NOODLES|APPLY
+N03|mamak|cuisine|Mamak|C01|MAIN||APPLY
+N04|pizza|cuisine|Pizza|C02|MAIN|PIZZA|APPLY
+N05|burger|cuisine|Burger|C02|MAIN|BURGER|APPLY
+N06|steak|cuisine|Steakhouse|C02|MAIN|STEAK|APPLY
+N07|korean|cuisine|Korean|C05|MAIN||APPLY
+N08|japanese|cuisine|Japanese|C05|MAIN||APPLY
+N09|thai|cuisine|Thai|C05|MAIN||REPORT_ONLY
+N10|coffee|cuisine|Coffee|C06|DRINK||APPLY
+N11|bubble tea|cuisine|Bubble tea|C06|DRINK||APPLY
+N12|boba|cuisine|Bubble tea|C06|DRINK||APPLY
+N13|ice cream|cuisine|Ice cream|C06|DESSERT||APPLY
+N14|gelato|cuisine|Ice cream|C06|DESSERT||APPLY
+N15|cendol|cuisine|Dessert|C04|DESSERT||APPLY
+N16|bingsu|cuisine|Dessert|C04|DESSERT||APPLY
+N17|waffle|cuisine|Dessert|C04|DESSERT||APPLY
+N18|nasi kandar|cuisine|Mamak|C01|MAIN||APPLY
+N19|kopitiam|cuisine||C01|||APPLY
+N20|tom yam|cuisine|Thai|C05|MAIN|TOMYAM|APPLY
+N21|tomyam|cuisine|Thai|C05|MAIN|TOMYAM|APPLY
+N22|bakery|format|Bakery|S_BAKERY|||APPLY
+R02|tomyam|cuisine||C01|MAIN||REPORT_ONLY
+R03|tom yam|cuisine||C01|MAIN||REPORT_ONLY
+R04|cafe|cuisine|C06||DRINK||REPORT_ONLY
+R05|kafe|cuisine|C06||DRINK||REPORT_ONLY
+R06|kedai|cuisine|||||REPORT_ONLY
+R09|restoran|cuisine|||MAIN||REPORT_ONLY
+R10|chicken|cuisine|||MAIN|CHICKEN|REPORT_ONLY
+R11|nasi|cuisine|||MAIN||REPORT_ONLY
+R12|mee|cuisine|||MAIN||REPORT_ONLY
+R13|wok|cuisine|||MAIN||REPORT_ONLY

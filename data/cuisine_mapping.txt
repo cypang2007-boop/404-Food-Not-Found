@@ -1,0 +1,58 @@
+#schema=cuisine_mapping.v3|columns=rawTag|cuisineLabel|categoryIds|mealTypes|dishTypes|ruleId|specificity
+malaysian|Malaysian|C01|MAIN||M01|SPECIFIC
+malay|Malay|C01|MAIN||M02|SPECIFIC
+mamak|Mamak|C01|MAIN||M03|SPECIFIC
+nyonya|Nyonya|C01|MAIN||M04|SPECIFIC
+chinese|Chinese|C01|MAIN||M05|GENERIC
+indian|Indian|C01|MAIN||M06|GENERIC
+japanese|Japanese|C05|MAIN||M10|SPECIFIC
+korean|Korean|C05|MAIN||M11|SPECIFIC
+thai|Thai|C05|MAIN||M12|SPECIFIC
+vietnamese|Vietnamese|C05|MAIN||M13|SPECIFIC
+taiwanese|Taiwanese|C05|MAIN||M14|SPECIFIC
+arab|Arab|C05|MAIN||M15|SPECIFIC
+international|International|C05|MAIN||M16|GENERIC
+western|Western|C02|MAIN||M20|GENERIC
+italian|Italian|C02|MAIN||M21|SPECIFIC
+french|French|C02|MAIN||M22|SPECIFIC
+spanish|Spanish|C02|MAIN||M23|SPECIFIC
+american|American|C02|MAIN||M24|SPECIFIC
+steak_house|Steakhouse|C02|MAIN|STEAK|M25|SPECIFIC
+burger|Burger|C02|MAIN|BURGER|M26|SPECIFIC
+pizza|Pizza|C02|MAIN|PIZZA|M27|SPECIFIC
+pasta||C02|MAIN|PASTA|M28|SPECIFIC
+sushi|Japanese|C05|MAIN|SUSHI|M29|SPECIFIC
+ramen|Japanese|C05|MAIN|NOODLES|M29|SPECIFIC
+sandwich|Sandwich||LIGHT|SANDWICH|M30|SPECIFIC
+chicken|||MAIN|CHICKEN|M31|SPECIFIC
+noodle|||MAIN|NOODLES|M32|SPECIFIC
+indonesian|Indonesian||||M40|SPECIFIC
+seafood|||MAIN|SEAFOOD|M41|SPECIFIC
+asian|Asian||||M42|GENERIC
+regional|Regional||||M43|GENERIC
+barbecue|||MAIN|BARBECUE|M44|SPECIFIC
+coffee_shop|Coffee|C06|DRINK||M50|SPECIFIC
+tea||C06|DRINK||M51|SPECIFIC
+bubble_tea|Bubble tea|C06|DRINK||M52|SPECIFIC
+juice||C06|DRINK||M53|SPECIFIC
+ice_cream|Ice cream|C06;C04|DESSERT||M54|SPECIFIC
+dessert|Dessert|C04|DESSERT||M60|SPECIFIC
+cake|Cake|C04|DESSERT|CAKE|M61|SPECIFIC
+donut||C04|DESSERT|DONUT|M62|SPECIFIC
+sichuan|Sichuan|C05|MAIN||M70|SPECIFIC
+north_indian|North Indian|C05|MAIN||M71|SPECIFIC
+noodles|||MAIN|NOODLES|M32|SPECIFIC
+german|German|C05|MAIN||M17|SPECIFIC
+portuguese|Portuguese|C05|MAIN||M18|SPECIFIC
+tex-mex|Tex-Mex|C05|MAIN||M19|SPECIFIC
+filipino|Filipino|C05|MAIN||M72|SPECIFIC
+hong_kong|Hong Kong|C05|MAIN||M73|SPECIFIC
+hong_kong_style|Hong Kong|C05|MAIN||M73|SPECIFIC
+hotpot|||MAIN|HOTPOT|M45|SPECIFIC
+steamboat|||MAIN|HOTPOT|M45|SPECIFIC
+bak_kut_teh|||MAIN|BAK_KUT_TEH|M46|SPECIFIC
+steak||C02|MAIN|STEAK|M25|SPECIFIC
+padang|Padang||||M47|SPECIFIC
+minang|Minang||||M47|SPECIFIC
+mixed_rice|||MAIN|MIXED_RICE|M48|SPECIFIC
+bread||||BREAD|M49|SPECIFIC

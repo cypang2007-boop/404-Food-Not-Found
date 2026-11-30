@@ -1,0 +1,3 @@
+#schema=zones.v1|source=Member 2 Phase 3c (no polygons yet - hand-drawn from verified area boundaries later)
+ZONE|Z99|Other / Unclassified Area|precedence=99|verified=false|source=placeholder|checkedAt=
+END

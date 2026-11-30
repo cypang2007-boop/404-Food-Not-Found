@@ -1,7 +1,7 @@
 # HANDOVER — Member 2 Food Discovery Engine
 
 **Purpose:** the one place for *changing* facts: execution status, test counts, dataset statistics, known issues. Stable rules live in `AGENTS.md` and the framework; approvals live in `docs/MEMBER2_IMPLEMENTATION_PLAN.md` §0.8.
-**Last updated:** 30 Nov 2026 (skeleton, before Stage 2). **Update after every run.** Status words: *Reported* = stated by ILMUCode, not re-run by Claude; *Read* = Claude opened the file.
+**Last updated:** 30 Nov 2026 16:55 MYT (after the KI-1 fix, before Stage 2). **Update after every run.** Status words: *Reported* = stated by ILMUCode, not re-run by Claude; *Read* = Claude opened the file.
 **Branch:** `feature/restaurant`. Last docs commit before this file: `039a529`. Nothing in this file is committed until the owner commits it.
 
 ## 1. Execution status
@@ -33,13 +33,13 @@ Denominator 2,248 identified outlets. UNIQUE = counted once; VALUES = an outlet 
 | Rows changed vs run 1 | 82 (categoryIds differ) |
 | Keyword conflicts | 2 (R00176 Komugi Japanese Bakery; R00014 Mokky's Pizza & Coffee Bukit Tunku) |
 | Zones / prices | 2,248 Z99 / 2,248 PX |
-| Tests | **161 (Reported by ILMUCode; not re-run by Claude).** Stage 1 reported 134. |
+| Tests | **165, 0 failures (Reported by ILMUCode after the KI-1 fix; not re-run by Claude).** Earlier: 161 (R2), 134 (Stage 1). |
 
 ## 3. Known issues
 
 | ID | Issue | Impact | Owner / next step |
 |---|---|---|---|
-| KI-1 | **Mapping-row defect.** `cuisine_mapping.txt` lines 29, 31, 32, 55, 56 have 6 fields (expect 7): rule IDs M40/M42/M43/M47 appear in `dishTypes` and card labels for 55 outlets in the dry-run file. `name_keyword_mapping.txt` R09–R13 have 7 fields (expect 8; REPORT_ONLY, harmless). Found 30 Nov by Claude. | Stage 2 acceptance check 2 would copy the defect into `restaurants.txt`. IDs and category counts unaffected. | ILMUCode: fix rows, add field-count validation and a "no rule-ID token in dishTypes/cuisines/cardLabels" test, re-run dry run twice. **Resolve before Stage 2.** |
+| KI-1 | **Mapping-row defect: FIXED 30 Nov (uncommitted).** `cuisine_mapping.txt` lines 29, 31, 32, 55, 56 had 6 fields (rule IDs M40/M42/M43/M47 leaked into dish values and card labels for 55 outlets); `name_keyword_mapping.txt` R09–R13 had 7 fields. Found by Claude; fixed by ILMUCode. Loaders now reject and count wrong-field-count rows; the report prints `mapping_rows_rejected_wrong_field_count` (must be 0). | Claude checked the files directly: all cuisine rows have 7 fields, all keyword rows 8; no zero-width characters in `data/` or `backend/src`; 0 rule-ID tokens in dish/cuisine/label columns; exactly 55 rows differ from the pre-fix dry run (`data/dryrun/run2/`), 0 `categoryIds` changes; headline unchanged (1,524 / 724); ID-set check PASS; tracked protected files show no diff against HEAD; `data/restaurants.txt` still absent. | Resolved. Keep the field-count guard in every future mapping change (R3 included). The 165-test result is still ILMUCode's report. |
 | KI-2 | Option B (generic Chinese/Indian → C01) and V5 labels not yet acknowledged by the team lead. | Display wording may change. | Owner → team lead |
 | KI-3 | 4 duplicate pairs awaiting owner decisions; 2,248 not independently proven unique. | Possible duplicate cards. | Owner |
 | KI-4 | R3 decisions: Secret Recipe option A or B, 2 keyword conflicts, tag and keyword batches. | None until R3 is approved. | Owner |

@@ -77,4 +77,50 @@ class TextNormalizerTest {
         double sim = TextNormalizer.similarity("restoran nasi kandar", "restoran nasi kandaar");
         assertTrue(sim >= 0.8, "similarity " + sim);
     }
+
+    // ---------- R2 spec 2.3: two separate normalizers ----------
+
+    @Test
+    void sameNameNormalizesDifferentlyForTwoPurposes() {
+        // Dedup strips filler words; classification keeps them.
+        assertEquals("ali", TextNormalizer.normalize("Restoran Ali"));
+        assertEquals("restoran ali", TextNormalizer.normalizeForClassification("Restoran Ali"));
+        // Different outputs for the same input = two different methods.
+        org.junit.jupiter.api.Assertions.assertNotEquals(
+                TextNormalizer.normalize("Restoran Sedap"),
+                TextNormalizer.normalizeForClassification("Restoran Sedap"));
+    }
+
+    @Test
+    void cafeJiranKeepsCafeForClassification() {
+        assertEquals("cafe jiran", TextNormalizer.normalizeForClassification("Cafe Jiran"));
+        // And the dedup normalizer still strips it (unchanged behaviour).
+        assertEquals("jiran", TextNormalizer.normalize("Cafe Jiran"));
+    }
+
+    @Test
+    void classificationNormalizerStripsPunctuationAndAccents() {
+        assertEquals("cafe lefareti", TextNormalizer.normalizeForClassification("Café Lefaréti!"));
+        // A hyphen is punctuation: "mama-sita" -> two words.
+        assertEquals("mama sita wok", TextNormalizer.normalizeForClassification("Mama-sita, WOK."));
+    }
+
+    @Test
+    void classificationNormalizerHandlesNullAndEmpty() {
+        assertEquals("", TextNormalizer.normalizeForClassification(null));
+        assertEquals("", TextNormalizer.normalizeForClassification("  !!!  "));
+    }
+
+    @Test
+    void dedupNormalizerUnchangedOnFixture() {
+        // The exact behaviour the Deduplicator relies on (spec 2.3: the dedup
+        // output on a fixed fixture is byte-identical to before).
+        assertEquals("ali", TextNormalizer.normalize("Restoran Ali"));
+        assertEquals("ali", TextNormalizer.normalize("Ali Restaurant"));
+        assertEquals("mamak ali", TextNormalizer.normalize("Restoran Mamak Ali"));
+        assertEquals("mamak ali", TextNormalizer.normalize("Mamak Ali Sdn Bhd"));
+        assertEquals("kopi", TextNormalizer.normalize("Kafe Kopi"));
+        assertEquals("kopi", TextNormalizer.normalize("Cafe Kopi"));
+        assertEquals("kopi", TextNormalizer.normalize("Café Kopi"));
+    }
 }

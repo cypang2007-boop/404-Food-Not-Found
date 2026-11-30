@@ -1,0 +1,1 @@
+#schema=menus.v1|columns=restaurantId|priceBasis|minRM|maxRM|sourceType|sourceRef|checkedAt|checkedBy

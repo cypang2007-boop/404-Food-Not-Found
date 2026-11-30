@@ -117,6 +117,8 @@ Cards show up to 4–5 focused labels (cuisine, distinctive dish, meal/product t
 
 No invented taste, popularity, dietary/allergy or halal claims.
 
+Phases 3d/3e (zones and prices) are separate enrichment phases with their own dry-run gates; never invent zone boundaries or prices, never use Google `priceLevel` or delivery-platform prices, and keep Z99 / PX where evidence is missing.
+
 Use recognizable, verified destination zones (e.g., SS2) with stable IDs and documented boundaries/precedence. An eligible unclassified outlet stays searchable in `Z99` / Other Area; Z99 alone must not count as a common carpool destination. Do not force a distant nearest zone.
 
 | Price band | Evidenced RM amount (defined meal/item/drink basis) |
@@ -170,6 +172,8 @@ Dates are targets, not proof of completion. Use actual repo evidence to update t
 | 3a | Validated candidates, exclusion/QA report | Reported done; see §11 |
 | 3b | Deduplication, permanent IDs, aliases, registry tests, reconciliation | Reported done and committed (`b16ab2a`): 13 auto-merged, 2,248 identified, 103 tests, run-twice IDs identical. Verify against the repo |
 | 3c | Evidence-aware categories, zones, evidenced price bands/unknowns | Next: **dry run → owner approval → production**; target 30 Nov |
+| 3d | Destination zone enrichment: OSM boundaries first, else documented project-defined zones; owner approval; Z99 kept; zone IDs coordinated with Member 4 | Planned; `docs/ilmucode/ILMUCODE_PHASE3D.md`; dry run + `APPROVE 3d PRODUCTION` |
+| 3e | Menu/price evidence for a 30–50 outlet sample from official sources only; PX otherwise | Planned; `docs/ilmucode/ILMUCODE_PHASE3E.md`; dry run + `APPROVE 3e PRODUCTION` |
 | 4 | TXT loading, Restaurant arrays, basic search, Scanner | Target 30 Nov–1 Dec |
 | 5 | Exact/partial, soft relaxation, sorting, explanations | Target 1–2 Dec |
 | 6 | Location-aware workflow, consent/fallback/override | Target 2 Dec |

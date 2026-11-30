@@ -2,7 +2,7 @@
 
 **Project:** 404 Food Not Found (WIX1002 FOP Hackathon, UM)
 **Owner:** Member 2 — Restaurant data collection, processing, classification, filtering, sorting, recommendation
-**Plan version:** 1.6 — 30 Nov 2026 (v1.5 + **A18: separate enrichment phases 3d zones and 3e price evidence**; v1.5 = Framework V5, A17 taxonomy, revised D3; Phase 3c starts with a dry run)
+**Plan version:** 1.7 — 30 Nov 2026 (v1.6 + **A19: Phase 3c Stage 2 approved, Phase 4 before 3d/3e, zone bridge `carpoolAreaName`, 40 + 15 price sample, Member 4 audit findings, 5 km radius reaffirmed**; v1.6 = A18 phases 3d/3e; v1.5 = Framework V5, A17 taxonomy, revised D3)
 **Put this file in the repo at:** `docs/MEMBER2_IMPLEMENTATION_PLAN.md`. ILMUCode, Claude and Codex should all read it before touching Member 2 code.
 
 > **Status tags used everywhere in this file**
@@ -46,6 +46,7 @@
 | A5 | Exclusion zones | UM only | **Four hard exclusion compounds (`EXCLUDE_ALL`): UM `relation/4046604`, KK13 `relation/14114109`, KK9 `relation/17087779`, UMMC/PPUM `relation/13327861`.** No restaurant, café, cafeteria, beverage shop or other dining outlet inside **or on** any of these boundaries enters the master dataset | **CONFIRMED (Framework V3)** |
 | A6 | UMMC/PPUM role | — | **Exclusion mask only — never a coverage origin.** The entire compound is excluded; no per-outlet classification inside it | **CONFIRMED (Framework V3)** |
 | A14 | Where exclusion happens | Java only | **Optional** Overpass area subtraction during collection (only after it is validated against the four polygons); **Java polygon validation is always the final authority** | **CONFIRMED (Framework V3)** |
+| A19 | Sequencing, zone bridge, price sample, Member 4 integration, radius | Phase 3d/3e planned before Phase 4; zone IDs shared with Member 4 as a list; 50 + 20 price sample; seven-origin radius only implied | **(1)** Phase 3c **Stage 2 approved** (30 Nov); **Phase 4 may start once Stage 2 gives a stable, validated `restaurants.v2`**; 3d/3e then enrich zone and price columns **without a schema change** (Z99 and PX are treated as UNKNOWN). **(2)** Zone identity = `zoneId` (Member 2, stable) + `zoneName` (display) + `carpoolAreaName` (exact Member 4 `AreaDirectory` name or empty); `zones.v2` gains `carpoolArea`, multipolygon rings and holes; `GET /api/destination-zones` (additive). **(3)** Price sample = **40 primary + 15 reserves**, stratified by student need (local, Mamak, Western, fast food, international, dessert, beverage), at least two-thirds independents; brand anchors chosen only after an official-source probe; scope `OUTLET`/`BRAND`/`BRANCH_LIST`. **(4)** Member 4 (`origin/weibin` @ 2fa0305, read-only audit): destinations are free text canonicalised by `AreaDirectory` (26 names); no coordinates/zone IDs; Member 4 must not duplicate restaurant filtering. **(5)** Coverage stays **5 km from seven origins**; 10 km needs further team approval; radius must stay configuration-driven (§10.7) | **DECIDED by Member 2, 30 Nov** (items 1, 3, 5). Items 2 and 4 are **PROPOSED** until Member 4 and the team lead agree |
 | A18 | Zone and price enrichment | Zones: hand-drawn polygons for SS2 etc. (§13). Prices: `menus.txt` hand-verified rows (§15.2), no process for collecting them | Two **separate enrichment phases**, prepared in parallel with the backend and never blocking it: **3d Destination Zone Enrichment** (analyse the real distribution of the 2,248 outlets; look for existing OSM boundaries first; where none are reliable, propose clearly documented **project-defined** zones for owner approval; keep `Z99`; stable zone IDs agreed with Member 4) and **3e Menu and Price Evidence Enrichment** (a 30–50 outlet sample from official sources only; keep `restaurantId`, price basis, source, checked date; never fabricate, never convert Google `priceLevel`; `PX` otherwise; expandable). Each has a dry run and its own approval phrase (`APPROVE 3d PRODUCTION`, `APPROVE 3e PRODUCTION`); neither changes the production dataset or the ID registry without approval | **DECIDED by Member 2, 30 Nov.** Zone IDs and the destination list still need Member 4's agreement |
 | A17 | Phase 3c taxonomy and evidence-aware classification | Labels C01 Local food / C02 Western food / C03 Fast food / C04 Local desserts / C05 International food / C06 Beverages & ice cream; `amenity=cafe` → `S_CAFE` only; `burger` → C02;C03; generic `chinese`/`indian` → no category (D3); never infer from names | **Same IDs, new labels** (short UI label in brackets): C01 Malaysian & Local Favourites [Malaysian] · C02 Western Cuisine [Western] · C03 Fast Food & Quick Bites [Fast Food] · C04 Desserts & Sweet Treats [Desserts] · C05 International Cuisine [International] · C06 Cafés, Drinks & Ice Cream [Cafés & Drinks]. Six non-exclusive browsing views; one permanent `restaurantId` per outlet. **(a)** every `amenity=cafe` → C06 + `S_CAFE` (no assumed meals). **(b)** burger alone → C02 only; C03 needs `amenity=fast_food` or verified quick-service evidence. **(c)** generic Chinese/Indian → C01 as a *browsing convention* (see revised D3). **(d)** C04 = local **and** international desserts (cake, bingsu, waffle…); bakery/pastry alone = `S_BAKERY`. **(e)** C05 = Japanese, Korean, Thai, Vietnamese, Taiwanese, Arab…; Indonesian, seafood, asian, sandwich are *reviewed*, not forced. **(f)** controlled name keywords (`name_keyword_mapping.txt`) allowed with evidence `NAME_INFERRED` = "likely, not verified"; they fill only missing dimensions, never override stronger evidence, never infer halal/allergen/price/rating/taste, and count as UNKNOWN for exact/strict cuisine or category filters. **(g)** evidence stored per category/cuisine/dish/meal: `VERIFIED` > `OSM_TAG_SUPPORTED` > `NAME_INFERRED` > `UNKNOWN`. **(h)** 4–5 focused card labels, fewer when evidence is sparse; factual labels stay separate from Member 3's review-derived labels. **(i)** decode TXT escapes **before** splitting cuisine tags. **(j)** Phase 3c begins with a **dry run**; no production classification, registry or config change until Member 2 reviews it | **DECIDED by Member 2, 30 Nov (Framework V5).** Team-lead acknowledgement of Option B and the new labels is **pending** |
 | A16 | Boundary uncertainty | Within 15 m of an edge → excluded | **Three statuses:** inside or on (≤ 1 m) a compound → `EXCLUDED`; **outside but ≤ `reviewBufferM` (default 15 m) from any compound edge → `MANUAL_REVIEW`** (kept in a review queue, hidden from search until a human decides); further away → `ACCEPTED` (candidate for the next filters). Every record is checked against **all four** compounds before a status is chosen. `reviewBufferM` is a setting, tuned after measuring real data (Phase 3a distance bands) | **DECIDED by Member 2, 29 Nov 19:21** |
@@ -114,6 +115,25 @@ The official rule is *demonstrate* W1–W10; extra Java is allowed. So every top
 | W9 Ch7 | File I/O: **`PrintWriter`** to write, **`Scanner`/`BufferedReader`** to read, `File` class (`exists`, `canRead`, `canWrite`), `FileNotFoundException`, `IOException`, end-of-file check | All `.txt` writers use `PrintWriter`; readers use `BufferedReader` (`readLine() != null` = EOF); check `file.exists()`/`canRead()` before loading → `DatasetException` with a clear message |
 | W10 Ch8 | Classes/objects, instance variables, **encapsulation** (`private` + accessor/mutator), **constructors** (no-arg, parameterised, **copy constructor**), **`this`**, **`static` variables**, **`toString`**, **`equals`**, **method overloading**, **wrapper classes** (`Integer.parseInt`, `Double.parseDouble`), packages | `Restaurant`/`ReferencePoint` private fields + getters/setters; `ReferencePoint(ReferencePoint other)` copy constructor; `toString()` for console display; `equals()` comparing IDs; overloaded `nearestOrigin(lat, lon)` / `nearestOrigin(lat, lon, accuracyM)`; `Double.parseDouble` when reading TXT; package `com.foodnotfound.*` |
 | Beyond W10 (allowed, assessed as optional) | Inheritance, abstract classes, polymorphism, custom exceptions | `RestaurantFilter` hierarchy, `RatingProvider` hierarchy, 3–4 custom exceptions |
+
+---
+
+## 0.8 Status register (30 Nov 2026) — approved vs proposed vs implemented
+
+Read this before trusting any other section. **Implemented** means seen in the repo or a report; "reported" means stated by ILMUCode and not re-run by Claude.
+
+| Item | Approved (owner / team decision) | Proposed contract (needs agreement) | Implementation status |
+|---|---|---|---|
+| Six primary categories C01–C06, evidence model, up to 5 card labels | Owner 29–30 Nov. **Option B and the new labels still await team-lead acknowledgement** | — | R2 dry run done (report in `data/dryrun/`): 1,524 outlets with a primary category, 724 without; 161 tests (reported) |
+| Phase 3c Stage 2 (production export `restaurants.txt`) | **Approved 30 Nov** ("APPROVE 3c PRODUCTION") | — | Prompt `docs/ilmucode/ILMUCODE_PHASE3C_STAGE2.md` prepared. **Not yet run**; update this row after the run |
+| Coverage: 5 km from 7 origins; 4 hard exclusions; 15 m review buffer | Approved (V3); reaffirmed 30 Nov; 10 km needs further team approval | — | Implemented in Phases 1–3a (2,261 accepted of 2,403 raw) |
+| Stable IDs and dedup | Approved | — | Committed `b16ab2a`: 2,248 identified; 4 duplicate pairs await owner decisions |
+| Order: Phase 4 before 3d/3e | **Approved 30 Nov** | — | Phase 4 not started |
+| Phase 3d zones | Phase approved; **no zone is approved yet** | `carpoolAreaName`, `zones.v2` rings/holes, `/api/destination-zones` | Not implemented; `data/destination_zones.txt` holds only the Z99 placeholder |
+| Phase 3e prices | Phase approved; sample size 40 + 15 approved | brand scope, price bases, `scopeNote`; strata in `docs/PHASE3E_SAMPLE_DESIGN.md` | Not implemented; every outlet is PX |
+| Member 4 integration | — | Assistant calls Member 2 search; Member 1 passes `carpoolAreaName` as `destinationArea` when non-empty | Audit only (read-only, `origin/weibin` @ 2fa0305); the two branches have never run together |
+| Shared `AIHelper` | — | Member 2 calls only `ask(String)` and catches `AIServiceException` | Signature unread; verify before Phase 8 |
+| `HANDOVER.md` | Approved to produce **after Stage 2** | — | Does not exist yet |
 
 ---
 
@@ -626,6 +646,14 @@ return { suggestedGateId, distanceKm (rounded 0.1), uncertain, farFromCampus,
 - `ALL_ORIGINS` + `radiusKm`: keep if `min(d) ≤ r`. The reported distance = `min(d)`, with `distanceBasis` = that gate ID ("nearest gate distance").
 - There is never a result outside the master union. Hard constraint.
 
+
+### 10.7 Coverage radius policy and configuration check (A19, 30 Nov)
+- **Decision:** keep **5 km from each of the seven origins** for the current delivery. Do not expand to 10 km without further team approval. `docs/TEAM_TASK_ALLOCATION.md` still says "10 km" and needs the separate small documentation PR (item 6 of the shared-doc fixes).
+- **Read-only code check (grep of `backend/src`, 30 Nov) [verified]:** the Overpass query takes each origin's `radiusKm` from `reference_points.txt` and converts it to metres (`OverpassQueryBuilder`, never a literal 5000); the coverage classifier compares distance with `origins[i].getRadiusKm()` (`GeoStatusClassifier`). A radius change is therefore a data change plus a re-extraction.
+- **One latent trap [verified, unused]:** `ReferencePointService.MAX_COVERAGE_RADIUS_KM = 5.0` is declared but no other code or test references it. Remove it, or load it from `geo_settings.txt`, in the next ILMUCode maintenance task (low priority). Do not use it for validation.
+- **Rule for later phases:** the "far from campus" threshold in Phase 6, any radius text in responses, and the Phase 4 loader must read the radius from configuration, never a literal. Tests that fix `around:5000` use their own fixtures and are fine.
+- **If 10 km is approved later:** change `radiusKm` for the origins, re-run extraction, geography, dedup (the registry keeps existing IDs; new outlets get new IDs), classification, then re-run zones and price sampling; every protected-file hash change is an explicit, approved refresh.
+
 ---
 
 ## 11. Entity resolution, deduplication and conflict resolution
@@ -697,6 +725,16 @@ ZONE|Z_SEC17|Section 17|precedence=10|...
 - `zones.v2` row: `ZONE|id|name|precedence=n|type=POLYGON|CIRCLE|basis=OSM_BOUNDARY|OSM_LANDUSE|PROJECT_DEFINED|verified=false|source=...|checkedAt=...` then `P|lat,lon` rows or `CENTRE|lat,lon` + `RADIUS_M|n`, then `END`. `zones.v1` files still load.
 - IDs are `Z_<SLUG>` and permanent once approved; display names may change. The destination list is shared with Member 4; `Z99` is not a carpool destination.
 - Sources of zone data must be openly licensed (OSM is ODbL, attribution already shown); anything else needs owner approval.
+
+
+### 13.2 Zone identity and the Member 4 bridge (A19) — PROPOSED, needs Member 4 agreement
+- **Three fields:** `zoneId` (stable `Z_<SLUG>`, never renamed once approved; `Z99` = unassigned), `zoneName` (editable display label) and `carpoolAreaName` (the exact canonical name from Member 4's `AreaDirectory`, or empty). Empty means "no agreed carpool mapping"; it is not "closest area". `Z99` is always empty. The umbrella names `Petaling Jaya` and `Kuala Lumpur` are never used.
+- **Member 4's 26 names** (audit of `origin/weibin` @ 2fa0305): SS2, SS3, SS15, SS21, Section 14, Section 17, PJ Old Town, Jaya One, Bangsar, Bangsar South, Mid Valley, Kerinchi, Pantai Dalam, Brickfields, KL Sentral, Damansara Uptown, Damansara Utama, TTDI, Bukit Bintang, Taman Paramount, Sea Park, Petaling Jaya, Kuala Lumpur, KLCC, Sri Hartamas, Mont Kiara. Copy once to `data/carpool_area_reference.txt` as a typo guard; Member 4's files are never edited.
+- **File:** `zones.v2` adds `carpoolArea=` to the `ZONE` row and supports `RING|OUTER` / `RING|HOLE` blocks (inside = inside any outer ring and outside every hole); circles stay allowed; `zones.v1` still loads. Because production still holds only the v1 Z99 placeholder, the change is non-breaking.
+- **Precedence:** OSM boundary, then OSM landuse, then project-defined; then smaller area; then `zoneId`. A point exactly on an edge counts as inside; `NEAR_EDGE` = within 50 m.
+- **Why names are enough for the deadline:** Member 4 accepts any free-text destination (validated by character set only), so Member 1 can pass `carpoolAreaName` as `destinationArea` when it is non-empty. Unknown areas just get no neighbours and no fare estimate. Native `zoneId` support in Member 4 is a later improvement, not a pre-merge task.
+- **Coverage honesty:** zones outside the 5 km union (for example KLCC, Bukit Bintang, SS15 by my rough straight-line estimate) cannot be created from our data; Phase 3d reports each Member 4 area as COVERED, THIN or NOT_COVERED.
+- Detailed instructions: `docs/ilmucode/ILMUCODE_PHASE3D_V2.md`.
 
 ---
 
@@ -798,6 +836,14 @@ R00042|MEAL|12.90|18.90|OFFICIAL_MENU|https://example.com/menu|2026-11-30|JC
 - Start with a deterministic sample of about 50 outlets (plus 20 reserves) spread across categories, origins and distances; expand later. Evidence collection is human-assisted: ILMUCode builds the sampler, the worksheet, the loader/validator and the band calculator; it does not guess or bypass blocks. Any automated fetch is limited to the official site URL from OSM, respects `robots.txt` and site terms, rate-limits itself, and stores only numbers, a short note and the URL (no copied menus or images).
 - `menus.v2`: `restaurantId|priceBasis|minRM|maxRM|sourceType|sourceRef|checkedAt|checkedBy|evidenceScope(OUTLET/BRAND)|itemsSummary`. Rows older than 180 days are flagged `STALE`.
 - Expect small coverage at first (dozens, not thousands); the UI must keep showing "price unknown" for `PX` outlets.
+
+### 15.7 Phase 3e amendments (A19)
+- **Sample:** 40 primary + 15 reserves (reserves substitute only when a primary outlet has no usable evidence; same stratum and distance band; swaps logged). Strata: local meals 10, Mamak 4, Western 5, fast food 5, international 6, desserts 3, beverages/cafés 7; at most 13 chain outlets, so at least two-thirds independents. Full design: `docs/PHASE3E_SAMPLE_DESIGN.md`.
+- **Bases:** `MEAL`, `ITEM`, `DRINK` stay separate; an outlet may hold up to three rows; group sets and promotions are excluded from `MEAL`.
+- **Scope:** `evidenceScope` = `OUTLET`, `BRAND` or `BRANCH_LIST`, plus an optional `scopeNote`. A brand row fans out to branches only on an exact OSM `brand`/`brand:wikidata` match (or an owner-approved alias) and only when the official page states the price applies to Malaysia or to the outlet.
+- **Anchors:** 3–5 brands, chosen after an official-source probe (an official page showing RM prices with a stated scope). On 30 Nov only Secret Recipe's official promotion page showed a stated scope; Domino's said prices vary by store; ZUS's menu page showed no prices; others were not found. Fewer than 3 anchors is acceptable.
+- **Effect of incomplete coverage:** PX outlets never satisfy an exact budget request; they appear only as labelled "price not verified" alternatives; the AI may not estimate prices. The dry run reports EXACT / PARTIAL / UNKNOWN counts for RM10, 15, 20 and 30.
+- Instructions: `docs/ilmucode/ILMUCODE_PHASE3E.md` plus `docs/ilmucode/ILMUCODE_PHASE3E_V2_ADDENDUM.md` (the addendum wins).
 
 ### 15.3 Description template (deterministic, no AI needed)
 `"{EstablishmentLabel} serving {cuisines joined ' · '}" + (zone != Z99 ? " in {zoneName}" : "") + "."`
@@ -978,6 +1024,18 @@ All JSON lists are **arrays**. Errors: `{ "errorCode": "...", "field": "...", "m
 ```
 Status codes: 200 OK (including empty results) · 400 INVALID_PREFERENCE · 404 RESTAURANT_NOT_FOUND · 503 DATASET_UNAVAILABLE.
 **Give Member 1 this JSON today** as mock data (`docs/mock/search_response.json`).
+
+
+### 19.x Additive contract proposals (A19) — PROPOSED, not deployed
+| Proposal | Detail | Needs agreement from |
+|---|---|---|
+| `GET /api/destination-zones` | `[{zoneId, zoneName, carpoolAreaName or null, restaurantCount}]`; never lists `Z99` as a carpool choice | Member 1, Member 4 |
+| Restaurant DTO fields | `zoneId`, `zoneName`, `carpoolAreaName` (null when unmapped), plus the V5 evidence fields in §19 | Member 1 |
+| Assistant uses Member 2 search | Member 4's assistant builds `SearchCriteria` and reads Member 2's results; it never filters restaurant files itself | Member 4 |
+| Term translation | Use the narrowest existing facet (Sushi → dish `SUSHI`; Japanese → cuisine `Japanese`; Mamak → cuisine `Mamak`; Chinese → cuisine `Chinese`, not all of C01). `NAME_INFERRED` never satisfies exact or strict filters. Broader results are labelled alternatives. Halal is only YES with evidence | Member 4 |
+| Empty coverage | A request outside the 5 km union returns 200 with an explanation ("outside current coverage"), never an invented restaurant | Member 1, Member 4 |
+| AI helper | Member 2 calls only `AIHelper.ask(String)` and catches `AIServiceException`; signature to verify before Phase 8 | Member 4 |
+| `TEAM_API_CONTRACT.md` | one line: "`carpoolAreaName` is optional; when absent ask the user for an area" | Team |
 
 ---
 
@@ -1183,6 +1241,7 @@ REPO FACTS (checked 29 Nov):
 
 ### PHASE 3c — Evidence-aware classification, zones, price evidence · **30 Nov** (V5 / A17)
 - **Instruction file:** `docs/ilmucode/ILMUCODE_PHASE3C.md` (paste it after MASTER_RULES).
+- **Stage 2 approved 30 Nov (A19).** Paste `docs/ilmucode/ILMUCODE_PHASE3C_STAGE2.md` after MASTER_RULES. Status: prompt prepared, **not yet run**; after the run, record the production results, test evidence and dataset statistics here, in AGENTS.md §10 and in a new `HANDOVER.md`.
 - **Stage 1 = DRY RUN (mandatory gate).** Classify the existing `candidates_identified.txt` and write **only** to `data/dryrun/`. No change to `candidates_identified.txt`, `restaurant_id_registry.txt`, `geo_settings.txt`, `dedup_settings.txt` or any production output. Report: category distribution (overlap allowed, denominator 2,248), evidence levels, overlaps, ambiguous keywords, conflicts, unknown cuisines, top unmapped tags, zones (incl. Z99) and price coverage. **Member 2 reviews before Stage 2.**
 - **Stage 2 (only after the written approval "APPROVE 3c PRODUCTION"):** write production classification output with the schema bump and the quality-report additions.
 - **Files:** `data/food_categories.txt`, `data/cuisine_mapping.txt`, `data/name_keyword_mapping.txt`, `data/destination_zones.txt` (header-only until traced), `data/menus.txt` (header-only until verified rows exist), `pipeline/RestaurantClassifier.java`, `pipeline/ZoneAssigner.java`, `pipeline/CardLabelBuilder.java`, `model/FoodCategory.java`, `model/DestinationZone.java`.
@@ -1191,11 +1250,11 @@ REPO FACTS (checked 29 Nov):
 - **DoD:** dry-run report reviewed and approved; then the quality report shows per-category, per-zone, evidence-level, price_known and top unmapped tags.
 
 ### PHASE 3d — Destination Zone Enrichment · **after 3c R2** (A18)
-- **Instruction file:** `docs/ilmucode/ILMUCODE_PHASE3D.md`. Stage 1 = distribution analysis, OSM boundary investigation, zone proposal, assignments and a GeoJSON for review, all under `data/dryrun/`. Stage 2 only after `APPROVE 3d PRODUCTION`.
+- **Instruction file:** `docs/ilmucode/ILMUCODE_PHASE3D_V2.md` (A19; supersedes `ILMUCODE_PHASE3D.md` once the owner approves it). Stage 1 = distribution analysis, OSM boundary investigation, zone proposal, assignments and a GeoJSON for review, all under `data/dryrun/`. Stage 2 only after `APPROVE 3d PRODUCTION`.
 - **DoD:** owner-approved zones, zone assignment for every outlet (or `Z99`), zone ID list agreed with Member 4, tests green, protected files unchanged.
 
 ### PHASE 3e — Menu and Price Evidence Enrichment · **parallel, after 3c R2** (A18)
-- **Instruction file:** `docs/ilmucode/ILMUCODE_PHASE3E.md`. Stage 1 = sampler, worksheet, loader/validator, price-band dry run. Stage 2 only after `APPROVE 3e PRODUCTION`.
+- **Instruction file:** `docs/ilmucode/ILMUCODE_PHASE3E.md` plus `docs/ilmucode/ILMUCODE_PHASE3E_V2_ADDENDUM.md` (A19; the addendum wins on conflict). Stage 1 = sampler, worksheet, loader/validator, price-band dry run. Stage 2 only after `APPROVE 3e PRODUCTION`.
 - **DoD:** validated rows for the approved sample with source and date, everything else `PX`, tests green, protected files unchanged. Phases 4–6 do not wait for 3d/3e: until they finish, zones are `Z99` and prices `PX`, and the search engine handles both as unknown.
 
 ### PHASE 4 — Backend load + basic search endpoint · **today if possible, else 30 Nov AM** ← checkpoint slice
@@ -1210,6 +1269,7 @@ REPO FACTS (checked 29 Nov):
   curl -s localhost:8080/api/restaurants/R99999   # expect 404 JSON
   ```
 - **DoD:** real data searched through HTTP; restarting the app gives the same results (TXT reload).
+- **A19 sequencing:** Phase 4 starts as soon as Stage 2 is reviewed. It reads zone and price columns as they are (Z99 / PX count as UNKNOWN, never as a match). Phases 3d/3e later change **data only** (re-export of those columns), so Phase 4 needs no code change. One writing agent at a time; zone and price research (map checks, official-source probe, worksheets) is human or Claude work outside repo code and data.
 
 ### PHASE 5 — Full search engine · **1–2 Dec**
 - **Files:** `search/RestaurantFilter.java` (abstract) + 5 subclasses, `search/SearchContext.java`, `search/RatingProvider.java` (**abstract class**), `search/NoRatingProvider.java`, `model/MatchStatus.java`, `model/ResultLabel.java`, `service/RecommendationManager.java`; extend `console/RestaurantConsole.java` with the full search options.
@@ -1316,6 +1376,22 @@ Phase 0 ✅ → 1 (7 origins + 4 compound polygons) → 2 → 3a → 4.
 - **Should:** zones, verified prices for the demo set, Food Discovery AI with fallback.
 - **Could:** Places link + live details, food-court/stall linking, `corrections.txt`, fuzzy name matching.
 - **Won't (V1):** auto refresh schedule, 10 km mode, reviews/photos/ratings retrieval, review-derived labels, feedback chatbot (unless assigned).
+
+
+### 23.4 Revised sequence (A19, 30 Nov) — DECIDED
+| Step | When | Work | Writer | Gate |
+|---|---|---|---|---|
+| 0 | 30 Nov | Phase 3c Stage 2 export; Claude reviews; owner commits | ILMUCode | R2 approved ✔ |
+| 1 | 30 Nov–1 Dec | Phase 4 loader, basic search, Scanner console | ILMUCode | step 0 reviewed |
+| 1∥ | during 1 | Zone map checks; official-source probe for price anchors; price worksheet | owner / Claude (no repo code or data writes) | — |
+| 2 | after 1 | Phase 3d dry run → owner map review → `APPROVE 3d PRODUCTION` → re-export zone column | ILMUCode | step 1 |
+| 3 | 1–2 Dec | Phase 5 search engine (owner writes L1/L2) | ILMUCode | step 1 |
+| 3∥ | 1–3 Dec | Phase 3e sample, loader, bands → `APPROVE 3e PRODUCTION` | ILMUCode | steps 1–2 |
+| 4 | 2 Dec | R3 mapping round (mexican, turkish, cantonese/hakka/dim sum, safe name keywords, 2 keyword conflicts, Secret Recipe/C03 question) | ILMUCode | dry run first |
+| 5 | 2 Dec | Phase 6 location-aware search | ILMUCode | step 3 |
+| 6 | 3 Dec | Phase 7 Places (key permitting); Phase 8 Food AI (verify `AIHelper` first) | ILMUCode | Member 4 |
+| 7 | 4 Dec | Phase 9 merge, Codex review, journey with Member 1 | ILMUCode + owner | all |
+Scope rule: if time runs short, drop R3 before Phase 5, and keep 3e at the sample.
 
 ---
 

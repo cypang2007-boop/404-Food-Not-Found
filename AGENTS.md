@@ -3,7 +3,7 @@
 **Scope:** WIX1002 Fundamentals of Programming / FOP Hackathon, Member 2 — Food Discovery Engine  
 **Project:** 404 Food Not Found | Discover Food. Match Your Ride.  
 **Working branch:** `feature/restaurant` (verify actual branch before editing)  
-**Baseline:** Member 2 Framework **V5** (30 Nov 2026; V4 geography unchanged) and implementation plan **v1.5**, plus reported Phase 2–3b results. Phase 3c starts with a dry run (see §7).  
+**Baseline:** Member 2 Framework **V5** (30 Nov 2026; V4 geography unchanged) and implementation plan **v1.7**, plus reported Phase 2–3b results. Phase 3c starts with a dry run (see §7).  
 **Audience:** ILMUCode, Claude Code, Codex and other coding agents. This is a project instruction file, not executable code.
 
 ## 1. Mission and scope
@@ -25,7 +25,7 @@ Do not impose seven-origin routing or pickup functionality on Members 3–4. The
 
 - Read any existing root or nested agent instruction files; respect team-wide instructions and more specific module guidance. Do not overwrite them blindly.
 - Course/lecturer requirements and explicit approved team decisions govern the project. The latest approved Member 2 Framework V4 and subsequent confirmed amendments govern Member 2 scope. Earlier blueprints using one fixed point/10 km are superseded for Member 2 geography, not automatically for other modules' contracts.
-- **Always read first:** `docs/MEMBER2_IMPLEMENTATION_PLAN.md` (v1.5; §0.5 changes A1–A17, §0.6 official requirements, §0.7 lecture topic map) and `docs/ilmucode/MASTER_RULES.md` (rules 1–17, including the official FOP rules: Javadoc with Precondition/Postcondition, demonstrate the W1–W10 topics, `HttpURLConnection` with `indexOf`/`substring` JSON, `config.txt`, `AIServiceException`, `ai_log.txt`). The current phase file is `docs/ilmucode/ILMUCODE_PHASE3C.md`. Format notes: `PHASE3A_FILE_FORMATS.md`, `PHASE3B_FILE_FORMATS.md`. Do not invent the names or contents of other documents.
+- **Always read first:** `docs/MEMBER2_IMPLEMENTATION_PLAN.md` (v1.7; §0.5 changes A1–A19, §0.8 status register, §0.6 official requirements, §0.7 lecture topic map) and `docs/ilmucode/MASTER_RULES.md` (rules 1–17, including the official FOP rules: Javadoc with Precondition/Postcondition, demonstrate the W1–W10 topics, `HttpURLConnection` with `indexOf`/`substring` JSON, `config.txt`, `AIServiceException`, `ai_log.txt`). The current phase file is `docs/ilmucode/ILMUCODE_PHASE3C.md`. Format notes: `PHASE3A_FILE_FORMATS.md`, `PHASE3B_FILE_FORMATS.md`. Do not invent the names or contents of other documents.
 - Claude Code reads `CLAUDE.md`, which imports this file; ILMUCode and Codex read `AGENTS.md`. Keep rules here, not in `CLAUDE.md`.
 - Locate and read `TEAM_API_CONTRACT.md`, `TEAM_TASK_ALLOCATION.md` and `PROVIDER_AND_PRIVACY_RULES.md` if present. Confirm paths, schema versions and ownership from the repository; proposed examples in this file or V4 are not deployed contracts.
 - Read actual code, tests, configs and Git history to establish implementation status. A phase document or a chat claim alone does not prove the code works.
@@ -171,10 +171,10 @@ Dates are targets, not proof of completion. Use actual repo evidence to update t
 | 2 | Real OSM data + source/collection metadata | Reported done; 2,403 raw candidates |
 | 3a | Validated candidates, exclusion/QA report | Reported done; see §11 |
 | 3b | Deduplication, permanent IDs, aliases, registry tests, reconciliation | Reported done and committed (`b16ab2a`): 13 auto-merged, 2,248 identified, 103 tests, run-twice IDs identical. Verify against the repo |
-| 3c | Evidence-aware categories, zones, evidenced price bands/unknowns | Next: **dry run → owner approval → production**; target 30 Nov |
-| 3d | Destination zone enrichment: OSM boundaries first, else documented project-defined zones; owner approval; Z99 kept; zone IDs coordinated with Member 4 | Planned; `docs/ilmucode/ILMUCODE_PHASE3D.md`; dry run + `APPROVE 3d PRODUCTION` |
-| 3e | Menu/price evidence for a 30–50 outlet sample from official sources only; PX otherwise | Planned; `docs/ilmucode/ILMUCODE_PHASE3E.md`; dry run + `APPROVE 3e PRODUCTION` |
-| 4 | TXT loading, Restaurant arrays, basic search, Scanner | Target 30 Nov–1 Dec |
+| 3c | Evidence-aware categories, evidenced price bands/unknowns | R2 dry run reviewed; **Stage 2 production export approved 30 Nov** (`docs/ilmucode/ILMUCODE_PHASE3C_STAGE2.md`); **prompt prepared, not yet run**. Update this row with the real production results after the run |
+| 3d | Destination zone enrichment: OSM boundaries first, else documented project-defined zones; owner approval; Z99 kept; zone IDs coordinated with Member 4 | Planned after Phase 4; `docs/ilmucode/ILMUCODE_PHASE3D_V2.md`; adds `carpoolAreaName`, rings/holes; dry run + `APPROVE 3d PRODUCTION`. No zone is approved yet |
+| 3e | Menu/price evidence for a 30–50 outlet sample from official sources only; PX otherwise | Planned in parallel with Phases 4–5 (human evidence work); `docs/ilmucode/ILMUCODE_PHASE3E.md` + `ILMUCODE_PHASE3E_V2_ADDENDUM.md`; sample **40 + 15**; dry run + `APPROVE 3e PRODUCTION` |
+| 4 | TXT loading, Restaurant arrays, basic search, Scanner | Target 30 Nov–1 Dec; **may start once Stage 2 is reviewed**, before 3d/3e. Z99 / PX are UNKNOWN, never matches |
 | 5 | Exact/partial, soft relaxation, sorting, explanations | Target 1–2 Dec |
 | 6 | Location-aware workflow, consent/fallback/override | Target 2 Dec |
 | 7 | Permitted live Places enrichment + fallback | Target 3 Dec, key dependent |
@@ -182,6 +182,26 @@ Dates are targets, not proof of completion. Use actual repo evidence to update t
 | 9 | Reviewed merge/integration, final tests and evidence | Target 4 Dec; report/video 5–10 Dec |
 
 Prioritize a functional data-to-search MVP by 30 Nov if achievable. Do not skip testing or silently drop P0 AI to meet a target. Refresh scheduling (Q11), feedback ownership and some shared contracts remain open; build repeatable developer-invoked refresh, not unapproved automation.
+
+
+### 10.1 Sequencing and parallel work (approved 30 Nov)
+- Order: 3c Stage 2 → Phase 4 → 3d dry run and approval → Phase 5 → 3e in parallel → R3 mapping round → Phases 6–9. Details: plan §23.4.
+- **One writing agent at a time.** Zone and price research (map verification, official-source probes, worksheets) is human or Claude work and must not edit repo code, `data/` production files or ILMUCode's working files. Documentation edits by Claude stay in `docs/` and `AGENTS.md`.
+- Phase 4 reads the `restaurants.v2` schema as exported by Stage 2. Phases 3d/3e only re-export the zone and price columns, so no Phase 4 code change is expected. If a schema change becomes necessary, stop and ask.
+
+### 10.2 Member 4 integration rules (audit-based; contracts are PROPOSED)
+- Read `origin/weibin` only with `git show` / `git ls-tree` / `git grep`; never check out, merge or edit it. The audit (commit `2fa0305`) found: destinations are free text canonicalised by `AreaDirectory` (26 names); no coordinates or zone IDs; one optional campus `pickupPoint`; `restaurantId` is an opaque string.
+- Do not conflate Member 2's seven search origins with Member 4's pickup points.
+- `carpoolAreaName` must be an exact `AreaDirectory` name or empty. Never map to the umbrella names `Petaling Jaya` / `Kuala Lumpur`, never map "to the nearest area".
+- Member 4's assistant should call Member 2 search instead of filtering restaurants itself. Translate user terms to the narrowest existing facet; `NAME_INFERRED` never satisfies exact or strict filters; never claim halal, price or dietary facts without evidence.
+- Verify `AIHelper`'s signature, exceptions and logging before Phase 8; do not assume them.
+
+### 10.3 Coverage radius (approved 30 Nov)
+- Delivery scope is **5 km from each of the seven origins**. Do not expand to 10 km without further team approval.
+- The radius must come from `reference_points.txt` (`radiusKm`) / configuration. A grep on 30 Nov found it config-driven in the query builder and classifier; `ReferencePointService.MAX_COVERAGE_RADIUS_KM = 5.0` is a declared but unused constant: do not use it, and remove it in a later maintenance task. Never add a literal 5, 5000 or 10 for coverage in new code (Phase 4 loader, Phase 6 "far from campus").
+
+### 10.4 Status discipline
+Label each statement in reports and docs as **approved requirement**, **proposed contract** or **implemented (with evidence)**. Only a test run or a data read proves implementation; ILMUCode's own summary is "reported".
 
 ## 11. Historical checkpoint — reported, not independently verified
 

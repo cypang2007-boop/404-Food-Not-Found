@@ -46,8 +46,8 @@ Status tags: **Approved** (owner or team decision) · **Proposed** (needs agreem
 
 | Item | Approved | Status |
 |---|---|---|
-| Phase 3c Stage 2 production export (`restaurants.txt`, every outlet Z99 / PX) | **Approved 30 Nov** | **Not executed.** Gating issues and results: `HANDOVER.md`. |
-| Phase 4 before 3d / 3e | Approved 30 Nov, once Stage 2 yields a stable validated schema | Not started |
+| Phase 3c Stage 2 production export (`restaurants.txt`, every outlet Z99 / PX) | **Approved 30 Nov** | **Executed and accepted 30 Nov** (commit `4bee1d5`). Results: `HANDOVER.md`. |
+| Phase 4 before 3d / 3e | Approved 30 Nov; Stage 2 accepted, so authorised | Prompt prepared; not started |
 | Phase 3d zones | Phase approved; **no zone approved** | **Not started.** `destination_zones.txt` holds only the Z99 placeholder. |
 | Phase 3e prices | Phase and 40 + 15 sample approved; price policy V6.1-6 | **Not started.** Every outlet is PX. |
 | R3 classification refinement | Proposal only | `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md` |

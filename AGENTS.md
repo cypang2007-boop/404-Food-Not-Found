@@ -171,10 +171,10 @@ Dates are targets, not proof of completion. Use actual repo evidence to update t
 | 2 | Real OSM data + source/collection metadata | Reported done; 2,403 raw candidates |
 | 3a | Validated candidates, exclusion/QA report | Reported done; see §11 |
 | 3b | Deduplication, permanent IDs, aliases, registry tests, reconciliation | Reported done and committed (`b16ab2a`): 13 auto-merged, 2,248 identified, 103 tests, run-twice IDs identical. Verify against the repo |
-| 3c | Evidence-aware categories, evidenced price bands/unknowns | R2 dry run reviewed; **Stage 2 production export approved 30 Nov** (`docs/ilmucode/ILMUCODE_PHASE3C_STAGE2.md`); **prompt prepared, not yet run**. Update this row with the real production results after the run |
+| 3c | Evidence-aware categories, evidenced price bands/unknowns | R2 dry run reviewed; **Stage 2 production export executed and accepted 30 Nov** (commit `4bee1d5`; `restaurants.v2`, 37 columns, 2,248 rows; details in `HANDOVER.md`). Dish/meal evidence columns empty = UNKNOWN until R3 |
 | 3d | Destination zone enrichment: OSM boundaries first, else documented project-defined zones; owner approval; Z99 kept; zone IDs coordinated with Member 4 | Planned after Phase 4; `docs/ilmucode/ILMUCODE_PHASE3D_V2.md`; adds `carpoolAreaName`, rings/holes; dry run + `APPROVE 3d PRODUCTION`. No zone is approved yet |
 | 3e | Menu/price evidence for a 30–50 outlet sample from official sources only; PX otherwise | Planned in parallel with Phases 4–5 (human evidence work); `docs/ilmucode/ILMUCODE_PHASE3E.md` + `ILMUCODE_PHASE3E_V2_ADDENDUM.md`; sample **40 + 15**; dry run + `APPROVE 3e PRODUCTION` |
-| 4 | TXT loading, Restaurant arrays, basic search, Scanner | Target 30 Nov–1 Dec; **may start once Stage 2 is reviewed**, before 3d/3e. Z99 / PX are UNKNOWN, never matches |
+| 4 | TXT loading, Restaurant arrays, basic search, Scanner | Target 30 Nov–1 Dec; **authorised 30 Nov** (Stage 2 accepted), before 3d/3e. Load and preserve all 37 fields. Z99 / PX / empty evidence are UNKNOWN, never matches. Prompt: `docs/ilmucode/ILMUCODE_PHASE4.md` |
 | 5 | Exact/partial, soft relaxation, sorting, explanations | Target 1–2 Dec |
 | 6 | Location-aware workflow, consent/fallback/override | Target 2 Dec |
 | 7 | Permitted live Places enrichment + fallback | Target 3 Dec, key dependent |

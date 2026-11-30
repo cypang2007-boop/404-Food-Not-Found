@@ -125,8 +125,8 @@ Read this before trusting any other section. **Implemented** means seen in the r
 
 | Item | Approved (owner / team decision) | Proposed contract (needs agreement) | Implementation status |
 |---|---|---|---|
-| Six primary categories C01–C06, evidence model, up to 5 card labels | Owner 29–30 Nov. **Option B and the new labels still await team-lead acknowledgement** | — | R2 dry run done (report in `data/dryrun/`); headline numbers, test count and known issues: `docs/ilmucode/HANDOVER.md` |
-| Phase 3c Stage 2 (production export `restaurants.txt`) | **Approved 30 Nov** ("APPROVE 3c PRODUCTION") | — | Prompt `docs/ilmucode/ILMUCODE_PHASE3C_STAGE2.md` prepared. **Not yet run.** Clear known issue KI-1 (`HANDOVER.md`) before running; update this row after the run |
+| Six primary categories C01–C06, evidence model, up to 5 card labels | Owner 29–30 Nov. **Option B and the new labels still await team-lead acknowledgement** | — | R2 dry run done; **R2 classification now in production via Stage 2**. Headline numbers, test count and known issues: `docs/ilmucode/HANDOVER.md` |
+| Phase 3c Stage 2 (production export `restaurants.txt`) | **Approved 30 Nov** ("APPROVE 3c PRODUCTION") | — | **Executed and accepted 30 Nov** (commit `4bee1d5`): `data/restaurants.txt` = `restaurants.v2`, 37 columns, 2,248 rows, all Z99 / PX. `dishTypeEvidence` and `mealTypeEvidence` are empty = UNKNOWN; filled at R3 re-export; exact dish/meal filtering (Phase 5) and Food Discovery AI dish/meal use (Phase 8) are gated on them. Details: `HANDOVER.md` §2b |
 | Coverage: 5 km from 7 origins; 4 hard exclusions; 15 m review buffer | Approved (V3); reaffirmed 30 Nov; 10 km needs further team approval | — | Implemented in Phases 1–3a (2,261 accepted of 2,403 raw) |
 | Stable IDs and dedup | Approved | — | Committed `b16ab2a`: 2,248 identified; 4 duplicate pairs await owner decisions |
 | Order: Phase 4 before 3d/3e | **Approved 30 Nov** | — | Phase 4 not started |
@@ -137,7 +137,7 @@ Read this before trusting any other section. **Implemented** means seen in the r
 | Price evidence source policy (A20) | **Approved 30 Nov** | — | Documentation only; not yet loaded by any code (Phase 3e not started) |
 | Framework V6.1 | Approved 30 Nov (documentation) | — | `docs/FRAMEWORK_V6_1_AMENDMENT.md`; paste into the framework docx |
 | R3 classification refinement | — | Tag/keyword batches, conflict handling, format-review report | Proposal only: `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md` |
-| `HANDOVER.md` | Approved; holds test counts, dataset statistics, execution status, known issues | — | Skeleton `docs/ilmucode/HANDOVER.md` created 30 Nov; update after every run |
+| `HANDOVER.md` | Approved; holds test counts, dataset statistics, execution status, known issues | — | Created 30 Nov; updated after Stage 2 (30 Nov); update after every run |
 
 ---
 
@@ -1256,8 +1256,8 @@ REPO FACTS (checked 29 Nov):
 
 ### PHASE 3c — Evidence-aware classification, zones, price evidence · **30 Nov** (V5 / A17)
 - **Instruction file:** `docs/ilmucode/ILMUCODE_PHASE3C.md` (paste it after MASTER_RULES).
-- **Stage 2 approved 30 Nov (A19).** Paste `docs/ilmucode/ILMUCODE_PHASE3C_STAGE2.md` after MASTER_RULES. Status: prompt prepared, **not yet run**; after the run, record the production results, test evidence and dataset statistics here, in AGENTS.md §10 and in `docs/ilmucode/HANDOVER.md` (volatile numbers belong in the handover file, not in this plan).
-- **R3 (A20, proposal):** `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md`. Permanent IDs never change; a brand or name never creates C03 (Secret Recipe's C03 today comes only from its OSM `amenity=fast_food` tag); dry run, owner review and `APPROVE R3 PRODUCTION` come first. **Known issue KI-1** (5 malformed `cuisine_mapping.txt` rows leak rule IDs M40/M42/M43/M47 into `dishTypes` and card labels for 55 dry-run outlets) must be fixed before Stage 2.
+- **Stage 2 approved 30 Nov (A19).** Paste `docs/ilmucode/ILMUCODE_PHASE3C_STAGE2.md` after MASTER_RULES. Status: **executed and accepted 30 Nov (commit `4bee1d5`)**; production results, test evidence and dataset statistics are recorded in `docs/ilmucode/HANDOVER.md` (volatile numbers belong there, not in this plan). The 37-field `restaurants.v2` schema is retained; empty `dishTypeEvidence` / `mealTypeEvidence` mean UNKNOWN until R3.
+- **R3 (A20, proposal):** `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md`. Permanent IDs never change; a brand or name never creates C03 (Secret Recipe's C03 today comes only from its OSM `amenity=fast_food` tag); dry run, owner review and `APPROVE R3 PRODUCTION` come first. **Known issue KI-1** (5 malformed `cuisine_mapping.txt` rows leaked rule IDs into `dishTypes` and card labels for 55 dry-run outlets) was fixed before Stage 2 (commit `8363280`). R3 also fills the dish/meal evidence columns.
 - **Stage 1 = DRY RUN (mandatory gate).** Classify the existing `candidates_identified.txt` and write **only** to `data/dryrun/`. No change to `candidates_identified.txt`, `restaurant_id_registry.txt`, `geo_settings.txt`, `dedup_settings.txt` or any production output. Report: category distribution (overlap allowed, denominator 2,248), evidence levels, overlaps, ambiguous keywords, conflicts, unknown cuisines, top unmapped tags, zones (incl. Z99) and price coverage. **Member 2 reviews before Stage 2.**
 - **Stage 2 (only after the written approval "APPROVE 3c PRODUCTION"):** write production classification output with the schema bump and the quality-report additions.
 - **Files:** `data/food_categories.txt`, `data/cuisine_mapping.txt`, `data/name_keyword_mapping.txt`, `data/destination_zones.txt` (header-only until traced), `data/menus.txt` (header-only until verified rows exist), `pipeline/RestaurantClassifier.java`, `pipeline/ZoneAssigner.java`, `pipeline/CardLabelBuilder.java`, `model/FoodCategory.java`, `model/DestinationZone.java`.

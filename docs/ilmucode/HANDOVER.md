@@ -1,8 +1,8 @@
 # HANDOVER — Member 2 Food Discovery Engine
 
 **Purpose:** the one place for *changing* facts: execution status, test counts, dataset statistics, known issues. Stable rules live in `AGENTS.md` and the framework; approvals live in `docs/MEMBER2_IMPLEMENTATION_PLAN.md` §0.8.
-**Last updated:** 30 Nov 2026 16:55 MYT (after the KI-1 fix, before Stage 2). **Update after every run.** Status words: *Reported* = stated by ILMUCode, not re-run by Claude; *Read* = Claude opened the file.
-**Branch:** `feature/restaurant`. Last docs commit before this file: `039a529`. Nothing in this file is committed until the owner commits it.
+**Last updated:** 30 Nov 2026, after the 17:39 MYT owner instruction (Stage 2 accepted; Phase 4 authorised). **Update after every run.** Status words: *Reported* = stated by ILMUCode, not re-run by Claude; *Read* = Claude opened the file.
+**Branch:** `feature/restaurant`. Commits so far (oldest first): `039a529` docs v1.7 · `488d21e` docs v1.8 / V6.1 / R3 proposal / this file · `8363280` Phase 3c R2 · `4bee1d5` Phase 3c Stage 2 (HEAD when this was written). Nothing in this file is committed until the owner commits it. None of these commits is pushed yet.
 
 ## 1. Execution status
 
@@ -10,11 +10,11 @@
 |---|---|---|---|
 | 0–3b | Done | Reported complete: 2,403 raw → 2,261 accepted → 2,248 identified | Committed `b16ab2a` (IDs); 4 duplicate pairs await owner decisions |
 | 3c Stage 1 / R2 dry run | Done | Reported complete (dry run only) | `data/dryrun/phase3c_dryrun_report.txt` (Read) |
-| **3c Stage 2 production export** | **Approved 30 Nov** | **NOT EXECUTED.** `data/restaurants.txt` does not exist. | Prompt: `docs/ilmucode/ILMUCODE_PHASE3C_STAGE2.md` |
+| **3c Stage 2 production export** | **Approved and ACCEPTED 30 Nov** | **Executed.** `data/restaurants.txt` = `restaurants.v2`, 37 columns, 2,248 rows; all Z99 / PX. | Commit `4bee1d5`. Claude read the file: 2,248 rows, 37 fields on every row, ID set identical to the registry's unique ACTIVE IDs. Checkpoint tag: see §4 |
 | 3d zones | Phase approved; no zone approved | Not started | `destination_zones.txt` = Z99 placeholder |
 | 3e prices | Phase and 40 + 15 sample approved | Not started | every outlet PX; `menus.txt` header only |
-| R3 refinement | Proposal only | Not started | `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md` |
-| 4 | Approved once Stage 2 is stable | Not started | — |
+| R3 refinement | Proposal only | Not started. **Also the step that fills `dishTypeEvidence` / `mealTypeEvidence`** (§2b) | `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md` |
+| 4 | **Authorised 30 Nov** (Stage 2 accepted) | Prompt in preparation: `docs/ilmucode/ILMUCODE_PHASE4.md` | Must load and preserve all 37 fields (§2b) |
 
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 
@@ -33,20 +33,50 @@ Denominator 2,248 identified outlets. UNIQUE = counted once; VALUES = an outlet 
 | Rows changed vs run 1 | 82 (categoryIds differ) |
 | Keyword conflicts | 2 (R00176 Komugi Japanese Bakery; R00014 Mokky's Pizza & Coffee Bukit Tunku) |
 | Zones / prices | 2,248 Z99 / 2,248 PX |
-| Tests | **165, 0 failures (Reported by ILMUCode after the KI-1 fix; not re-run by Claude).** Earlier: 161 (R2), 134 (Stage 1). |
+| Tests | **170, 0 failures (Reported by ILMUCode after Stage 2; not re-run by Claude).** Earlier: 165 (after the KI-1 fix), 161 (R2), 134 (Stage 1). Stage 2 added 5 tests (`ClassifyExportTest`). |
+
+## 2b. Stage 2 production dataset (accepted 30 Nov, commit `4bee1d5`)
+
+| Item | Value |
+|---|---|
+| File | `data/restaurants.txt`, line 1 `#schema=restaurants.v2|...|attribution=© OpenStreetMap contributors, ODbL`, line 2 column header, then 2,248 data rows |
+| Columns | 37. New in v2: 33 `categoryEvidence`, 34 `cuisineEvidence`, 35 `dishTypeEvidence`, 36 `mealTypeEvidence`, 37 `nameHints` |
+| Zone / price | Every outlet `Z99` / `PX` (UNKNOWN). Phases 3d / 3e change these columns by re-export only |
+| Dates | `collectedAt=2026-11-30`; `sourceUpdatedAt` empty |
+| Permanent IDs | Unchanged. Registry has 2,261 rows (13 aliases share IDs) = 2,248 unique ACTIVE IDs; Claude's unique-ID comparison against `restaurants.txt` was identical |
+| Tests | 170 reported passing (not re-run by Claude) |
+
+### Outstanding evidence fields (owner decision, 30 Nov)
+
+- **`dishTypeEvidence` and `mealTypeEvidence` are EMPTY on every row.** R2 never graded them. The 37-field schema is **retained**.
+- **Empty evidence means UNKNOWN. It is never verified evidence.** Phase 4 must load, keep and write back all 37 fields, including the empty ones.
+- The mappings are completed during **R3** and a controlled re-export (after `APPROVE R3 PRODUCTION`).
+- **Gate:** exact dish-type and meal-type filtering (Phase 5) and any Food Discovery AI use of dish or meal facets (Phase 8) stay disabled until the matching evidence exists. Until then those facets may only be shown as UNKNOWN or as a labelled broader alternative.
+- `categoryEvidence` and `cuisineEvidence` are populated; `NAME_INFERRED` never satisfies an exact filter.
 
 ## 3. Known issues
 
 | ID | Issue | Impact | Owner / next step |
 |---|---|---|---|
-| KI-1 | **Mapping-row defect: FIXED 30 Nov (uncommitted).** `cuisine_mapping.txt` lines 29, 31, 32, 55, 56 had 6 fields (rule IDs M40/M42/M43/M47 leaked into dish values and card labels for 55 outlets); `name_keyword_mapping.txt` R09–R13 had 7 fields. Found by Claude; fixed by ILMUCode. Loaders now reject and count wrong-field-count rows; the report prints `mapping_rows_rejected_wrong_field_count` (must be 0). | Claude checked the files directly: all cuisine rows have 7 fields, all keyword rows 8; no zero-width characters in `data/` or `backend/src`; 0 rule-ID tokens in dish/cuisine/label columns; exactly 55 rows differ from the pre-fix dry run (`data/dryrun/run2/`), 0 `categoryIds` changes; headline unchanged (1,524 / 724); ID-set check PASS; tracked protected files show no diff against HEAD; `data/restaurants.txt` still absent. | Resolved. Keep the field-count guard in every future mapping change (R3 included). The 165-test result is still ILMUCode's report. |
+| KI-1 | **Mapping-row defect: FIXED 30 Nov, committed in `8363280`.** `cuisine_mapping.txt` lines 29, 31, 32, 55, 56 had 6 fields (rule IDs M40/M42/M43/M47 leaked into dish values and card labels for 55 outlets); `name_keyword_mapping.txt` R09–R13 had 7 fields. Found by Claude; fixed by ILMUCode. Loaders now reject and count wrong-field-count rows; the report prints `mapping_rows_rejected_wrong_field_count` (must be 0). | Claude checked the files directly: all cuisine rows have 7 fields, all keyword rows 8; no zero-width characters in `data/` or `backend/src`; 0 rule-ID tokens in dish/cuisine/label columns; exactly 55 rows differ from the pre-fix dry run (`data/dryrun/run2/`), 0 `categoryIds` changes; headline unchanged (1,524 / 724); ID-set check PASS; tracked protected files show no diff against HEAD; `data/restaurants.txt` still absent. | Resolved; Stage 2 export ran on the fixed mappings. Keep the field-count guard in every future mapping change (R3 included). Test counts are ILMUCode's reports. |
 | KI-2 | Option B (generic Chinese/Indian → C01) and V5 labels not yet acknowledged by the team lead. | Display wording may change. | Owner → team lead |
 | KI-3 | 4 duplicate pairs awaiting owner decisions; 2,248 not independently proven unique. | Possible duplicate cards. | Owner |
 | KI-4 | R3 decisions: Secret Recipe option A or B, 2 keyword conflicts, tag and keyword batches. | None until R3 is approved. | Owner |
 | KI-5 | `AiHelper` signature, exceptions and logging unread. | Phase 8 dependency. | Verify just before Phase 8 |
 | KI-6 | `ReferencePointService.MAX_COVERAGE_RADIUS_KM = 5.0` unused. | Latent trap if someone wires it in. | Remove or externalise later (low priority) |
-| KI-7 | Working tree has ILMUCode's uncommitted Phase 3c files and `.bak` files. | Do not commit `.bak` files or `data/dryrun/`. | Owner at Stage 2 commit |
+| KI-7 | Untracked and never to be staged: `.bak` files, `restaurants.txt.bak`, `data/dryrun/`, `data/raw/overpass_*_meta.txt`. Tracked files are clean at `4bee1d5`. | Staging them would pollute the PR. | Owner: add by explicit file list only |
+| KI-8 | `dishTypeEvidence` / `mealTypeEvidence` empty (see §2b). | Exact dish/meal filtering and Phase 8 dish/meal use are blocked. | Fill in R3 re-export |
+| KI-9 | Commits since `039a529` are unpushed; no checkpoint tag existed when verified. | Local-only history. | Owner: tag (§4), push when ready |
 
-## 4. How to update this file
+## 4. Next development tasks (order as of 30 Nov)
+
+1. **Phase 3c checkpoint tag** on `4bee1d5` (owner runs; stages nothing).
+2. **Phase 4** (ILMUCode, prompt `docs/ilmucode/ILMUCODE_PHASE4.md`): load and preserve all 37 fields, sorted-ID index, `distanceByOriginKm`, V1 search, endpoints, console. Z99 / PX / empty evidence are UNKNOWN, never matches.
+3. **3d / 3e preparation in parallel** (Claude / owner, no repo code or production data): zone map checks and anchor-brand official-source probe. Later ILMUCode runs: 3d dry run, then `APPROVE 3d PRODUCTION`; 3e after owner price collection, then `APPROVE 3e PRODUCTION`.
+4. **Phase 5** (after Phase 4 review): search and filter. Exact dish/meal filters stay off until evidence exists.
+5. **R3**: dry run printing all 64 distinct unmapped tags, owner review of the open decisions (Secret Recipe A/B, REVIEW-marked tags, keyword conflicts R00176 and R00014), `APPROVE R3 PRODUCTION`, then a separate controlled re-export that also fills dish/meal evidence.
+6. Phases 6–9; verify the `AiHelper` signature just before Phase 8.
+
+## 5. How to update this file
 
 After each ILMUCode run: set the phase row, paste the real test count and exit code, the acceptance results, the SHA-256 table result, and any new known issue. Keep only current numbers here; do not copy them into the framework or `AGENTS.md`.

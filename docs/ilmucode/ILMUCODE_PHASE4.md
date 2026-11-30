@@ -2,6 +2,7 @@
 
 **Paste this after `docs/ilmucode/MASTER_RULES.md`.** Read first: `docs/MEMBER2_IMPLEMENTATION_PLAN.md` (§8, §16, §19, §20, §21 Phase 4), `docs/ilmucode/HANDOVER.md` (§2b), `AGENTS.md`.
 You are the only agent that writes code. Do **not** commit. Finish with "Awaiting owner review."
+**Autonomy (owner, 30 Nov):** everything in this prompt is pre-approved. Do it without asking, including the `application.properties` line in §6. Stop and ask only for the cases listed in MASTER_RULES (AUTONOMY rule) or anything this prompt does not cover.
 
 ## 1. Goal
 
@@ -24,7 +25,7 @@ Make the real dataset searchable over HTTP and from a console menu. Phase 4 only
 
 | File | Action | Notes |
 |---|---|---|
-| `model/Restaurant.java` | **Rewrite** | All 37 fields (see §4). Keep a no-arg constructor and getters/setters. The old fields (`id`, `cuisine`, `priceLevel`, `externalRating`, `mapUrl`) are removed. Before removing, run `grep -rn "getPriceLevel\|getExternalRating\|getMapUrl\|getCuisine" backend/src`. Earlier check found no use outside this file, but `ReviewController` and `ReviewManager` mention `Restaurant`: read them, and if they call a removed method, stop and ask |
+| `model/Restaurant.java` | **Rewrite** | All 37 fields (see §4). Keep a no-arg constructor and getters/setters. The old fields (`id`, `cuisine`, `priceLevel`, `externalRating`, `mapUrl`) are removed. Claude checked on 30 Nov: no file outside this one calls the old getters, and `ReviewController` / `ReviewManager` use only the `restaurantId` string, not the `Restaurant` class, so the rewrite is safe. Re-run `grep -rn "getPriceLevel\|getExternalRating\|getMapUrl\|getCuisine()" backend/src` once; stop only if it now finds a caller outside Member 2 files |
 | `io/RestaurantFileManager.java` | Create (new package `io`) | Read side: header line check (`#schema=restaurants.v2`), column-header check, 37-field check per row, `.bak` fallback if the main file is missing or unreadable, skipped-line counter with reasons |
 | `service/RestaurantManager.java` | **Rewrite** | Growable plain array (start 2,500, double when full), `restaurantCount`, sorted ID index (array of indexes, binary search), distances, V1 search |
 | `controller/RestaurantController.java` | Extend | Endpoints in §5 |
@@ -60,7 +61,7 @@ Search results hide nothing about uncertainty: include `zoneId` (may be `Z99`), 
 
 ## 6. Configuration (ask first)
 
-Read the data folder from `app.data-dir` (default `../data`). `application.properties` is a shared file: **stop and ask the owner before adding the property.** Until answered, accept the folder from a constructor/field so tests can pass a fixture folder, and use the default path.
+**Pre-approved by the owner (30 Nov):** add exactly one line, `app.data-dir=../data`, at the end of `application.properties` (with a one-line `#` comment saying Member 2 reads restaurant data from there). Change nothing else in that file. Read it with `@Value("${app.data-dir:../data}")` so a missing property still works, and let tests pass a fixture folder through a constructor. If the line already exists with another value, keep it and report it.
 
 ## 7. Console menu (`RestaurantConsole.run(Scanner in)`)
 
@@ -95,7 +96,7 @@ Restart the app and repeat one search: the results must be identical.
 4. Preservation test result and the delimiter you found by reading the writer.
 5. `git status --short` (list only; do not stage or commit) and confirmation that no protected file changed (`git diff --stat` on the protected list; SHA-256 of `data/restaurants.txt` before and after).
 6. Curl outputs from §9.
-7. Questions for the owner (the `app.data-dir` property; anything in `ReviewController`/`ReviewManager` that used the old `Restaurant`).
+7. Questions for the owner: only genuinely uncertain items (per the AUTONOMY rule). Write "None" if there are none. Confirm the `app.data-dir` line you added.
 8. **Known limitations to record:** zone and price are UNKNOWN for all outlets; dish/meal filtering blocked until R3 evidence; no budget/rating/relaxation yet.
 
 End with: "Awaiting owner review. Not committed."

@@ -187,6 +187,7 @@ Prioritize a functional data-to-search MVP by 30 Nov if achievable. Do not skip 
 ### 10.1 Sequencing and parallel work (approved 30 Nov)
 - Order: 3c Stage 2 → Phase 4 → 3d dry run and approval → Phase 5 → 3e in parallel → R3 mapping round → Phases 6–9. Details: plan §23.4.
 - **One writing agent at a time.** Zone and price research (map verification, official-source probes, worksheets) is human or Claude work and must not edit repo code, `data/` production files or ILMUCode's working files. Documentation edits by Claude stay in `docs/` and `AGENTS.md`.
+- **Autonomy (owner, 30 Nov):** agents do work already confirmed by the plan, the current phase prompt or MASTER_RULES without asking, and ask only on uncertain work (conflicting sources, missing facts, protected data, schema changes, new dependencies, other members' files, deletions, or choices left to the owner). Claude applies the same rule to documentation edits. Commits and pushes stay with the owner.
 - Phase 4 reads the `restaurants.v2` schema as exported by Stage 2. Phases 3d/3e only re-export the zone and price columns, so no Phase 4 code change is expected. If a schema change becomes necessary, stop and ask.
 
 ### 10.2 Member 4 integration rules (audit-based; contracts are PROPOSED)

@@ -51,5 +51,14 @@ WORKING RULES:
 - Small steps. After each phase show: files changed, the full diff, `mvn -q test` output,
   and the demo command output. List anything you could not do or verify.
 - If sources conflict or something is missing, STOP and report it. Do not guess.
+- AUTONOMY (owner, 30 Nov): work that the current phase prompt, the plan or these
+  rules already confirm is done WITHOUT asking: edit the listed files, write tests,
+  run builds and tests, fix your own failing tests, and make any change the prompt
+  pre-approves. Ask ONLY when the work is uncertain: sources conflict, a needed fact
+  is missing, a file outside the phase list or a protected data file would change,
+  a schema change, a new Maven dependency, another member's file, deleting anything,
+  or a choice the prompt leaves to the owner. Never commit or push; the owner does.
+  When you ask, ask once with all open questions together and keep working on
+  everything that does not depend on the answer.
 - Add short comments explaining WHY (a first-year student must understand the code).
 ```

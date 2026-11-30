@@ -91,6 +91,8 @@ public class DatasetImporter {
                 runDedupAndId();
             } else if ("--classify-dry-run".equals(mode)) {
                 runClassifyDryRun();
+            } else if ("--classify-and-export".equals(mode)) {
+                runClassifyAndExport();
             } else {
                 System.out.println("Usage: DatasetImporter <--fetch-only|--coverage-check"
                         + "|--compare-exclusion|--from-raw <file>|--dedup-and-id"
@@ -357,6 +359,348 @@ public class DatasetImporter {
      * Postcondition: the file exists with a #schema line, a header line and one
      * row per accepted candidate.
      */
+    // ---------- Phase 3c Stage 2: --classify-and-export ----------
+
+    /** restaurants.txt v2 layout: plan Section 20 base + v2 evidence columns. */
+    private static final String RESTAURANTS_TXT = "data/restaurants.txt";
+
+    /**
+     * Stage 2 production export (owner approval "APPROVE 3c PRODUCTION"):
+     * classify every identified outlet with the ALREADY-REVIEWED R2 rules and
+     * write data/restaurants.txt (schema restaurants.v2, plan Section 20
+     * columns + the v2 evidence columns). Zone = Z99 for every outlet (no
+     * zones approved yet); price = PX / priceKnown=false (menus.txt is empty).
+     * The write is atomic (.tmp then rename) with a .bak of the previous file,
+     * and a [classification] section is APPENDED to data_quality_report.txt.
+     * Precondition: candidates_identified.txt and the three mapping files
+     * exist; run from the repo root.
+     * Postcondition: restaurants.txt holds exactly one row per identified
+     * outlet; no protected file is modified; the quality report is only
+     * appended to.
+     * @throws DatasetException when an input is missing/unreadable.
+     */
+    private static void runClassifyAndExport() {
+        RestaurantClassifier classifier = new RestaurantClassifier(CUISINE_MAPPING, NAME_KEYWORDS);
+        ZoneAssigner zones = new ZoneAssigner(DESTINATION_ZONES);
+
+        // Reuse the dry-run reader logic: ids, candidates, names in file order.
+        IdentifiedData data = readIdentified();
+        String[] ids = data.ids;
+        OsmCandidate[] candidates = data.candidates;
+        String[] names = data.names;
+        int rowCount = data.count;
+        System.out.println("identified outlets: " + rowCount
+                + " (skipped corrupt: " + data.skipped + ")");
+
+        // Classify and build the rows (counters for the report section).
+        StringBuilder rows = new StringBuilder();
+        int withPrimary = 0, withNone = 0;
+        int[] catUniqueOutlets = new int[11]; // C01..C06, S_CAFE, S_BAKERY, S_FOODCOURT, S_LIGHT, S_OTHER
+        String[] catIdsOrder = {"C01", "C02", "C03", "C04", "C05", "C06",
+                "S_CAFE", "S_BAKERY", "S_FOODCOURT", "S_LIGHT", "S_OTHER"};
+        int[] labelCounts = new int[6];
+        int duplicateIds = 0;
+        String[] seenIds = new String[rowCount];
+
+        for (int i = 0; i < rowCount; i++) {
+            OsmCandidate c = candidates[i];
+            RestaurantClassifier.Classification cl = classifier.classify(c);
+            String zoneId = zones.assign(c.getLat(), c.getLon()); // Z99 for all today
+            String[] cardLabels = CardLabelBuilder.build(cl);
+
+            // Duplicate-restaurant check (acceptance #4).
+            for (int s = 0; s < i; s++) {
+                if (ids[i].equals(seenIds[s])) {
+                    duplicateIds++;
+                }
+            }
+            seenIds[i] = ids[i];
+
+            if (!cl.primaryCategoryId.isEmpty()) withPrimary++; else withNone++;
+            for (int k = 0; k < catIdsOrder.length; k++) {
+                if (contains(cl.categoryIds, catIdsOrder[k])) {
+                    catUniqueOutlets[k]++;
+                }
+            }
+            labelCounts[cardLabels.length]++;
+
+            // One row per outlet: plan Section 20 columns in order, then the
+            // v2 evidence columns. Every text field escaped with TxtCodec.
+            String osmKey = c.osmKey();
+            String osmType = osmKey.substring(0, osmKey.indexOf(':'));
+            String osmId = osmKey.substring(osmKey.indexOf(':') + 1);
+            rows.append(ids[i]).append('|')
+                .append(TxtCodec.escape(osmType)).append('|')
+                .append(TxtCodec.escape(osmId)).append('|')
+                .append(TxtCodec.escape(names[i])).append('|')
+                // altNames: empty (Phase 3a kept only alt_name raw; not carried).
+                .append('|')
+                .append(cl.establishmentType).append('|')
+                .append(TxtCodec.escape(c.getBrand())).append('|')
+                .append(c.getLat()).append('|')
+                .append(c.getLon()).append('|')
+                .append(c.getCoordBasis()).append('|')
+                .append(TxtCodec.escape(c.getAddress())).append('|')
+                .append(zoneId).append('|')
+                .append(join(cl.categoryIds, ";")).append('|')
+                .append(TxtCodec.escape(cl.primaryCategoryId)).append('|')
+                .append(join(cl.cuisines, ";")).append('|')
+                .append(TxtCodec.escape(c.getCuisineRaw())).append('|')
+                .append(join(cl.mealTypes, ";")).append('|')
+                .append(join(cl.dishTypes, ";")).append('|')
+                .append(join(cl.factualTags, ";")).append('|')
+                .append("false").append('|')                    // 20 priceKnown
+                .append('|')                                    // 21 minPriceRM
+                .append('|')                                    // 22 maxPriceRM
+                .append('|')                                    // 23 priceBasis
+                .append(join(cl.priceBandIds, ";")).append('|') // 24 priceBandIds (PX)
+                .append('|')                                    // 25 priceSource
+                .append('|')                                    // 26 priceCheckedAt
+                .append(TxtCodec.escape(c.getOpeningHoursRaw())).append('|') // 27
+                .append(TxtCodec.escape(c.getWebsite())).append('|')         // 28
+                .append("ACTIVE").append('|')                   // 29 status
+                .append("AUTO").append('|')                     // 30 verificationStatus
+                .append("2026-11-30").append('|')               // 31 collectedAt
+                .append('|')                                    // 32 sourceUpdatedAt
+                // v2 evidence columns (aligned arrays, ';'-separated) 33-37.
+                .append(join(cl.categoryEvidence, ";")).append('|') // 33
+                .append(join(cl.cuisineEvidence, ";")).append('|')  // 34
+                // dishTypeEvidence (35) / mealTypeEvidence (36): the R2 rules
+                // did not grade these dimensions separately; empty = UNKNOWN.
+                .append('|')                                    // 35
+                .append('|')                                    // 36
+                .append(join(cl.nameHints, ";"))                // 37 nameHints
+                .append('\n');
+        }
+
+        // Atomic write with .bak of any previous production file.
+        writeProductionFile(RESTAURANTS_TXT,
+                "#schema=restaurants.v2|source=Member 2 Phase 3c Stage 2|generated=2026-11-30"
+                + "|geometryStatus=OSM_SUPPORTED|attribution=© OpenStreetMap contributors, ODbL\n"
+                + "restaurantId|osmType|osmId|name|altNames|establishmentType|brand|lat|lon"
+                + "|coordBasis|address|zoneId|categoryIds|primaryCategoryId|cuisines|rawCuisine"
+                + "|mealTypes|dishTypes|factualTags|priceKnown|minPriceRM|maxPriceRM|priceBasis"
+                + "|priceBandIds|priceSource|priceCheckedAt|openingHoursRaw|website|status"
+                + "|verificationStatus|collectedAt|sourceUpdatedAt|categoryEvidence"
+                + "|cuisineEvidence|dishTypeEvidence|mealTypeEvidence|nameHints\n"
+                + rows.toString());
+
+        // Append the [classification] section to the quality report (the only
+        // change allowed to that file, append-only, .bak kept first).
+        appendClassificationReport(rowCount, withPrimary, withNone, catIdsOrder, catUniqueOutlets,
+                labelCounts, duplicateIds, data.skipped);
+
+        System.out.println("=== Phase 3c Stage 2 export complete ===");
+        System.out.println("rows written: " + rowCount);
+        System.out.println("with primary: " + withPrimary + ", none: " + withNone);
+        System.out.println("duplicate restaurantIds: " + duplicateIds);
+        System.out.println("zone=Z99 for all outlets (no zones approved); price=PX, priceKnown=false (menus.txt empty)");
+        System.out.println("wrote: " + RESTAURANTS_TXT + " (+ [classification] section appended to data_quality_report.txt)");
+    }
+
+    /** Identified-file rows shared by the dry run and the export. */
+    private static class IdentifiedData {
+        String[] ids;
+        OsmCandidate[] candidates;
+        String[] names;
+        int count;
+        int skipped;
+    }
+
+    /**
+     * Read candidates_identified.txt once (the exact dry-run parsing: TxtCodec
+     * unescaping, OsmCandidate construction, corrupt rows skipped + counted).
+     * Precondition: the Phase 3b output exists.
+     * Postcondition: arrays aligned by row; count = data rows read.
+     * @throws DatasetException when the file is missing/unreadable.
+     */
+    private static IdentifiedData readIdentified() {
+        File file = new File(CANDIDATES_IDENTIFIED);
+        if (!file.exists() || !file.canRead()) {
+            throw new DatasetException("Run --dedup-and-id first: " + CANDIDATES_IDENTIFIED + " is missing");
+        }
+        String[] ids = new String[64];
+        OsmCandidate[] candidates = new OsmCandidate[64];
+        String[] names = new String[64];
+        int rowCount = 0;
+        int skippedRows = 0;
+        try (BufferedReader r = new BufferedReader(new FileReader(file))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#") || line.startsWith("restaurantId")) {
+                    continue;
+                }
+                String[] f = line.split("\\|", -1);
+                if (f.length < 16) {
+                    skippedRows++;
+                    continue;
+                }
+                try {
+                    String key = TxtCodec.unescape(f[1]);
+                    int colon = key.indexOf(':');
+                    OsmCandidate c = new OsmCandidate(key.substring(0, colon),
+                            Long.parseLong(key.substring(colon + 1)),
+                            Double.parseDouble(f[3]), Double.parseDouble(f[4]),
+                            f[5], TxtCodec.unescape(f[2]), "",
+                            TxtCodec.unescape(f[9]), TxtCodec.unescape(f[6]),
+                            TxtCodec.unescape(f[7]), TxtCodec.unescape(f[8]),
+                            TxtCodec.unescape(f[13]), TxtCodec.unescape(f[14]),
+                            TxtCodec.unescape(f[10]), TxtCodec.unescape(f[11]),
+                            TxtCodec.unescape(f[12]), "");
+                    if (rowCount == ids.length) {
+                        ids = growStrings(ids);
+                        candidates = growCandidates(candidates);
+                        names = growStrings(names);
+                    }
+                    ids[rowCount] = f[0];
+                    candidates[rowCount] = c;
+                    names[rowCount] = TxtCodec.unescape(f[2]);
+                    rowCount++;
+                } catch (Exception e) {
+                    skippedRows++; // bad numeric field etc: skip, never crash
+                }
+            }
+        } catch (IOException e) {
+            throw new DatasetException("Cannot read " + CANDIDATES_IDENTIFIED, e);
+        }
+        IdentifiedData data = new IdentifiedData();
+        data.ids = new String[rowCount];
+        data.candidates = new OsmCandidate[rowCount];
+        data.names = new String[rowCount];
+        System.arraycopy(ids, 0, data.ids, 0, rowCount);
+        System.arraycopy(candidates, 0, data.candidates, 0, rowCount);
+        System.arraycopy(names, 0, data.names, 0, rowCount);
+        data.count = rowCount;
+        data.skipped = skippedRows;
+        return data;
+    }
+
+    /**
+     * Atomic production write: .tmp first, then rename; the previous file is
+     * kept as .bak (Framework V4: preserve the last good dataset).
+     * Precondition: the parent directory exists.
+     * Postcondition: path holds content; a write failure never destroys the
+     * previous file.
+     * @throws DatasetException when writing or renaming fails.
+     */
+    private static void writeProductionFile(String path, String content) {
+        File out = new File(path);
+        File bak = new File(path + ".bak");
+        if (out.exists()) {
+            bak.delete();
+            if (!out.renameTo(bak)) {
+                // Windows can refuse rename-to-existing: copy then delete.
+                copyFile(out, bak);
+                out.delete();
+                if (!bak.exists()) {
+                    throw new DatasetException("Cannot back up " + out + " to " + bak);
+                }
+            }
+        }
+        File tmp = new File(path + ".tmp");
+        try (PrintWriter w = new PrintWriter(tmp, "UTF-8")) {
+            w.print(content);
+            if (w.checkError()) {
+                throw new IOException("PrintWriter reported an error");
+            }
+        } catch (IOException e) {
+            tmp.delete();
+            // Restore the previous version if the rename already happened.
+            if (bak.exists() && !out.exists()) {
+                bak.renameTo(out);
+            }
+            throw new DatasetException("Cannot write " + tmp, e);
+        }
+        if (!tmp.renameTo(out)) {
+            out.delete();
+            if (!tmp.renameTo(out)) {
+                throw new DatasetException("Cannot rename " + tmp + " to " + out);
+            }
+        }
+    }
+
+    /**
+     * Append the [classification] section to data_quality_report.txt
+     * (append-only; .bak of the previous report kept first).
+     * Precondition: the export ran; counters are final.
+     * Postcondition: the report gained one [classification] section.
+     * @throws DatasetException when the report cannot be read/backed up/appended.
+     */
+    private static void appendClassificationReport(int rowCount, int withPrimary, int withNone,
+                                                   String[] catIdsOrder, int[] catUniqueOutlets,
+                                                   int[] labelCounts, int duplicateIds, int skipped) {
+        // Keep the previous report as .bak before appending. renameTo is the
+        // clean path; when Windows refuses it, a byte copy gives the same
+        // snapshot and we append to the still-present original.
+        File out = new File("data/data_quality_report.txt");
+        File bak = new File("data/data_quality_report.txt.bak");
+        if (out.exists()) {
+            bak.delete();
+            if (out.renameTo(bak)) {
+                // Renamed away: recreate the file so the append writes a fresh
+                // copy containing the old content plus the new section.
+                copyFile(bak, out);
+            } else {
+                copyFile(out, bak);
+                if (!bak.exists()) {
+                    throw new DatasetException("Cannot back up the quality report");
+                }
+                // out still exists: appending to it is safe (.bak is the snapshot).
+            }
+        }
+        StringBuilder section = new StringBuilder();
+        section.append("\n[classification]\n");
+        section.append("classified_rows=").append(rowCount).append('\n');
+        section.append("skipped_corrupt_rows=").append(skipped).append('\n');
+        section.append("with_at_least_one_primary=").append(withPrimary).append('\n');
+        section.append("with_no_primary_category=").append(withNone).append('\n');
+        for (int k = 0; k < catIdsOrder.length; k++) {
+            section.append("unique_outlets_").append(catIdsOrder[k]).append('=')
+                   .append(catUniqueOutlets[k]).append('\n');
+        }
+        for (int n = 0; n <= 5; n++) {
+            section.append("card_labels_").append(n).append('=').append(labelCounts[n]).append('\n');
+        }
+        section.append("duplicate_restaurantids=").append(duplicateIds).append('\n');
+        section.append("zones=Z99 (no zone polygons approved yet)\n");
+        section.append("prices=PX (priceKnown=false; menus.txt has no verified rows)\n");
+        try (PrintWriter w = new PrintWriter(new java.io.FileWriter(out, true))) {
+            w.print(section.toString());
+            if (w.checkError()) {
+                throw new IOException("PrintWriter reported an error");
+            }
+        } catch (IOException e) {
+            throw new DatasetException("Cannot append to data_quality_report.txt", e);
+        }
+    }
+
+    /**
+     * Test-visible wrapper: append an arbitrary section to any report file
+     * with the same .bak-then-append semantics as the production append.
+     * Precondition: the target file exists (tests create it in a temp dir).
+     * Postcondition: content appended; .bak snapshot kept; old content intact.
+     */
+    static void appendClassificationReportForTest(File out, String section) {
+        File bak = new File(out.getPath() + ".bak");
+        if (out.exists()) {
+            bak.delete();
+            if (out.renameTo(bak)) {
+                copyFile(bak, out);
+            } else {
+                copyFile(out, bak);
+            }
+        }
+        try (PrintWriter w = new PrintWriter(new java.io.FileWriter(out, true))) {
+            w.print(section);
+            if (w.checkError()) {
+                throw new IOException("PrintWriter reported an error");
+            }
+        } catch (IOException e) {
+            throw new DatasetException("Cannot append to " + out, e);
+        }
+    }
+
     // ---------- Phase 3c: --classify-dry-run (DRY RUN ONLY) ----------
 
     /**

@@ -1,6 +1,6 @@
 import { api,settings,session,sessionKey } from "./api.js";
 import { foodPages } from "./food.js";
-import { travelPages } from "./travel.js";
+import { travelPages } from "./travel.js?v=transit-map-2";
 import { esc,icon,errorMarkup,imageFallback,title } from "./ui.js";
 
 const main = document.getElementById("content");

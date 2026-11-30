@@ -1,4 +1,5 @@
 import { mapsLink } from "./api.js";
+import { mountTransitMap } from "./transit-map.js?v=transit-map-2";
 import { malaysiaInput } from "./mock-api.js";
 import { esc,icon,href,link,array,pick,empty,loading,errorMarkup,dateLabel,title,groupId } from "./ui.js";
 
@@ -192,8 +193,31 @@ async function group(c) {
     finally { leave.disabled = false; }
   };
 }
+function transitSteps(steps) {
+  return array(steps).flatMap(step => {
+    if (typeof step === "string") return step.trim() ? [{instruction:step}] : [];
+    return step && typeof step === "object" ? [step] : [];
+  });
+}
+
+function transitStep(step) {
+  const mode = typeof step.mode === "string" ? step.mode : "";
+  const labels = [
+    ["Board at",step.boardingPoint],
+    ["Alight at",step.alightingPoint],
+    ["Transfer at",step.transferPoint],
+  ];
+  const locations = labels.filter(([,value]) => typeof value === "string" && value.trim())
+    .map(([label,value]) => '<div>' + label + ': ' + esc(value) + '</div>').join("");
+  const duration = Number.isFinite(step.durationMinutes) && step.durationMinutes >= 0
+    ? '<div>Estimated duration: ' + esc(step.durationMinutes) + ' minutes</div>' : "";
+  return '<li>' + icon(/^walk(?:ing)?$/i.test(mode) ? "walk" : "transit")
+    + '<strong>' + esc([mode,step.serviceNumber ?? step.routeNumber].filter(Boolean).join(" · ") || "Journey step") + '</strong>'
+    + (step.instruction ? '<p>' + esc(step.instruction) + '</p>' : '') + locations + duration + '</li>';
+}
+
 async function transit(c) {
-  c.markup(title("Plan public transport.","Check available transit guidance from UM to your destination.") + '<form id="route" class="fields panel"><label>Origin<input required name="origin" maxlength="200" value="University of Malaya"></label><label>Destination<input required name="destination" maxlength="250" value="' + esc(c.params.get("destination")) + '" placeholder="Restaurant or area"></label><div><button class="primary">Find route</button></div></form><section id="journey" aria-live="polite"></section>');
+  c.markup(title("Plan public transport.","Check available transit guidance from your starting point to your destination.") + '<form id="route" class="fields panel"><label>Origin<input required name="origin" maxlength="200" value="University of Malaya"></label><label>Destination<input required name="destination" maxlength="250" value="' + esc(c.params.get("destination")) + '" placeholder="Restaurant or area"></label><div><button class="primary">Find route</button></div></form><section id="journey" aria-live="polite"></section>');
   const root = c.root();
   const form = root.querySelector("#route");
   const result = root.querySelector("#journey");
@@ -203,15 +227,24 @@ async function transit(c) {
     const button = form.querySelector("button");
     if (!origin || !destination || button.disabled) return;
     const fallback = link(mapsLink(origin,destination),"Open Google Maps directions");
-    button.disabled = true; result.innerHTML = loading;
+    result.innerHTML = '<div class="panel"><h2>Journey summary</h2><div class="transit-map" hidden></div><div id="journey-instructions">' + loading + fallback + '</div></div>';
+    mountTransitMap(result.querySelector(".transit-map"),origin,destination);
+    const instructions = result.querySelector("#journey-instructions");
+    button.disabled = true;
     try {
       const data = await c.api.transit({origin,destination});
       if (!c.active()) return;
-      const steps = array(data?.steps).map(step => typeof step === "string" ? {instruction:step} : step);
+      const steps = transitSteps(data?.steps);
       const duration = data?.estimatedDurationMinutes ?? data?.durationMinutes;
-      result.innerHTML = '<div class="panel"><h2>Journey summary</h2><p>' + esc(data?.summary || (steps.length ? "Available transit steps are shown below." : "Detailed transit guidance is unavailable.")) + '</p>' + (duration != null ? '<p>Estimated duration: ' + esc(duration) + ' minutes</p>' : '') + (steps.length ? '<ol class="timeline">' + steps.map(step => '<li>' + icon(String(step.mode).toLowerCase() === "walk" ? "walk" : "transit") + '<strong>' + esc([step.mode,step.routeNumber].filter(Boolean).join(" · ") || "Journey step") + '</strong><p>' + esc([step.instruction,step.boardingPoint,step.transferPoint].filter(Boolean).join(" · ")) + '</p></li>').join("") + '</ol>' : '') + (link(data?.directionsUrl,"Open Google Maps directions") || fallback) + '</div>';
+      instructions.innerHTML = '<p>' + esc(data?.summary || (steps.length ? "Available transit steps are shown below." : "Detailed transit guidance is unavailable.")) + '</p>'
+        + (Number.isFinite(duration) && duration >= 0 ? '<p>Estimated duration: ' + esc(duration) + ' minutes</p>' : '')
+        + (steps.length ? '<ol class="timeline">' + steps.map(transitStep).join("") + '</ol>' : '')
+        + (link(data?.directionsUrl,"Open Google Maps directions") || fallback);
     } catch (error) {
-      if (c.active()) { result.innerHTML = errorMarkup(error,true) + fallback; result.querySelector("[data-retry]").onclick = () => form.requestSubmit(); }
+      if (c.active()) {
+        instructions.innerHTML = errorMarkup(error,true) + fallback;
+        instructions.querySelector("[data-retry]").onclick = () => form.requestSubmit();
+      }
     } finally { button.disabled = false; }
   };
 }

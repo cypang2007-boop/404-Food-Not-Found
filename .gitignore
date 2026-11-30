@@ -16,3 +16,6 @@ __pycache__/
 venv/
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# Local browser-facing Google Maps Embed API key
+/frontend/maps.local.json

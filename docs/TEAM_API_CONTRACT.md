@@ -86,3 +86,30 @@ Upload flow (photo is OPTIONAL; a star-only review without photo remains valid):
 
 - `GET /api/review-photos/{filename}` — serves the uploaded photo bytes (correct image content type).
 - Invalid type/size returns `400 {"error": "..."}`; a review with an invalid photoReference is rejected, so upload first, then submit.
+
+## External reviews via Google Places (team decision, 2 Dec)
+
+Google Places is the ONLY external review source (TikTok/Facebook/Xiaohongshu APIs are not open to
+student projects; scraping is out of scope per team discussion). Owner: Member 2 (API integration).
+Format agreed below so frontend and Member 3's internal review module stay consistent.
+
+### Expected shape (inside Member 2's restaurant detail response)
+
+```json
+"externalRatings": {
+  "provider": "google",
+  "rating": 4.3,
+  "count": 250,
+  "externalReviews": [
+    { "author": "John D.", "text": "Great nasi kandar, generous portion.", "relativeTime": "2 months ago" }
+  ]
+}
+```
+
+### Display rules (binding for the frontend)
+
+1. Every external review item MUST be labelled "(external review - via Google)" next to its text.
+2. External reviews are rendered in a SEPARATE section from internal reviews (Member 3's module) — never mixed into one list, even with labels.
+3. External review text is served live from the Places API and must NOT be written into any TXT data file (no persistence of Google content).
+4. If the Places API returns no reviews or errors, the external section is simply omitted — internal reviews always work independently.
+5. Internal star ratings and external ratings are never averaged or merged; each section shows its own numbers with its own labels.

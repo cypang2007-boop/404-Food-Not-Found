@@ -1,0 +1,2 @@
+#schema=restaurant_contacts.v1|source=Member 2 enrichment
+contactId|restaurantId|contactType|valueRaw|valueNormalized|scope|sourceType|sourceRef|checkedAt|checkedBy

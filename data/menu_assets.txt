@@ -1,0 +1,2 @@
+#schema=menu_assets.v1|source=Member 2 enrichment
+assetId|restaurantId|menuVersion|pageIndex|pageTotal|assetType|path|sourceType|sourceUrl|permission|displayMode|completeness|branchScope|checkedAt|checkedBy|note

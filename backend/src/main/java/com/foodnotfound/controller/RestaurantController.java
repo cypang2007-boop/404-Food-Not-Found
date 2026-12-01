@@ -43,20 +43,24 @@ import jakarta.annotation.PostConstruct;
 @RestController
 public class RestaurantController {
 
-    private final RestaurantManager manager;
+    private final com.foodnotfound.service.RestaurantManager manager;
+    private final com.foodnotfound.service.EnrichmentService enrichmentService;
 
     @Value("${app.data-dir:../data}")
     private String dataDir;
 
-    public RestaurantController(com.foodnotfound.service.RestaurantManager m) {
+    public RestaurantController(com.foodnotfound.service.RestaurantManager m,
+                                com.foodnotfound.service.EnrichmentService e) {
         this.manager = m;
+        this.enrichmentService = e;
     }
 
-    /** Load the dataset once at startup (Phase 4 §5). */
+    /** Load the dataset once at startup (Phase 4 §5), then enrichment. */
     @PostConstruct
     void startup() {
         manager.setDataDir(dataDir);
         manager.load();
+        enrichmentService.load();
     }
 
     // ---- search and detail ----
@@ -70,10 +74,47 @@ public class RestaurantController {
         return manager.search(criteria);
     }
 
-    /** One outlet by its permanent id; a miss answers 404 JSON. */
+    /**
+     * One outlet by its permanent id with its enrichment block (plan §8);
+     * a miss answers 404 JSON.
+     */
     @GetMapping("/api/restaurants/{id}")
-    public Restaurant getById(@PathVariable String id) {
-        return manager.getById(id);
+    public RestaurantDetailResponse getById(@PathVariable String id) {
+        Restaurant restaurant = manager.getById(id);
+        return new RestaurantDetailResponse(restaurant,
+                enrichmentService.enrichmentFor(id));
+    }
+
+    /** Detail response: the stored row plus the joined enrichment block. */
+    public static class RestaurantDetailResponse {
+        private final Restaurant restaurant;
+        private final com.foodnotfound.model.EnrichmentSummary enrichment;
+
+        RestaurantDetailResponse(Restaurant restaurant,
+                                 com.foodnotfound.model.EnrichmentSummary enrichment) {
+            this.restaurant = restaurant;
+            this.enrichment = enrichment;
+        }
+
+        @com.fasterxml.jackson.annotation.JsonUnwrapped
+        public Restaurant getRestaurant() { return restaurant; }
+        public com.foodnotfound.model.EnrichmentSummary getEnrichment() { return enrichment; }
+    }
+
+    /** The price-band table so the frontend never hard-codes boundaries. */
+    @GetMapping("/api/price-bands")
+    public ResponseEntity<Object> priceBands() {
+        String[][] table = com.foodnotfound.service.PriceBandClassifier.bandTable();
+        String[] ids = new String[table.length];
+        String[] labels = new String[table.length];
+        String[] intervals = new String[table.length];
+        for (int i = 0; i < table.length; i++) {
+            ids[i] = table[i][0];
+            labels[i] = table[i][1];
+            intervals[i] = table[i][2];
+        }
+        return ResponseEntity.ok(
+                new com.foodnotfound.model.ReferenceLists(ids, labels, intervals, new String[0]));
     }
 
     /** Browse by zone and/or category with paging (simple AND filter). */
@@ -118,6 +159,19 @@ public class RestaurantController {
         info.setEvidenceMisalignedRows(stats.evidenceMisalignedRows);
         info.setDishEvidenceRows(stats.rowsWithDishEvidence);
         info.setMealEvidenceRows(stats.rowsWithMealEvidence);
+        // Enrichment coverage (all 0 today: the files are header-only).
+        com.foodnotfound.io.EnrichmentFileManager.EnrichmentStats es =
+                enrichmentService.getStats();
+        info.setEnrichmentLoadReport(es);
+        info.setEnrichmentPriceItems(es.priceItemsLoaded);
+        info.setEnrichmentPriceProfiles(es.priceProfilesLoaded);
+        info.setEnrichmentHalalRows(es.halalRowsLoaded);
+        info.setEnrichmentMenuAssets(es.menuAssetsLoaded);
+        info.setEnrichmentStorefrontPhotos(es.storefrontPhotosLoaded);
+        info.setEnrichmentContacts(es.contactsLoaded);
+        info.setEnrichmentMenuRanges(es.menuRangesLoaded);
+        info.setEnrichmentOrphans(es.totalOrphans);
+        info.setEnrichmentPriceConflicts(es.priceConflicts);
         info.setAttribution("Restaurant data © OpenStreetMap contributors, ODbL");
         info.setGeometryStatus("OSM_SUPPORTED");
         return ResponseEntity.ok(info);

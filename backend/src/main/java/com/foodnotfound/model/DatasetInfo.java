@@ -22,6 +22,28 @@ public class DatasetInfo {
     private int evidenceMisalignedRows;
     private int dishEvidenceRows;
     private int mealEvidenceRows;
+    // Enrichment coverage counts (all 0 while the files are header-only).
+    private int enrichmentPriceItems;
+    private int enrichmentPriceProfiles;
+    private int enrichmentHalalRows;
+    private int enrichmentMenuAssets;
+    private int enrichmentStorefrontPhotos;
+    private int enrichmentContacts;
+    private int enrichmentMenuRanges;
+    private com.foodnotfound.io.EnrichmentFileManager.EnrichmentStats enrichmentLoadReport;
+
+    /** Per-file validation counts and the evidence rows requiring review. */
+    public com.foodnotfound.io.EnrichmentFileManager.EnrichmentStats getEnrichmentLoadReport() {
+        return enrichmentLoadReport;
+    }
+
+    /** Attach the read-only report for the currently loaded dataset. */
+    public void setEnrichmentLoadReport(com.foodnotfound.io.EnrichmentFileManager.EnrichmentStats report) {
+        this.enrichmentLoadReport = report;
+    }
+
+    private int enrichmentOrphans;
+    private int enrichmentPriceConflicts;
     private String attribution;
     private String geometryStatus;
 
@@ -52,6 +74,24 @@ public class DatasetInfo {
     public void setDishEvidenceRows(int v) { this.dishEvidenceRows = v; }
     public int getMealEvidenceRows() { return mealEvidenceRows; }
     public void setMealEvidenceRows(int v) { this.mealEvidenceRows = v; }
+    public int getEnrichmentPriceItems() { return enrichmentPriceItems; }
+    public void setEnrichmentPriceItems(int v) { this.enrichmentPriceItems = v; }
+    public int getEnrichmentPriceProfiles() { return enrichmentPriceProfiles; }
+    public void setEnrichmentPriceProfiles(int v) { this.enrichmentPriceProfiles = v; }
+    public int getEnrichmentHalalRows() { return enrichmentHalalRows; }
+    public void setEnrichmentHalalRows(int v) { this.enrichmentHalalRows = v; }
+    public int getEnrichmentMenuAssets() { return enrichmentMenuAssets; }
+    public void setEnrichmentMenuAssets(int v) { this.enrichmentMenuAssets = v; }
+    public int getEnrichmentStorefrontPhotos() { return enrichmentStorefrontPhotos; }
+    public void setEnrichmentStorefrontPhotos(int v) { this.enrichmentStorefrontPhotos = v; }
+    public int getEnrichmentContacts() { return enrichmentContacts; }
+    public void setEnrichmentContacts(int v) { this.enrichmentContacts = v; }
+    public int getEnrichmentMenuRanges() { return enrichmentMenuRanges; }
+    public void setEnrichmentMenuRanges(int v) { this.enrichmentMenuRanges = v; }
+    public int getEnrichmentOrphans() { return enrichmentOrphans; }
+    public void setEnrichmentOrphans(int v) { this.enrichmentOrphans = v; }
+    public int getEnrichmentPriceConflicts() { return enrichmentPriceConflicts; }
+    public void setEnrichmentPriceConflicts(int v) { this.enrichmentPriceConflicts = v; }
     public String getAttribution() { return attribution; }
     public void setAttribution(String v) { this.attribution = v; }
     public String getGeometryStatus() { return geometryStatus; }

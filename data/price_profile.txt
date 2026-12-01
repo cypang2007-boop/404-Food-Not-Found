@@ -1,0 +1,2 @@
+#schema=price_profile.v1|source=Member 2 enrichment
+restaurantId|priceCompleteness|serviceChargeMode|serviceChargePct|taxMode|taxPct|sourceRef|checkedAt|checkedBy|note

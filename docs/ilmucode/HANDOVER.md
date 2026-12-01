@@ -11,12 +11,22 @@
 | 0–3b | Done | Reported complete: 2,403 raw → 2,261 accepted → 2,248 identified | Committed `b16ab2a` (IDs); 4 duplicate pairs await owner decisions |
 | 3c Stage 1 / R2 dry run | Done | Reported complete (dry run only) | `data/dryrun/phase3c_dryrun_report.txt` (Read) |
 | **3c Stage 2 production export** | **Approved and ACCEPTED 30 Nov** | **Executed.** `data/restaurants.txt` = `restaurants.v2`, 37 columns, 2,248 rows; all Z99 / PX. | Commit `4bee1d5`. Claude read the file: 2,248 rows, 37 fields on every row, ID set identical to the registry's unique ACTIVE IDs. Checkpoint tag: see §4 |
-| Enrichment foundation | **Approved 1 Dec** (owner: "continue with ILMUCode") | Prompt `docs/ilmucode/ILMUCODE_ENRICHMENT_FOUNDATION.md` ready to paste; not started | Plan `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 3.1 (§13.4–13.5, §14). Loaders/validators only: no real data, no search change |
+| Enrichment foundation | **Approved 1 Dec** | Implemented and tested in the working tree, awaiting owner review | See the 1 Dec resume checkpoint below. |
 | 5 | Prompt `ILMUCODE_PHASE5.md` is DRAFT; paste only after the foundation is reviewed | Not started | Owner writes `selectSuitablePortion`, `classifyRange`, `tierFor` (`docs/ilmucode/BUDGET_METHODS_GUIDE.md`); gate 4 Dec |
 | 3d zones | Phase approved; no zone approved | Not started | `destination_zones.txt` = Z99 placeholder |
 | 3e prices | Phase and 40 + 15 sample approved | Not started | every outlet PX; `menus.txt` header only |
 | R3 refinement | Proposal only | Not started. **Also the step that fills `dishTypeEvidence` / `mealTypeEvidence`** (§2b) | `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md` |
 | 4 | **Authorised 30 Nov** (Stage 2 accepted) | **Implemented incl. Fix 1; accepted 1 Dec; committed `79de846`, tag `phase4`** | Reported: 214 tests, 0 failures. `/api/dataset/info`: 2,248 rows, 0 skipped, ungraded dish 297 / meal 1,117, misaligned 0 (matches Claude's file check). Card labels rebuilt with the approved `CardLabelBuilder`: 0/1,112/565/436/59/76 = the post-KI-1-fix dry run exactly (Claude computed). Protected `data/` unchanged (`b8938fcb…`) |
+
+### Enrichment foundation resume checkpoint — 1 Dec 2026
+
+Implemented on `feature/restaurant`, HEAD `057bb44`. The inherited suite ran 264 tests with one failure: the restaurant detail response had moved its fields under `restaurant`. The corrected response preserves the Phase 4 fields and adds `enrichment`. The final `mvn -q compile` and `mvn -q test` from `backend/` each exited 0. Surefire recorded 272 tests, 0 failures, 0 errors and 0 skipped. The Phase 4 baseline was reported as 214.
+
+MockMvc verified six price bands and zero price items, profiles, halal rows, menu assets, storefront photos, contacts, ranges, orphans and price conflicts. The production loader read 2,248 restaurants with 0 skipped. Each of the seven enrichment files has a schema and header only. The exporter ran on a temporary copy and all seven enrichment files compared byte-identical afterwards. Production `restaurants.txt` SHA-256 before and after: `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`.
+
+The load report in `/api/dataset/info` includes field-count rejections, orphan IDs and review notes. An outlet with conflicting prices returns PX and unknown price bounds. Storefront images require an approved manifest entry, an existing file, and branch and privacy checks. The storefront schema has no official URL, so an unhostable storefront is omitted. The owner’s three budget methods remain reserved for Phase 5. Claude reviewed 1 Dec: `restaurants.txt` hash unchanged, tax tests 1160/1060/1106/1540, no owner-reserved method present. Owner to confirm the 272-test total with a local `mvn -q test` before committing. Next step: Phase 5 prompt (creates the owner's three method stubs).
+
+Working-tree listing omitted here; use `git status --short` (never stage `.bak` files, `data/dryrun/` or `data/raw/*_meta.txt`).
 
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 

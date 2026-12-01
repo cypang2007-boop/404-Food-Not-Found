@@ -1070,7 +1070,10 @@ General: UTF-8. The first line is `#schema=<name>.v<n>|generated=<ISO>|...`. Fie
 | `destination_zones.txt` | Section 13 | |
 | `food_categories.txt`, `cuisine_mapping.txt`, `name_keyword_mapping.txt` | Section 14 (versioned schemas) | `name_keyword_mapping.txt`: `ruleId\|keyword\|dimension\|label\|categoryIds\|mealTypes\|dishTypes\|action(APPLY/REPORT_ONLY)` |
 | `restaurants.txt` v2 (Phase 3c) | adds `categoryEvidence\|cuisineEvidence\|dishTypeEvidence\|mealTypeEvidence\|nameHints` (arrays aligned with their fields, `;`-separated) and bumps the schema version. Coordinate the DTO change with Member 1; `restaurantId` never changes | |
-| `menus.txt` | Section 15.2 | |
+| `menus.txt` (v2) | Named minimum and maximum, range scope and evidence. See enrichment plan §14.3 and the file header for column order. | |
+| `price_items.txt`, `price_profile.txt` (v1) | Dish variants in integer sen and outlet charge/completeness records. Enrichment plan §14.3. | |
+| `dietary_evidence.txt` (v1) | Source, certificate fields, original tag and evidence status. Enrichment plan §7 and §13.4. | |
+| `menu_assets.txt`, `storefront_photos.txt`, `restaurant_contacts.txt` (v1) | Outlet-keyed media permissions, menu page order, storefront checks and contact provenance. Enrichment plan §7 and §13.5. | |
 | `restaurant_links.txt` | `restaurantId\|googlePlaceId\|linkStatus\|linkedAt` | `R00042\|ChIJ…\|CONFIRMED\|2026-12-03` |
 | `corrections.txt` | Section 11.3 | |
 | `dataset_metadata.txt` | `key=value` lines: generatedAt, osmBase, queryFile, rawFile, gateFileStatus, campusStatus, geometryStatus, schemaVersion, attribution | |

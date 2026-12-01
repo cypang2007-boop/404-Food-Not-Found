@@ -26,7 +26,7 @@ class CaptureTest(unittest.TestCase):
             raw = Path(temp)
             row = dict(restaurantId='T90001', sourceUrl='https://example.com/',
                        menuUrl='https://example.com/menu', automationStatus='AUTO_OK',
-                       menuKind='DINE_IN', branchApplicability='UNCONFIRMED')
+                       menuKind='DINE_IN', branchApplicability='OUTLET_CONFIRMED')
             fetch = FakeFetch()
             self.assertEqual('CAPTURED', capture(row, raw, fetch=fetch)[0])
             root = raw / 'T90001'
@@ -43,7 +43,7 @@ class CaptureTest(unittest.TestCase):
         with TemporaryDirectory() as temp:
             row = dict(restaurantId='T90001', sourceUrl='https://example.com/',
                        menuUrl='https://example.com/menu', automationStatus='AUTO_OK',
-                       menuKind='DINE_IN', branchApplicability='UNCONFIRMED')
+                       menuKind='DINE_IN', branchApplicability='OUTLET_CONFIRMED')
             fetch = FakeFetch(True)
             self.assertEqual('BLOCKED', capture(row, temp, fetch=fetch)[0])
             self.assertEqual(1, len(fetch.calls))

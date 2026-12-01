@@ -1,5 +1,6 @@
 """Shared collection paths, CSV handling and restaurant selection."""
 import csv
+from html.parser import HTMLParser
 from datetime import datetime, timezone
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
@@ -16,6 +17,86 @@ BLOCKED = ('google.com', 'google.com.my', 'goo.gl', 'googleusercontent.com',
            'foodpanda.com', 'foodpanda.my', 'grab.com', 'shopeefood.com',
            'shopee.com.my', 'timeout.com', 'xiaohongshu.com', 'xhslink.com',
            'rednote.com', 'yelp.com', 'foursquare.com', 'restaurantguru.com')
+
+MULTI_VENUE = 'MULTI_VENUE_MENU_PAGE: select a branch link'
+
+
+def menu_file(url):
+    return bool(re.search(r'\.(?:pdf|jpe?g|png)$', urlsplit(url).path, re.I))
+
+
+def exact_label(value):
+    return ' '.join(value.split()).casefold()
+
+
+def image_source(attrs):
+    candidates = []
+    for item in (attrs.get('srcset') or attrs.get('data-srcset') or '').split(','):
+        parts = item.strip().split()
+        if parts:
+            try:
+                candidates.append((float(parts[-1][:-1] if len(parts) > 1 else '1'), parts[0]))
+            except ValueError:
+                continue
+    return (max(candidates, key=lambda x: x[0])[1] if candidates else
+            attrs.get('data-src') or attrs.get('data-original') or attrs.get('src') or '')
+
+
+class MenuLinks(HTMLParser):
+    """Explicit file anchors/image alts only; no scripts, CSS or site crawling."""
+    def __init__(self, html):
+        super().__init__()
+        self.files, self.anchor, self.hidden = [], None, 0
+        self.menu_pages = set()
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in {'script', 'style', 'noscript', 'template'}:
+            self.hidden += 1
+        if self.hidden:
+            return
+        if tag == 'a':
+            self.anchor = None
+            href = attrs.get('href') or ''
+            if href:
+                self.anchor = dict(url=href, text='', alts=[], anchor=True)
+                if menu_file(href):
+                    self.files.append(self.anchor)
+        if tag == 'img':
+            alt = attrs.get('alt') or ''
+            if self.anchor is not None and menu_file(self.anchor['url']):
+                self.anchor['alts'].append(alt)
+            else:
+                src = image_source(attrs)
+                if menu_file(src):
+                    self.files.append(dict(url=src, text='', alts=[alt], anchor=False))
+
+    def handle_endtag(self, tag):
+        if tag in {'script', 'style', 'noscript', 'template'} and self.hidden:
+            self.hidden -= 1
+        if tag == 'a':
+            if self.anchor is not None and re.search(r'menu|dine[- _]?in',
+                                                     self.anchor['url'] + ' ' + self.anchor['text'], re.I):
+                self.menu_pages.add(self.anchor['url'])
+            self.anchor = None
+
+    def handle_data(self, text):
+        if not self.hidden and self.anchor is not None:
+            self.anchor['text'] += text
+
+    @property
+    def multiple_menus(self):
+        # Separate file links may represent different venues; fail conservatively.
+        anchors = {f['url'] for f in self.files if f['anchor']}
+        labelled_images = {exact_label(label) for f in self.files if not f['anchor']
+                           for label in f['alts'] if label.strip()}
+        return len(anchors | self.menu_pages) > 1 or len(labelled_images) > 1
+
+    def select(self, label):
+        return list(dict.fromkeys(f['url'] for f in self.files
+                                 if exact_label(label) in
+                                 [exact_label(v) for v in [f['text'], *f['alts']]]))
 
 
 def now():

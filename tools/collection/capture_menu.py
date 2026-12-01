@@ -15,7 +15,8 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from automation_common import ROOT, SOCIAL, WORK, blocked, domain, matches, now
+from automation_common import (ROOT, SOCIAL, WORK, MULTI_VENUE, MenuLinks, menu_file, image_source,
+                               blocked, domain, matches, now)
 from discover_sources import NoRedirect, UA, robots_allows
 
 VERSION = '2.0'
@@ -64,17 +65,7 @@ class VisibleText(HTMLParser):
         if not self.hidden and tag in {'img', 'a'}:
             candidate = ''
             if tag == 'img':
-                candidates = []
-                for item in (attrs.get('srcset') or attrs.get('data-srcset') or '').split(','):
-                    parts = item.strip().split()
-                    if parts:
-                        weight = parts[-1][:-1] if len(parts) > 1 else '1'
-                        try:
-                            candidates.append((float(weight), parts[0]))
-                        except ValueError:
-                            continue
-                candidate = (max(candidates, key=lambda x: x[0])[1] if candidates else
-                             attrs.get('data-src') or attrs.get('data-original') or attrs.get('src') or '')
+                candidate = image_source(attrs)
             elif re.search(r'\.(?:jpe?g|png|pdf)(?:[?#]|$)', attrs.get('href') or '', re.I):
                 candidate = attrs['href']
             label = ' '.join(str(attrs.get(k) or '') for k in ('alt', 'class', 'id'))
@@ -276,10 +267,12 @@ def register_local(directory, restaurant_id, source_url, menu_kind, raw=None,
                         ['Owner browser save; no automated access; robots check not required.'])
 
 
-def capture(row, raw, allow_unknown=False, fetch=None):
-    if row.get('automationStatus') != 'AUTO_OK':
+def capture(row, raw, allow_unknown=False, fetch=None, link_text=None):
+    selectable = (row.get('automationStatus') == 'NEEDS_HUMAN'
+                  and row.get('notes', '').startswith(MULTI_VENUE))
+    if row.get('automationStatus') != 'AUTO_OK' and not selectable:
         return 'SKIPPED', 'Source is not AUTO_OK'
-    if row.get('menuKind') not in ({'DINE_IN', 'UNKNOWN'} if allow_unknown else {'DINE_IN'}):
+    if row.get('menuKind') not in {'DINE_IN', 'UNKNOWN'}:
         return 'SKIPPED', 'Menu kind is not permitted'
     rid, source, url = row.get('restaurantId', ''), row.get('sourceUrl', ''), row.get('menuUrl', '')
     if not re.fullmatch(r'[RT]\d{5}', rid):
@@ -308,12 +301,47 @@ def capture(row, raw, allow_unknown=False, fetch=None):
             return 'BLOCKED', f'Menu HTTP {code}; redirects require review'
         assets, notes = [], []
         if content_type in ('text/html', 'application/xhtml+xml'):
+            if row.get('hintType') == 'MENU_PDF' or menu_file(url):
+                return 'NEEDS_HUMAN', 'Direct menu file URL returned HTML; no page assets collected'
             html = body.decode('utf-8', errors='replace')
             page = VisibleText()
             page.feed(html)
             visible = '\n'.join(page.text)
             if page.password or re.search(r'captcha|verify (?:that )?you are human|access denied|sign in to continue|log in to continue', html, re.I):
                 return 'BLOCKED', 'Login or access control detected'
+            links = MenuLinks(html)
+            risky = (row.get('branchApplicability', 'UNCONFIRMED') == 'UNCONFIRMED'
+                     or links.multiple_menus or selectable)
+            if not link_text and risky:
+                return 'NEEDS_HUMAN', MULTI_VENUE
+            if link_text:
+                selected = links.select(link_text)
+                if len(selected) != 1:
+                    return 'NEEDS_HUMAN', MULTI_VENUE + ': exact label missing or ambiguous'
+                selected_url = urljoin(url, selected[0]).split('#', 1)[0]
+                selected_host = domain(selected_url)
+                if not selected_host or blocked(selected_host) or matches(selected_host, SOCIAL):
+                    return 'BLOCKED', 'Selected file URL is invalid or blocked'
+                code, kind, data = checked_get(fetch, selected_url, robots)
+                actual_type, ext = media_type(data)
+                if code != 200 or not ext or kind != actual_type:
+                    return 'NEEDS_HUMAN', 'Selected link did not return a supported menu file'
+                if ext != 'pdf' and not usable_image(data):
+                    return 'NEEDS_HUMAN', 'Selected menu image is too small or invalid'
+                selected_row = dict(row, menuUrl=selected_url)
+                if risky:
+                    selected_row.update(menuKind='UNKNOWN', branchApplicability='UNCONFIRMED')
+                if selected_row['menuKind'] == 'UNKNOWN' and not allow_unknown:
+                    return 'SKIPPED', 'Selected branch file requires menu-kind review; use --allow-unknown for diagnostic capture'
+                metadata = dict(contentType=kind, sourceUrl=selected_url)
+                if selected_host != host:
+                    metadata['cdnHost'] = selected_host
+                    notes.append(f'Page-referenced file host (cdnHost): {selected_host}')
+                notes.append(f'Selected link text: {link_text}; URL: {selected_url}; menu page: {url}')
+                return save_capture(selected_row, raw, [(f'01.{ext}', data, metadata)],
+                                    'AUTO_FETCH', 'ALLOWED', notes)
+            if row['menuKind'] == 'UNKNOWN' and not allow_unknown:
+                return 'SKIPPED', 'Menu kind is not permitted'
             seen = set()
             for reference in page.assets:
                 asset_url = urljoin(url, reference).split('#', 1)[0]
@@ -353,14 +381,20 @@ def capture(row, raw, allow_unknown=False, fetch=None):
             actual_type, ext = media_type(body)
             if not ext or content_type != actual_type:
                 return 'NEEDS_HUMAN', f'Unsupported or invalid content type {content_type}'
+            if row['menuKind'] == 'UNKNOWN' and not allow_unknown:
+                return 'SKIPPED', 'Menu kind is not permitted'
+            notes.append(f'Selected direct menu file URL: {url}')
             assets.append((f'01.{ext}', body, dict(contentType=content_type, sourceUrl=url)))
         return save_capture(row, raw, assets, 'AUTO_FETCH', 'ALLOWED', notes)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return 'NEEDS_HUMAN', str(error)
 
 
-def run(log, raw, allow_unknown=False, fetch=None):
-    log = Path(log).resolve()
+def run(log=None, raw=None, allow_unknown=False, fetch=None, ids=None, menu_url=None,
+        link_text=None, work_dir=None):
+    work_dir = Path(work_dir or WORK).resolve()
+    log = Path(log or work_dir / 'source_log.csv').resolve()
+    raw = Path(raw or ROOT / 'raw')
     data_dir = (ROOT / 'data').resolve()
     if log.is_relative_to(data_dir) or Path(raw).resolve().is_relative_to(data_dir):
         raise ValueError('source log and raw directory must be outside data/')
@@ -374,11 +408,20 @@ def run(log, raw, allow_unknown=False, fetch=None):
         if field not in fields:
             fields.append(field)
     fetch = fetch or Client()
+    ids = {rid for token in ids or [] for rid in token.split(',')}
+    if any(not re.fullmatch(r'[RT]\d{5}', rid) for rid in ids):
+        raise ValueError('Invalid --ids restaurantId')
+    selected = []
     for row in records:
-        status, reason = capture(row, raw, allow_unknown, fetch)
-        if status == 'NEEDS_BROWSER':
+        if (ids and row.get('restaurantId') not in ids) or (menu_url and row.get('menuUrl') != menu_url):
+            continue
+        selected.append(row)
+        status, reason = capture(row, raw, allow_unknown, fetch, link_text)
+        if status in {'NEEDS_BROWSER', 'NEEDS_HUMAN'}:
             row['automationStatus'] = status
             row['notes'] = reason
+        if reason.startswith(MULTI_VENUE):
+            row.update(menuKind='UNKNOWN', branchApplicability='UNCONFIRMED')
         row['captureStatus'] = status + (': ' + reason if reason else '')
         # Persist progress after each outlet so an interruption can resume.
         temp = Path(log).with_suffix('.capture.tmp')
@@ -387,12 +430,16 @@ def run(log, raw, allow_unknown=False, fetch=None):
             writer.writeheader()
             writer.writerows(records)
         temp.replace(log)
-    return records
+    return selected
 
 
-if __name__ == '__main__':
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source-log', type=Path, default=WORK / 'source_log.csv')
+    parser.add_argument('--work-dir', type=Path, default=WORK)
+    parser.add_argument('--source-log', type=Path)
+    parser.add_argument('--ids', nargs='+')
+    parser.add_argument('--menu-url')
+    parser.add_argument('--link-text')
     parser.add_argument('--raw', type=Path, default=ROOT / 'raw')
     parser.add_argument('--allow-unknown', action='store_true')
     parser.add_argument('--register-local', type=Path)
@@ -400,7 +447,7 @@ if __name__ == '__main__':
     parser.add_argument('--source-url')
     parser.add_argument('--menu-kind', choices=('DINE_IN', 'TAKEAWAY', 'DELIVERY', 'UNKNOWN'))
     parser.add_argument('--branch-applicability', default='UNCONFIRMED')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         if args.register_local:
             if not all((args.restaurant_id, args.source_url, args.menu_kind)):
@@ -408,7 +455,12 @@ if __name__ == '__main__':
             print(*register_local(args.register_local, args.restaurant_id, args.source_url,
                                   args.menu_kind, args.raw, args.branch_applicability))
         else:
-            for row in run(args.source_log, args.raw, args.allow_unknown):
+            for row in run(args.source_log, args.raw, args.allow_unknown, ids=args.ids,
+                           menu_url=args.menu_url, link_text=args.link_text, work_dir=args.work_dir):
                 print(row['restaurantId'], row.get('captureStatus', ''))
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f'Capture failed: {error}\n')
+
+
+if __name__ == '__main__':
+    main()

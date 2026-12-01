@@ -81,7 +81,7 @@ class SourceAutomationTest(unittest.TestCase):
         self.args.approved_hosts = self.work / 'hosts.csv'
         save(self.args.approved_hosts, ['restaurantId', 'hostname', 'officialEvidence', 'termsEvidence'],
              [dict(restaurantId='T90001', hostname='kitchen.example', officialEvidence='fixture',
-                   termsEvidence='fixture')])
+                   termsEvidence='https://kitchen.example/terms 2026-12-02 robots allows; terms do not forbid automation')])
         calls = []
         def fetch(url):
             calls.append(url)

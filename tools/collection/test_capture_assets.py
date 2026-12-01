@@ -28,7 +28,7 @@ def png(width=420, height=420):
 IMAGE = png()
 ROW = dict(restaurantId='T90001', sourceUrl='https://official.test/',
            menuUrl='https://official.test/menu', automationStatus='AUTO_OK',
-           menuKind='DINE_IN', branchApplicability='UNCONFIRMED')
+           menuKind='DINE_IN', branchApplicability='OUTLET_CONFIRMED')
 
 
 class Fetch:

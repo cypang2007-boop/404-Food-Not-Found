@@ -16,7 +16,7 @@ EVIDENCE = {'LABELLED_ON_MENU', 'STAFF_CONFIRMED', 'SEEN_IN_PHOTO',
             'CONVENTIONAL_SINGLE_SERVE', 'NONE'}
 
 
-def validate(sheet, restaurants, raw):
+def validate(sheet, restaurants, raw, draft=False):
     """Return per-row errors. A human must still check evidence truthfulness."""
     with Path(restaurants).open(encoding='utf-8-sig') as source:
         records = csv.DictReader((line for line in source if not line.startswith('#')),
@@ -42,9 +42,13 @@ def validate(sheet, restaurants, raw):
                 error('restaurantId does not exist in restaurants.txt')
             for field in ('itemId', 'dishId', 'dishName', 'sourceType', 'sourceRef',
                           'checkedAt', 'checkedBy', 'verifiedBy', 'verifiedDate'):
+                if draft and field in {'verifiedBy', 'verifiedDate'}:
+                    continue
                 if not row[field]:
                     error(f'{field} must not be blank')
             for field in ('checkedAt', 'verifiedDate'):
+                if draft and field == 'verifiedDate' and not row[field]:
+                    continue
                 try:
                     date.fromisoformat(row[field])
                     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', row[field]):
@@ -89,9 +93,11 @@ def main():
     parser.add_argument('sheet', type=Path)
     parser.add_argument('--restaurants', type=Path, default=ROOT / 'data/restaurants.txt')
     parser.add_argument('--raw', type=Path, default=ROOT / 'raw')
+    parser.add_argument('--draft', action='store_true',
+                        help='Allow blank verification helpers; does not authorize import')
     args = parser.parse_args()
     try:
-        errors = validate(args.sheet, args.restaurants, args.raw)
+        errors = validate(args.sheet, args.restaurants, args.raw, draft=args.draft)
     except (OSError, ValueError, csv.Error) as exc:
         errors = [str(exc)]
     for error in errors:

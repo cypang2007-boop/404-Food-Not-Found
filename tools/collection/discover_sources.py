@@ -10,7 +10,8 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from automation_common import (WORK, SOCIAL, blocked, completed, domain, header, matches,
+from automation_common import (ROOT, WORK, SOCIAL, MULTI_VENUE, MenuLinks, menu_file,
+                               blocked, completed, domain, header, matches,
                                norm, now, restaurants, rows, save, select, selection_args)
 
 UA = 'FOP-404NotFound-student-project'
@@ -101,6 +102,20 @@ def menu_kind(text):
     return 'DINE_IN' if re.search(r'dine[- _]?in', text, re.I) else 'UNKNOWN'
 
 
+def terms_reason(evidence):
+    """Validate the owner's dated review, not the legal meaning of remote terms."""
+    if re.search(r'AUTOMATION_PROHIBITED', evidence, re.I):
+        return 'Terms evidence: AUTOMATION_PROHIBITED; stop automated access'
+    if re.search(r'REPLACE|TODO|TBD', evidence, re.I):
+        return 'Terms evidence contains placeholder text'
+    if not (re.search(r'https?://[^\s,]+', evidence, re.I)
+            or 'no terms page found' in evidence):
+        return 'Terms evidence requires an http(s) URL or exact phrase "no terms page found"'
+    if not re.search(r'\b\d{4}-\d{2}-\d{2}\b', evidence):
+        return 'Terms evidence requires a YYYY-MM-DD date'
+    return ''
+
+
 def inspect(outlet, url, source_kind, approval, fetch, hint_type=''):
     rid, host = outlet['restaurantId'], domain(url)
     result = dict(zip(header('source_log'), [rid, url, source_kind, '', 'UNKNOWN', 'UNCHECKED',
@@ -140,9 +155,12 @@ def inspect(outlet, url, source_kind, approval, fetch, hint_type=''):
         if code != 200:
             result.update(automationStatus='BLOCKED', notes=f'Page HTTP {code}. Redirects require review.')
             return result
-        if content_type == 'application/pdf':
+        if content_type in {'application/pdf', 'image/jpeg', 'image/png'}:
             result.update(menuUrl=url, menuKind=menu_kind(url), automationStatus='AUTO_OK',
-                          notes='Permitted PDF link. Menu type and branch require evidence.')
+                          notes=f'Selected direct menu file URL: {url}. Menu type and branch require evidence.')
+            return result
+        if hint_type == 'MENU_PDF' or menu_file(url):
+            result['notes'] = 'Direct menu file hint returned non-file content'
             return result
         page = Page(html)
         visible = ' '.join(filter(None, page.text))
@@ -175,23 +193,47 @@ def inspect(outlet, url, source_kind, approval, fetch, hint_type=''):
             result['branchApplicability'] = 'OUTLET_CONFIRMED'
         if not candidates:
             result['notes'] += ' No permitted menu link found.'
+        links = MenuLinks(html)
+        if links.multiple_menus or (result['menuUrl'] == url
+                                   and result['branchApplicability'] == 'UNCONFIRMED'):
+            result.update(menuUrl=url, menuKind='UNKNOWN', branchApplicability='UNCONFIRMED',
+                          automationStatus='NEEDS_HUMAN', notes=MULTI_VENUE)
     except (OSError, ValueError, LookupError) as error:
         result['notes'] = f'Fetch or parse failed: {error}'
     return result
 
 
-def discover(args, work=WORK, fetch=None):
+def discover(args, work=None, fetch=None):
+    work = Path(work or getattr(args, 'work_dir', None) or WORK).resolve()
+    if work.is_relative_to((ROOT / 'data').resolve()):
+        raise ValueError('Work directory must be outside data/')
     records = restaurants(args.restaurants)
     tasks = select(args, records)
     selected = list(dict.fromkeys(row['restaurantId'] for row, *_ in tasks))
     if args.limit is not None:
         selected = selected[:args.limit]
-    hints = rows(args.search_hints)
+    hints = rows(args.search_hints or work / 'search_hints_checked.csv')
     contacts = rows(args.osm_contacts)
-    approvals = {(r['restaurantId'], r['hostname'].lower()) for r in rows(args.approved_hosts)
-                 if r.get('officialEvidence') and r.get('termsEvidence')}
+    approvals = {}
+    for row in rows(args.approved_hosts):
+        key = (row.get('restaurantId', ''), (row.get('hostname') or '').strip().lower())
+        reason = (terms_reason(row.get('termsEvidence') or '') if (row.get('officialEvidence') or '').strip()
+                  else 'Official domain evidence is missing')
+        # A failing duplicate approval must not be hidden by a later valid row.
+        approvals[key] = approvals.get(key) or reason
     path = work / 'source_log.csv'
     output = rows(path)
+    fields = header('source_log')
+    for existing in output:
+        for field in existing:
+            if field not in fields:
+                fields.append(field)
+        if existing['restaurantId'] in selected:
+            host = domain(existing['sourceUrl'])
+            reason = approvals.get((existing['restaurantId'], host),
+                                   'Official domain and terms need review before fetching')
+            if reason and host and not (blocked(host) or matches(host, SOCIAL)):
+                existing.update(automationStatus='NEEDS_HUMAN', notes=reason)
     prior = {(row['restaurantId'], row['sourceUrl']) for row in output}
     fetch = fetch or Fetch()
     for rid in selected:
@@ -221,19 +263,39 @@ def discover(args, work=WORK, fetch=None):
             output.append(dict(zip(header('source_log'), [rid, '', 'OTHER', '', 'UNKNOWN', 'UNCHECKED',
                 'NO_SOURCE', 'UNCONFIRMED', now(), 'No stored website or checked hint'])))
         for url, (kind, hint_type) in candidates.items():
-            if (rid, url) not in prior:
-                approved = (rid, domain(url)) in approvals and hint_type != 'UNVERIFIED'
-                output.append(inspect(outlet, url, kind, approved, fetch, hint_type))
-        save(path, header('source_log'), output)
-    save(path, header('source_log'), output)
+            reason = approvals.get((rid, domain(url)), 'Official domain and terms need review before fetching')
+            existing = next((r for r in output if r['restaurantId'] == rid and r['sourceUrl'] == url), None)
+            if existing is not None:
+                if reason and not (blocked(domain(url)) or matches(domain(url), SOCIAL)):
+                    existing.update(automationStatus='NEEDS_HUMAN', notes=reason)
+                    continue
+                retry_terms = (existing['automationStatus'] == 'NEEDS_HUMAN'
+                               and existing.get('notes', '').startswith(('Terms evidence', 'Official domain')))
+                if not retry_terms:
+                    continue
+            approved = not reason and hint_type != 'UNVERIFIED'
+            result = inspect(outlet, url, kind, approved, fetch, hint_type)
+            if reason and result['automationStatus'] == 'NEEDS_HUMAN':
+                result['notes'] = reason
+            if existing is None:
+                output.append(result)
+            else:
+                existing.update(result)
+        save(path, fields, output)
+    save(path, fields, output)
     return Counter(row['automationStatus'] for row in output if row['restaurantId'] in selected)
 
 
-if __name__ == '__main__':
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     selection_args(parser)
-    parser.add_argument('--search-hints', type=Path, default=WORK / 'search_hints_checked.csv')
+    parser.add_argument('--work-dir', type=Path, default=WORK)
+    parser.add_argument('--search-hints', type=Path)
     parser.add_argument('--osm-contacts', type=Path)
     parser.add_argument('--approved-hosts', type=Path)
-    for status, count in sorted(discover(parser.parse_args()).items()):
+    for status, count in sorted(discover(parser.parse_args(argv)).items()):
         print(f'{status}: {count}')
+
+
+if __name__ == '__main__':
+    main()

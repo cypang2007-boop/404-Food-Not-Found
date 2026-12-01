@@ -23,20 +23,21 @@ const store = {
 };
 
 // ---------- auth state (#79, contract §6: fnf_auth = {studentId, token}) ----------
-const AUTH_KEY = "fnf_auth";
+const AUTH_KEY = "food404-session";
 function getAuth() {
- const a = store.get(AUTH_KEY, null);
+ let a;
+ try { a = JSON.parse(sessionStorage.getItem(AUTH_KEY)); } catch { return null; }
  return a && /^\d{8}$/.test(a.studentId || "") && typeof a.token === "string" && a.token ? a : null;
 }
 function currentUser() { const a = getAuth(); return a ? a.studentId : null; }
 function setAuth(studentId, token) {
- store.set(AUTH_KEY, { studentId, token });
+ sessionStorage.setItem(AUTH_KEY, JSON.stringify({ studentId, token }));
  document.dispatchEvent(new CustomEvent("fnf:auth", { detail: { studentId, reason: null } }));
 }
 /** Forget the token. `reason` (e.g. "Your session expired — sign in again") is shown in the sign-in bar. */
 function clearAuth(reason) {
  const had = getAuth();
- store.remove(AUTH_KEY);
+ sessionStorage.removeItem(AUTH_KEY);
  if (had || reason) document.dispatchEvent(new CustomEvent("fnf:auth", { detail: { studentId: null, reason: reason || null, lastId: had ? had.studentId : null } }));
 }
 

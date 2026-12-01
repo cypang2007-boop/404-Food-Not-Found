@@ -1,7 +1,6 @@
 """Discover menu links on reviewed official hosts. No media is written."""
 import argparse
 from collections import Counter
-from html.parser import HTMLParser
 from pathlib import Path
 import re
 import time
@@ -10,7 +9,8 @@ from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from automation_common import (ROOT, WORK, SOCIAL, MULTI_VENUE, MenuLinks, menu_file,
+from automation_common import (ACCESS_CONTROL, ROOT, WORK, SOCIAL, MULTI_VENUE,
+                               MenuLinks, MenuPage, menu_file,
                                blocked, completed, domain, header, matches,
                                norm, now, restaurants, rows, save, select, selection_args)
 
@@ -19,8 +19,12 @@ MENU = re.compile(r'\b(?:menus?|food|dine[- _]?in)\b|\.pdf\b', re.I)
 
 
 class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
+    # Let the default HTTP error handler return the original status and headers.
+    # The standard redirect handler otherwise parses Location before redirect_request.
+    def http_error_302(self, req, fp, code, msg, headers):
         return None
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
 class Fetch:
@@ -46,34 +50,6 @@ class Fetch:
                     response.headers.get_content_charset() or 'utf-8', errors='replace')
         except HTTPError as error:
             return error.code, '', ''
-
-
-class Page(HTMLParser):
-    def __init__(self, source):
-        super().__init__()
-        self.links, self.text, self.anchor = [], [], None
-        self.suppressed, self.scripts = False, False
-        self.feed(source)
-
-    def handle_starttag(self, tag, attrs):
-        if tag in ('script', 'style'):
-            self.suppressed = True
-            self.scripts |= tag == 'script'
-        if tag == 'a':
-            self.anchor = [dict(attrs).get('href') or '', '']
-
-    def handle_endtag(self, tag):
-        if tag in ('script', 'style'):
-            self.suppressed = False
-        if tag == 'a' and self.anchor is not None:
-            self.links.append(self.anchor)
-            self.anchor = None
-
-    def handle_data(self, data):
-        if not self.suppressed:
-            self.text.append(data.strip())
-            if self.anchor is not None:
-                self.anchor[1] += ' ' + data
 
 
 def robots_allows(robot, rules, url):
@@ -133,15 +109,17 @@ def menu_kind(text):
     return 'DINE_IN' if re.search(r'dine[- _]?in', text, re.I) else 'UNKNOWN'
 
 
-def terms_reason(evidence):
+def terms_reason(evidence, require_url=False):
     """Validate the owner's dated review, not the legal meaning of remote terms."""
     if re.search(r'AUTOMATION_PROHIBITED', evidence, re.I):
         return 'Terms evidence: AUTOMATION_PROHIBITED; stop automated access'
     if re.search(r'REPLACE|TODO|TBD', evidence, re.I):
         return 'Terms evidence contains placeholder text'
-    if not (re.search(r'https?://[^\s,]+', evidence, re.I)
-            or 'no terms page found' in evidence):
-        return 'Terms evidence requires an http(s) URL or exact phrase "no terms page found"'
+    if not re.search(r'https?://[^\s,]+', evidence, re.I):
+        if require_url:
+            return 'Terms evidence requires an http(s) URL'
+        if 'no terms page found' not in evidence:
+            return 'Terms evidence requires an http(s) URL or exact phrase "no terms page found"'
     if not re.search(r'\b\d{4}-\d{2}-\d{2}\b', evidence):
         return 'Terms evidence requires a YYYY-MM-DD date'
     return ''
@@ -183,19 +161,24 @@ def inspect(outlet, url, source_kind, approval, fetch, hint_type=''):
             fetch.interval = max(2, robot.crawl_delay(UA) or 0,
                                  rate.seconds / rate.requests if rate and rate.requests else 0)
         code, content_type, html = fetch(url)
+        if code in {301, 302, 303, 307, 308} and hint_type == 'MENU_PDF' and menu_file(url):
+            result.update(menuUrl=url, hintType=hint_type, automationStatus='AUTO_OK',
+                          notes=f'Reviewed direct file hint HTTP {code}. Redirect validation deferred to capture.')
+            return result
         if code != 200:
             result.update(automationStatus='BLOCKED', notes=f'Page HTTP {code}. Redirects require review.')
             return result
         if content_type in {'application/pdf', 'image/jpeg', 'image/png'}:
             result.update(menuUrl=url, menuKind=menu_kind(url), automationStatus='AUTO_OK',
+                          hintType=hint_type,
                           notes=f'Selected direct menu file URL: {url}. Menu type and branch require evidence.')
             return result
         if hint_type == 'MENU_PDF' or menu_file(url):
             result['notes'] = 'Direct menu file hint returned non-file content'
             return result
-        page = Page(html)
-        visible = ' '.join(filter(None, page.text))
-        if re.search(r'captcha|verify (?:that )?you are human|access denied|sign in to continue|log in to continue', visible, re.I):
+        page = MenuPage(html)
+        visible = page.visible_text
+        if ACCESS_CONTROL.search(visible):
             result.update(automationStatus='BLOCKED', notes='Login, CAPTCHA or access control')
             return result
         if (page.scripts and len(visible) < 80 and not page.links

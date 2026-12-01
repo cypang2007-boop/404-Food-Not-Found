@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from math import asin, cos, radians, sin, sqrt
 from pathlib import Path
 import re
+import unicodedata
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,11 +22,49 @@ BLOCKED = ('google.com', 'google.com.my', 'goo.gl', 'googleusercontent.com',
 MULTI_VENUE = 'MULTI_VENUE_MENU_PAGE: select a branch link'
 
 
+ACCESS_CONTROL = re.compile(
+    r'captcha|verify (?:that )?you are human|access denied|sign in to continue|log in to continue', re.I)
+
+
+class MenuPage(HTMLParser):
+    """Read menu links and text outside script and style elements."""
+    def __init__(self, source):
+        super().__init__()
+        self.links, self.text, self.anchor = [], [], None
+        self.suppressed, self.scripts = False, False
+        self.feed(source)
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ('script', 'style'):
+            self.suppressed = True
+            self.scripts |= tag == 'script'
+        if tag == 'a':
+            self.anchor = [dict(attrs).get('href') or '', '']
+
+    def handle_endtag(self, tag):
+        if tag in ('script', 'style'):
+            self.suppressed = False
+        if tag == 'a' and self.anchor is not None:
+            self.links.append(self.anchor)
+            self.anchor = None
+
+    def handle_data(self, data):
+        if not self.suppressed:
+            self.text.append(data.strip())
+            if self.anchor is not None:
+                self.anchor[1] += ' ' + data
+
+    @property
+    def visible_text(self):
+        return ' '.join(filter(None, self.text))
+
+
 def menu_file(url):
     return bool(re.search(r'\.(?:pdf|jpe?g|png)$', urlsplit(url).path, re.I))
 
 
 def exact_label(value):
+    value = unicodedata.normalize('NFKC', value).translate(str.maketrans('‘’“”', "''\"\""))
     return ' '.join(value.split()).casefold()
 
 
@@ -94,9 +133,9 @@ class MenuLinks(HTMLParser):
         return len(anchors | self.menu_pages) > 1 or len(labelled_images) > 1
 
     def select(self, label):
-        return list(dict.fromkeys(f['url'] for f in self.files
-                                 if exact_label(label) in
-                                 [exact_label(v) for v in [f['text'], *f['alts']]]))
+        label = exact_label(label)
+        return [f for f in self.files if label and any(
+            label == exact_label(value) for value in [f['text'], *f['alts']])]
 
 
 def now():

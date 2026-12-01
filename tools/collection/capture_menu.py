@@ -1,6 +1,9 @@
 """Capture reviewed menu URLs into immutable, numbered raw capture folders."""
 import argparse
+from collections import Counter
 import csv
+from datetime import date
+from http.client import HTTPException
 import hashlib
 from io import BytesIO
 from html.parser import HTMLParser
@@ -11,17 +14,26 @@ import shutil
 import subprocess
 import time
 from urllib.error import HTTPError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from automation_common import (ROOT, SOCIAL, WORK, MULTI_VENUE, MenuLinks, menu_file, image_source,
-                               blocked, domain, matches, now)
-from discover_sources import NoRedirect, UA, robots_allows
+from automation_common import (ACCESS_CONTROL, ROOT, SOCIAL, WORK, MULTI_VENUE,
+                               MenuLinks, MenuPage, menu_file, image_source, blocked, domain, matches,
+                               now, rows)
+from discover_sources import NoRedirect, UA, robots_allows, terms_reason
 
 VERSION = '2.0'
 MAX_BYTES = 25 * 1024 * 1024
 MAX_FILES = 30
+REDIRECTS = {301, 302, 303, 307, 308}
+HTML_TYPES = {'text/html', 'application/xhtml+xml'}
+RESTRICTED_URL = re.compile(
+    r'(?:^|[/_.?=&-])(login|signin|sign-in|account|delivery|takeaway|takeout|grabfood|foodpanda|shopeefood)'
+    r'(?:$|[/_.?=&-])', re.I)
+DNS_LABEL = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+DNS_HOST = re.compile(rf'{DNS_LABEL}(?:\.{DNS_LABEL})*', re.I | re.ASCII)
+QUEUE_FIELDS = ('restaurantId', 'sourceUrl', 'reasonCode', 'suggestedAction', 'queuedAt')
 try:
     from PIL import Image
 except ImportError:
@@ -42,10 +54,63 @@ class Client:
             with self.opener.open(Request(url, headers={'User-Agent': UA}), timeout=20) as response:
                 content = response.read(MAX_BYTES + 1)
                 if len(content) > MAX_BYTES:
-                    raise ValueError('response exceeds size limit')
+                    raise CaptureIssue('FILE_TOO_LARGE', f'HTTP {response.status}; response exceeds size limit')
                 return response.status, response.headers.get_content_type(), content
         except HTTPError as error:
-            return error.code, '', b''
+            with error:
+                locations = error.headers.get_all('Location', []) if error.headers else []
+                if 300 <= error.code < 400 and len(locations) == 1:
+                    return error.code, '', b'', locations[0]
+                return error.code, '', b''
+
+
+class CaptureIssue(ValueError):
+    def __init__(self, code, message, status='BLOCKED', action='OWNER_ENQUIRY'):
+        super().__init__(message)
+        self.code, self.status, self.action = code, status, action
+
+
+def cdn_matches(host, pattern):
+    host, pattern = host.lower(), pattern.lower()
+    if pattern.startswith('*.'):
+        label, _, tail = host.partition('.')
+        return tail == pattern[2:] and re.fullmatch(DNS_LABEL, label, re.ASCII) is not None
+    return host == pattern
+
+
+def load_cdn_approvals(path):
+    approvals = []
+    for row in rows(path):
+        pattern = (row.get('hostPattern') or '').strip().lower()
+        if not DNS_HOST.fullmatch(pattern.removeprefix('*.')):
+            continue
+        reason = terms_reason(row.get('termsEvidence') or '', require_url=True)
+        acceptance = (row.get('acceptRobotsUnavailable') or 'NO').strip().upper() or 'NO'
+        approved_date = (row.get('approvedDate') or '').strip()
+        try:
+            valid_date = date.fromisoformat(approved_date).isoformat() == approved_date
+        except ValueError:
+            valid_date = False
+        if not reason and (acceptance not in {'YES', 'NO'} or not valid_date
+                           or not (row.get('approvedBy') or '').strip()):
+            reason = 'CDN approval requires YES/NO, approvedBy and a YYYY-MM-DD approvedDate'
+        row_hash = hashlib.sha256(json.dumps(row, ensure_ascii=False).encode('utf-8')).hexdigest()[:12]
+        approvals.append((pattern, acceptance == 'YES', f'{pattern}:{approved_date}:{row_hash}', reason))
+    return approvals
+
+
+def cdn_approval(host, approvals, diagnostic):
+    matching = [entry for entry in approvals if cdn_matches(host, entry[0])]
+    for _, _, _, reason in matching:
+        if 'AUTOMATION_PROHIBITED' in reason:
+            raise CaptureIssue('AUTOMATION_PROHIBITED', f'{diagnostic}; {reason}', action='NONE_PROHIBITED')
+    specific = [entry for entry in matching if entry[0] == host] or matching
+    if not specific:
+        raise CaptureIssue('CDN_NOT_APPROVED', f'{diagnostic}; CDN host has no approval')
+    if len(specific) != 1 or specific[0][3]:
+        reason = 'Multiple matching approvals' if len(specific) != 1 else specific[0][3]
+        raise CaptureIssue('CDN_APPROVAL_INVALID', f'{diagnostic}; {reason}')
+    return specific[0][1:3]
 
 
 class VisibleText(HTMLParser):
@@ -76,7 +141,7 @@ class VisibleText(HTMLParser):
         if tag in {'script', 'style', 'noscript', 'template'}:
             self.hidden += 1
             self.scripts |= tag == 'script'
-        if tag == 'input' and dict(attrs).get('type', '').lower() == 'password':
+        if tag == 'input' and (attrs.get('type') or '').lower() == 'password':
             self.password = True
 
     def handle_endtag(self, tag):
@@ -116,21 +181,107 @@ def checked_get(fetch, url, robots):
     parts = urlsplit(url)
     origin = f'{parts.scheme}://{parts.netloc}'
     if origin not in robots:
-        code, _, body = fetch.get(origin + '/robots.txt')
+        code, _, body = fetch.get(origin + '/robots.txt')[:3]
         if code != 200 or body.lstrip().startswith(b'<'):
-            raise ValueError(f'robots.txt unavailable HTTP {code}: {origin}')
+            raise CaptureIssue('ORIGIN_ROBOTS_BLOCKED', f'robots.txt unavailable HTTP {code}: {origin}')
         rules = body.decode('utf-8', errors='replace')
         robot = RobotFileParser()
         robot.parse(rules.splitlines())
         robots[origin] = robot, rules
     robot, rules = robots[origin]
     if not robots_allows(robot, rules, url):
-        raise ValueError(f'robots.txt disallows {url}')
+        raise CaptureIssue('ORIGIN_ROBOTS_DISALLOWED', f'robots.txt disallows {url}')
+    apply_robot_delay(fetch, robot)
+    return fetch.get(url)
+
+
+def apply_robot_delay(fetch, robot):
     if hasattr(fetch, 'interval'):
         rate = robot.request_rate(UA)
         fetch.interval = max(fetch.interval, 2, robot.crawl_delay(UA) or 0,
                              rate.seconds / rate.requests if rate and rate.requests else 0)
-    return fetch.get(url)
+
+
+def http_details(url, response):
+    code = response[0]
+    if not 300 <= code < 400:
+        return f'HTTP {code}', ''
+    location = response[3] if len(response) > 3 else ''
+    try:
+        target = urljoin(url, location) if location else ''
+        host = urlsplit(target).hostname or ''
+    except ValueError:
+        target, host = '', ''
+    host = host if DNS_HOST.fullmatch(host) else 'unavailable'
+    return f'HTTP {code}; Location host {host}', target
+
+
+def cdn_robots_status(fetch, url, accept_unavailable, diagnostic):
+    parts = urlsplit(url)
+    try:
+        code, kind, body = fetch.get(f'https://{parts.netloc}/robots.txt')[:3]
+        if code in {404, 410}:
+            return 'NO_ROBOTS'
+        if 400 <= code < 500:
+            if accept_unavailable:
+                return 'ROBOTS_UNAVAILABLE'
+            raise CaptureIssue('ROBOTS_UNAVAILABLE', f'{diagnostic}; CDN robots HTTP {code} requires explicit acceptance')
+        if code == 200 and kind not in HTML_TYPES:
+            rules = body.decode('utf-8-sig')
+            directives = [line.split('#', 1)[0].strip() for line in rules.splitlines()]
+            syntax_ok = all(not line or re.fullmatch(r'[a-z][a-z-]*[\t ]*:[\t ]*.*', line, re.I)
+                            for line in directives)
+            known_directive = any(re.match(r'(user-agent|sitemap)[\t ]*:\s*\S', line, re.I)
+                                  for line in directives)
+            if syntax_ok and (known_directive or not any(directives)) and not re.search(
+                    r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', rules):
+                robot = RobotFileParser()
+                robot.parse(rules.splitlines())
+                if not robots_allows(robot, rules, url):
+                    raise CaptureIssue('CDN_ROBOTS_DISALLOWED', f'{diagnostic}; CDN robots.txt disallows the file')
+                apply_robot_delay(fetch, robot)
+                return 'ALLOWED'
+        failure = f'HTTP {code} or malformed rules'
+    except CaptureIssue as issue:
+        if issue.code != 'FILE_TOO_LARGE':
+            raise
+        failure = str(issue)
+    except (OSError, ValueError, HTTPException) as error:
+        failure = type(error).__name__
+    raise CaptureIssue('CDN_ROBOTS_BLOCKED', f'{diagnostic}; CDN robots blocked ({failure})')
+
+
+def follow_file_redirect(fetch, url, response, approvals):
+    diagnostic, target = http_details(url, response)
+    diagnostic = 'Menu ' + diagnostic
+    original, target_parts = urlsplit(url), urlsplit(target)
+    host = domain(target)
+    location = response[3] if len(response) > 3 else ''
+    if (response[0] not in REDIRECTS or not host or target_parts.scheme != 'https'
+            or target_parts.username is not None or target_parts.password is not None
+            or re.search(r'[\s\\\x00-\x1f\x7f]', location)
+            or host == domain(url) or blocked(host) or matches(host, SOCIAL)
+            or RESTRICTED_URL.search(unquote(target))
+            or not menu_file(url) or original.path.rsplit('/', 1)[-1] != target_parts.path.rsplit('/', 1)[-1]
+            or Counter(filter(None, target_parts.query.split('&'))) - Counter(filter(None, original.query.split('&')))):
+        raise CaptureIssue('REDIRECT_NOT_ALLOWED', f'{diagnostic}; redirect requires review')
+    accept_unavailable, approval_ref = cdn_approval(host, approvals, diagnostic)
+    robots_status = cdn_robots_status(fetch, target, accept_unavailable, diagnostic)
+    final_url = target.split('#', 1)[0]
+    try:
+        final_response = fetch.get(final_url)
+    except CaptureIssue as issue:
+        raise CaptureIssue(issue.code, f'{diagnostic}; CDN {issue}') from issue
+    except (OSError, ValueError, HTTPException) as error:
+        raise CaptureIssue('CDN_FETCH_FAILED', f'{diagnostic}; CDN file fetch failed ({type(error).__name__})') from error
+    if 300 <= final_response[0] < 400:
+        next_status, _ = http_details(final_url, final_response)
+        raise CaptureIssue('SECOND_REDIRECT', f'{diagnostic}; CDN {next_status}; second hop blocked')
+    metadata = dict(originalUrl=url, finalUrl=final_url,
+                    redirectChain=[dict(url=url, status=response[0], locationHost=host)],
+                    originRobotsStatus='ALLOWED', cdnRobotsStatus=robots_status,
+                    cdnHost=host, cdnApprovalRef=approval_ref)
+    return final_response, metadata
 
 
 def capture_index(target, rid):
@@ -138,7 +289,7 @@ def capture_index(target, rid):
     if not path.exists():
         return dict(restaurantId=rid, captures=[])
     index = json.loads(path.read_text(encoding='utf-8'))
-    if index.get('restaurantId') != rid:
+    if not isinstance(index, dict) or index.get('restaurantId') != rid:
         raise ValueError('Capture index restaurantId mismatch')
     if 'captures' not in index:
         # Retain legacy manifest fields and originals while exposing the new index.
@@ -173,16 +324,28 @@ def save_capture(row, raw, assets, method, robots_status, notes):
     menu = target / 'menu'
     if target.resolve() != target or menu.resolve() != menu:
         raise ValueError('Unsafe raw/menu directory')
-    index = capture_index(target, rid)
-    files = [dict(name=name, sha256=hashlib.sha256(body).hexdigest(), **metadata)
-             for name, body, metadata in assets]
+    try:
+        index = capture_index(target, rid)
+        previous = [(int(entry['captureId']), [file['sha256'] for file in entry['files']
+                                              if not file.get('derivedFrom')])
+                    for entry in index['captures']]
+    except (ValueError, LookupError, TypeError, AttributeError) as error:
+        raise CaptureIssue('INVALID_CAPTURE_INDEX', f'Invalid capture index: {error}') from error
+    retrieved_at = now()
+    files = []
+    for name, body, metadata in assets:
+        original_url = metadata['sourceUrl']
+        provenance = dict(originalUrl=original_url, finalUrl=original_url, redirectChain=[],
+                          retrievedAt=retrieved_at, originRobotsStatus=robots_status,
+                          cdnRobotsStatus='', cdnHost='', cdnApprovalRef='', captureMethod=method)
+        provenance.update(metadata)
+        files.append(dict(name=name, sha256=hashlib.sha256(body).hexdigest(), **provenance))
     # Compare source content only; timestamps and rasteriser availability are not changes.
     signature = [f['sha256'] for f in files]
-    if any(signature == [f['sha256'] for f in entry['files'] if not f.get('derivedFrom')]
-           for entry in index['captures']):
+    if any(signature == hashes for _, hashes in previous):
         return 'CAPTURED', 'Unchanged content; nothing added'
     menu.mkdir(parents=True, exist_ok=True)
-    number = max([int(c['captureId']) for c in index['captures']] or [0]) + 1
+    number = max((number for number, _ in previous), default=0) + 1
     while (menu / f'capture_{number:03d}').exists():
         number += 1
     folder = menu / f'capture_{number:03d}'
@@ -209,8 +372,8 @@ def save_capture(row, raw, assets, method, robots_status, notes):
             if result.returncode or not pages:
                 notes.append('PDF rasterisation failed; PDF retained.')
             for page in pages:
-                files.append(dict(name=page.name, sha256=hashlib.sha256(page.read_bytes()).hexdigest(),
-                                  contentType='image/png', sourceUrl=file['sourceUrl'],
+                files.append(dict(file, name=page.name, sha256=hashlib.sha256(page.read_bytes()).hexdigest(),
+                                  contentType='image/png',
                                   derivedFrom=file['name']))
         except (OSError, subprocess.SubprocessError):
             notes.append('PDF rasterisation failed; PDF retained.')
@@ -218,7 +381,7 @@ def save_capture(row, raw, assets, method, robots_status, notes):
     if not allowed:
         notes.append(row['menuKind'] + ': refused for extraction until dine-in evidence is supplied.')
     manifest = dict(restaurantId=rid, captureId=f'{number:03d}',
-                    folder=folder.relative_to(target).as_posix(), retrievedAt=now(),
+                    folder=folder.relative_to(target).as_posix(), retrievedAt=retrieved_at,
                     sourceUrl=row['sourceUrl'], menuUrl=row.get('menuUrl', row['sourceUrl']),
                     menuKind=row['menuKind'], robotsStatus=robots_status, captureMethod=method,
                     branchApplicability=row.get('branchApplicability', 'UNCONFIRMED'),
@@ -267,137 +430,210 @@ def register_local(directory, restaurant_id, source_url, menu_kind, raw=None,
                         ['Owner browser save; no automated access; robots check not required.'])
 
 
-def capture(row, raw, allow_unknown=False, fetch=None, link_text=None):
+def access_control(body):
+    html = body.decode('utf-8', errors='replace')
+    page = VisibleText()
+    page.feed(html)
+    return page.password or ACCESS_CONTROL.search(MenuPage(html).visible_text)
+
+
+def needs_browser(page, visible, assets):
+    return len(visible) < 80 and len(assets) < 2 and (
+        page.script_count >= 3 or re.search(r'enable javascript|requires javascript', visible, re.I)
+        or (page.scripts and not assets))
+
+
+def capture_file(row, raw, fetch, response, redirect_eligible, approvals, allow_unknown, notes,
+                 selected=False, reference_host=''):
+    url = row['menuUrl']
+    original_response = response
+    metadata = dict(sourceUrl=url)
+    redirected = 300 <= response[0] < 400 and redirect_eligible
+    if redirected:
+        response, provenance = follow_file_redirect(fetch, url, response, approvals)
+        metadata.update(provenance)
+    elif reference_host:
+        metadata.update(cdnHost=reference_host, cdnRobotsStatus='ALLOWED')
+    code, kind, body = response[:3]
+    diagnostic, _ = http_details(metadata.get('finalUrl', url), response)
+    if redirected:
+        origin_status, _ = http_details(url, original_response)
+        diagnostic = f'{origin_status}; CDN {diagnostic}'
+    actual_type, ext = media_type(body)
+    if code in {401, 403} or (kind in HTML_TYPES or body.lstrip().startswith(b'<')) and access_control(body):
+        raise CaptureIssue('ACCESS_CONTROL', f'Login or access control detected ({diagnostic})')
+    if code != 200:
+        if 300 <= code < 400:
+            reason_code = 'REDIRECT_NOT_ALLOWED'
+        else:
+            reason_code = f'HTTP_{code}'
+        raise CaptureIssue(reason_code, f'Menu {diagnostic}; file not collected',
+                           status='NEEDS_HUMAN' if selected and not redirected and not 300 <= code < 400 else 'BLOCKED')
+    if not ext or kind != actual_type or len(body) > MAX_BYTES or (redirected and
+            Path(urlsplit(url).path).suffix.lower().removeprefix('.').replace('jpeg', 'jpg') != ext):
+        message = ('Selected link did not return a supported menu file' if selected
+                   else 'Direct menu file URL returned HTML; no page assets collected' if kind in HTML_TYPES
+                   else f'Unsupported or invalid content type {kind}')
+        raise CaptureIssue('UNSUPPORTED_FILE', f'{message} ({diagnostic})',
+                           status='BLOCKED' if redirected else 'NEEDS_HUMAN')
+    if ext != 'pdf' and (selected or redirected) and not usable_image(body):
+        raise CaptureIssue('INVALID_IMAGE', f'Menu image is too small or invalid ({diagnostic})',
+                           status='BLOCKED' if redirected else 'NEEDS_HUMAN')
+    if row['menuKind'] == 'UNKNOWN' and not allow_unknown:
+        message = ('Selected branch file requires menu-kind review; use --allow-unknown for diagnostic capture'
+                   if selected else 'Menu kind is not permitted')
+        raise CaptureIssue('MENU_KIND_REVIEW', message, status='SKIPPED')
+    metadata['contentType'] = kind
+    return save_capture(row, raw, [(f'01.{ext}', body, metadata)], 'AUTO_FETCH',
+                        metadata.get('cdnRobotsStatus', 'ALLOWED'), notes)
+
+
+def capture(row, raw, allow_unknown=False, fetch=None, link_text=None, cdn_approvals=()):
+    try:
+        return capture_row(row, raw, allow_unknown, fetch or Client(), link_text, cdn_approvals)
+    except CaptureIssue as issue:
+        return issue.status, str(issue)
+    except (OSError, ValueError, HTTPException, subprocess.SubprocessError) as error:
+        return 'NEEDS_HUMAN', str(error)
+
+
+def capture_row(row, raw, allow_unknown, fetch, link_text, approvals, asset_failure=None):
+    row_notes = row.get('notes') or ''
+    if (row.get('automationStatus') == 'AUTOMATION_PROHIBITED'
+            or re.search(r'AUTOMATION_PROHIBITED', row_notes, re.I)):
+        raise CaptureIssue('AUTOMATION_PROHIBITED', 'Terms evidence: AUTOMATION_PROHIBITED',
+                           status='SKIPPED', action='NONE_PROHIBITED')
     selectable = (row.get('automationStatus') == 'NEEDS_HUMAN'
-                  and row.get('notes', '').startswith(MULTI_VENUE))
+                  and row_notes.startswith(MULTI_VENUE))
     if row.get('automationStatus') != 'AUTO_OK' and not selectable:
-        return 'SKIPPED', 'Source is not AUTO_OK'
+        raise CaptureIssue('SOURCE_NOT_APPROVED', 'Source is not AUTO_OK', status='SKIPPED')
     if row.get('menuKind') not in {'DINE_IN', 'UNKNOWN'}:
-        return 'SKIPPED', 'Menu kind is not permitted'
-    rid, source, url = row.get('restaurantId', ''), row.get('sourceUrl', ''), row.get('menuUrl', '')
+        raise CaptureIssue('MENU_KIND_REVIEW', 'Menu kind is not permitted', status='SKIPPED')
+    rid, source, url = (row.get(field) or '' for field in ('restaurantId', 'sourceUrl', 'menuUrl'))
     if not re.fullmatch(r'[RT]\d{5}', rid):
-        return 'BLOCKED', 'Invalid restaurantId'
+        raise CaptureIssue('INVALID_RESTAURANT_ID', 'Invalid restaurantId')
     source_host, host = domain(source), domain(url)
     if (not host or host != source_host or blocked(host) or matches(host, SOCIAL)
             or urlsplit(source).scheme != urlsplit(url).scheme
             or urlsplit(source).netloc != urlsplit(url).netloc):
-        return 'BLOCKED', 'Menu URL must use the reviewed official origin'
-    if re.search(r'(?:^|[/_.?=&-])(login|signin|sign-in|account|delivery|takeaway|takeout|grabfood|foodpanda|shopeefood)(?:$|[/_.?=&-])', url, re.I):
-        return 'BLOCKED', 'URL indicates login or delivery'
+        raise CaptureIssue('UNAPPROVED_ORIGIN', 'Menu URL must use the reviewed official origin')
+    if RESTRICTED_URL.search(unquote(url)):
+        raise CaptureIssue('ACCESS_CONTROL', 'URL indicates login or delivery')
     raw = Path(raw).resolve()
     if raw.is_relative_to((ROOT / 'data').resolve()):
-        return 'BLOCKED', 'Raw directory cannot be inside data/'
+        raise CaptureIssue('UNSAFE_OUTPUT', 'Raw directory cannot be inside data/')
     target = (raw / rid).resolve()
     if not target.is_relative_to(raw):
-        return 'BLOCKED', 'Unsafe raw path'
-    fetch = fetch or Client()
-    try:
-        robots = {}
+        raise CaptureIssue('UNSAFE_OUTPUT', 'Unsafe raw path')
+    robots = {}
+    response = checked_get(fetch, url, robots)
+    code, content_type, body = response[:3]
+    direct_hint = row.get('hintType') == 'MENU_PDF' and not selectable
+    if code != 200 or content_type not in HTML_TYPES or direct_hint or menu_file(url):
+        return capture_file(row, raw, fetch, response, direct_hint, approvals, allow_unknown,
+                            [f'Selected direct menu file URL: {url}'])
+
+    notes, assets = [], []
+    html = body.decode('utf-8', errors='replace')
+    page = VisibleText()
+    page.feed(html)
+    visible = '\n'.join(page.text)
+    if page.password or ACCESS_CONTROL.search(MenuPage(html).visible_text):
+        raise CaptureIssue('ACCESS_CONTROL', 'Login or access control detected')
+    links = MenuLinks(html)
+    risky = (row.get('branchApplicability', 'UNCONFIRMED') == 'UNCONFIRMED'
+             or links.multiple_menus or selectable)
+    if not link_text and risky:
+        raise CaptureIssue('LINK_SELECTION_REQUIRED', MULTI_VENUE, status='NEEDS_HUMAN')
+    if link_text:
+        selected = links.select(link_text)
+        if not selected and needs_browser(page, visible, links.files):
+            raise CaptureIssue('JAVASCRIPT_REQUIRED', 'Menu label unavailable in static HTML; JavaScript rendering required',
+                               status='NEEDS_BROWSER', action='OWNER_BROWSER_SAVE')
+        if len(selected) != 1:
+            raise CaptureIssue('LINK_LABEL_MISSING_OR_AMBIGUOUS', MULTI_VENUE + ': exact label missing or ambiguous',
+                               status='NEEDS_HUMAN', action='OWNER_BROWSER_SAVE')
+        selected_url = urljoin(url, selected[0]['url']).split('#', 1)[0]
+        selected_host = domain(selected_url)
+        if not selected_host or blocked(selected_host) or matches(selected_host, SOCIAL):
+            raise CaptureIssue('INVALID_LINK_URL', 'Selected file URL is invalid or blocked')
+        if RESTRICTED_URL.search(unquote(selected_url)):
+            raise CaptureIssue('ACCESS_CONTROL', 'Selected URL indicates login or delivery')
+        same_origin = urlsplit(selected_url)[:2] == urlsplit(url)[:2]
         try:
-            code, content_type, body = checked_get(fetch, url, robots)
-        except ValueError as error:
-            return 'BLOCKED', str(error)
-        if code != 200:
-            return 'BLOCKED', f'Menu HTTP {code}; redirects require review'
-        assets, notes = [], []
-        if content_type in ('text/html', 'application/xhtml+xml'):
-            if row.get('hintType') == 'MENU_PDF' or menu_file(url):
-                return 'NEEDS_HUMAN', 'Direct menu file URL returned HTML; no page assets collected'
-            html = body.decode('utf-8', errors='replace')
-            page = VisibleText()
-            page.feed(html)
-            visible = '\n'.join(page.text)
-            if page.password or re.search(r'captcha|verify (?:that )?you are human|access denied|sign in to continue|log in to continue', html, re.I):
-                return 'BLOCKED', 'Login or access control detected'
-            links = MenuLinks(html)
-            risky = (row.get('branchApplicability', 'UNCONFIRMED') == 'UNCONFIRMED'
-                     or links.multiple_menus or selectable)
-            if not link_text and risky:
-                return 'NEEDS_HUMAN', MULTI_VENUE
-            if link_text:
-                selected = links.select(link_text)
-                if len(selected) != 1:
-                    return 'NEEDS_HUMAN', MULTI_VENUE + ': exact label missing or ambiguous'
-                selected_url = urljoin(url, selected[0]).split('#', 1)[0]
-                selected_host = domain(selected_url)
-                if not selected_host or blocked(selected_host) or matches(selected_host, SOCIAL):
-                    return 'BLOCKED', 'Selected file URL is invalid or blocked'
-                code, kind, data = checked_get(fetch, selected_url, robots)
-                actual_type, ext = media_type(data)
-                if code != 200 or not ext or kind != actual_type:
-                    return 'NEEDS_HUMAN', 'Selected link did not return a supported menu file'
-                if ext != 'pdf' and not usable_image(data):
-                    return 'NEEDS_HUMAN', 'Selected menu image is too small or invalid'
-                selected_row = dict(row, menuUrl=selected_url)
-                if risky:
-                    selected_row.update(menuKind='UNKNOWN', branchApplicability='UNCONFIRMED')
-                if selected_row['menuKind'] == 'UNKNOWN' and not allow_unknown:
-                    return 'SKIPPED', 'Selected branch file requires menu-kind review; use --allow-unknown for diagnostic capture'
-                metadata = dict(contentType=kind, sourceUrl=selected_url)
-                if selected_host != host:
-                    metadata['cdnHost'] = selected_host
-                    notes.append(f'Page-referenced file host (cdnHost): {selected_host}')
-                notes.append(f'Selected link text: {link_text}; URL: {selected_url}; menu page: {url}')
-                return save_capture(selected_row, raw, [(f'01.{ext}', data, metadata)],
-                                    'AUTO_FETCH', 'ALLOWED', notes)
-            if row['menuKind'] == 'UNKNOWN' and not allow_unknown:
-                return 'SKIPPED', 'Menu kind is not permitted'
-            seen = set()
-            for reference in page.assets:
-                asset_url = urljoin(url, reference).split('#', 1)[0]
-                asset_host = domain(asset_url)
-                if (not asset_host or blocked(asset_host) or matches(asset_host, SOCIAL)
-                        or asset_url in seen):
-                    continue
-                # Only exact file references parsed from this reviewed menu page qualify.
-                # A cross-origin reference grants no permission to other URLs on that host.
-                seen.add(asset_url)
-                try:
-                    status, kind, data = checked_get(fetch, asset_url, robots)
-                except (OSError, ValueError) as error:
-                    notes.append(f'Skipped {asset_url}: {error}')
-                    continue
-                actual_type, ext = media_type(data)
-                if status != 200 or not ext or kind != actual_type:
-                    notes.append(f'Skipped invalid/unsupported asset: {asset_url}')
-                    continue
-                if ext != 'pdf' and not usable_image(data):
-                    continue
-                metadata = dict(contentType=actual_type, sourceUrl=asset_url)
-                if asset_host != host:
-                    metadata['cdnHost'] = asset_host
-                    notes.append(f'Page-referenced file host (cdnHost): {asset_host}')
-                assets.append((f'{len(assets)+1:02d}.{ext}', data, metadata))
-                if len(assets) == MAX_FILES - 2:
-                    notes.append('30 file capture limit reached (including HTML and text).')
-                    break
-            if len(visible) < 80 and len(assets) < 2 and (
-                    page.script_count >= 3 or re.search(r'enable javascript|requires javascript', visible, re.I)
-                    or (page.scripts and not assets)):
-                return 'NEEDS_BROWSER', 'Little visible text, few usable assets; JavaScript rendering required'
-            assets += [('source.html', body, dict(contentType=content_type, sourceUrl=url)),
-                       ('source.txt', visible.encode('utf-8'), dict(contentType='text/plain', sourceUrl=url))]
-        else:
-            actual_type, ext = media_type(body)
-            if not ext or content_type != actual_type:
-                return 'NEEDS_HUMAN', f'Unsupported or invalid content type {content_type}'
-            if row['menuKind'] == 'UNKNOWN' and not allow_unknown:
-                return 'SKIPPED', 'Menu kind is not permitted'
-            notes.append(f'Selected direct menu file URL: {url}')
-            assets.append((f'01.{ext}', body, dict(contentType=content_type, sourceUrl=url)))
-        return save_capture(row, raw, assets, 'AUTO_FETCH', 'ALLOWED', notes)
-    except (OSError, ValueError, subprocess.SubprocessError) as error:
-        return 'NEEDS_HUMAN', str(error)
+            response = checked_get(fetch, selected_url, robots)
+        except CaptureIssue as issue:
+            if not same_origin:
+                issue.status = 'NEEDS_HUMAN'
+            raise
+        selected_row = dict(row, menuUrl=selected_url)
+        if risky:
+            selected_row.update(menuKind='UNKNOWN', branchApplicability='UNCONFIRMED')
+        notes.append(f'Selected link text: {link_text}; URL: {selected_url}; menu page: {url}')
+        reference_host = '' if selected_host == host else selected_host
+        if reference_host:
+            notes.append(f'Page-referenced file host (cdnHost): {reference_host}')
+        return capture_file(selected_row, raw, fetch, response, same_origin and selected[0]['anchor'],
+                            approvals, allow_unknown, notes, selected=True, reference_host=reference_host)
+    if row['menuKind'] == 'UNKNOWN' and not allow_unknown:
+        raise CaptureIssue('MENU_KIND_REVIEW', 'Menu kind is not permitted', status='SKIPPED')
+
+    seen = set()
+    for reference in page.assets:
+        asset_url = urljoin(url, reference).split('#', 1)[0]
+        asset_host = domain(asset_url)
+        if not asset_host or blocked(asset_host) or matches(asset_host, SOCIAL) or asset_url in seen:
+            continue
+        # Only exact file references parsed from this reviewed menu page qualify.
+        seen.add(asset_url)
+        try:
+            if RESTRICTED_URL.search(unquote(asset_url)):
+                raise CaptureIssue('ACCESS_CONTROL', 'Asset URL indicates login or delivery')
+            response = checked_get(fetch, asset_url, robots)
+            status, kind, data = response[:3]
+            actual_type, ext = media_type(data)
+            if status != 200:
+                diagnostic, _ = http_details(asset_url, response)
+                reason = 'REDIRECT_NOT_ALLOWED' if 300 <= status < 400 else f'HTTP_{status}'
+                raise CaptureIssue(reason, diagnostic)
+            if not ext or kind != actual_type:
+                reason = 'ACCESS_CONTROL' if kind in HTML_TYPES and access_control(data) else 'UNSUPPORTED_FILE'
+                raise CaptureIssue(reason, 'Invalid/unsupported asset (HTTP 200)')
+            if ext != 'pdf' and not usable_image(data):
+                raise CaptureIssue('INVALID_IMAGE', 'Asset image is too small or invalid (HTTP 200)')
+        except (OSError, ValueError, HTTPException) as error:
+            notes.append(f'Skipped {asset_url}: {error}')
+            if asset_failure:
+                issue = error if isinstance(error, CaptureIssue) else CaptureIssue('FETCH_FAILED', str(error))
+                asset_failure(asset_url, issue)
+            continue
+        metadata = dict(contentType=actual_type, sourceUrl=asset_url)
+        if asset_host != host:
+            metadata.update(cdnHost=asset_host, cdnRobotsStatus='ALLOWED')
+            notes.append(f'Page-referenced file host (cdnHost): {asset_host}')
+        assets.append((f'{len(assets)+1:02d}.{ext}', data, metadata))
+        if len(assets) == MAX_FILES - 2:
+            notes.append('30 file capture limit reached (including HTML and text).')
+            break
+    if needs_browser(page, visible, assets):
+        raise CaptureIssue('JAVASCRIPT_REQUIRED', 'Little visible text, few usable assets; JavaScript rendering required',
+                           status='NEEDS_BROWSER', action='OWNER_BROWSER_SAVE')
+    assets += [('source.html', body, dict(contentType=content_type, sourceUrl=url)),
+               ('source.txt', visible.encode('utf-8'), dict(contentType='text/plain', sourceUrl=url))]
+    return save_capture(row, raw, assets, 'AUTO_FETCH', 'ALLOWED', notes)
 
 
 def run(log=None, raw=None, allow_unknown=False, fetch=None, ids=None, menu_url=None,
-        link_text=None, work_dir=None):
-    work_dir = Path(work_dir or WORK).resolve()
+        link_text=None, work_dir=None, approved_cdn_hosts=None):
+    work_dir = Path(work_dir or (Path(log).parent if log else WORK)).resolve()
     log = Path(log or work_dir / 'source_log.csv').resolve()
     raw = Path(raw or ROOT / 'raw')
     data_dir = (ROOT / 'data').resolve()
-    if log.is_relative_to(data_dir) or Path(raw).resolve().is_relative_to(data_dir):
-        raise ValueError('source log and raw directory must be outside data/')
+    queue_path = work_dir / 'fallback_queue.csv'
+    if any(path.is_relative_to(data_dir) for path in (log, raw.resolve(), work_dir, queue_path.resolve())):
+        raise ValueError('Source log, raw and fallback queue must be outside data/')
+    if queue_path.resolve() == log:
+        raise ValueError('Source log and fallback queue must use different files')
     with Path(log).open(newline='', encoding='utf-8-sig') as stream:
         reader = csv.DictReader(stream)
         fields = reader.fieldnames
@@ -411,12 +647,44 @@ def run(log=None, raw=None, allow_unknown=False, fetch=None, ids=None, menu_url=
     ids = {rid for token in ids or [] for rid in token.split(',')}
     if any(not re.fullmatch(r'[RT]\d{5}', rid) for rid in ids):
         raise ValueError('Invalid --ids restaurantId')
+    approvals = load_cdn_approvals(approved_cdn_hosts)
+    queued = {(row.get('restaurantId', ''), row.get('sourceUrl', ''), row.get('reasonCode', ''))
+              for row in rows(queue_path)}
+
+    def queue_failure(rid, url, issue):
+        key = rid or '', url or '', issue.code
+        if key in queued:
+            return
+        work_dir.mkdir(parents=True, exist_ok=True)
+        new_file = not queue_path.exists() or queue_path.stat().st_size == 0
+        with queue_path.open('a', newline='', encoding='utf-8') as output:
+            writer = csv.writer(output)
+            if new_file:
+                writer.writerow(QUEUE_FIELDS)
+            writer.writerow((*key, issue.action, now()))
+        queued.add(key)
+
     selected = []
     for row in records:
         if (ids and row.get('restaurantId') not in ids) or (menu_url and row.get('menuUrl') != menu_url):
             continue
         selected.append(row)
-        status, reason = capture(row, raw, allow_unknown, fetch, link_text)
+        rid, source = row.get('restaurantId'), row.get('sourceUrl')
+        asset_issues = []
+        try:
+            status, reason = capture_row(row, raw, allow_unknown, fetch, link_text, approvals,
+                                         lambda url, issue: asset_issues.append((url, issue)))
+        except (OSError, ValueError, HTTPException, subprocess.SubprocessError) as error:
+            issue = error if isinstance(error, CaptureIssue) else CaptureIssue(
+                'CAPTURE_FAILED', str(error), status='NEEDS_HUMAN')
+            status, reason = issue.status, str(issue)
+            if (issue.code == 'SOURCE_NOT_APPROVED' and (row.get('captureStatus') or '').startswith(
+                    ('NEEDS_HUMAN:', 'NEEDS_BROWSER:'))):
+                # Preserve the previous outcome when capture itself marked the source for review.
+                continue
+            queue_failure(rid, source, issue)
+        for asset_url, issue in asset_issues:
+            queue_failure(rid, asset_url, issue)
         if status in {'NEEDS_BROWSER', 'NEEDS_HUMAN'}:
             row['automationStatus'] = status
             row['notes'] = reason
@@ -426,7 +694,7 @@ def run(log=None, raw=None, allow_unknown=False, fetch=None, ids=None, menu_url=
         # Persist progress after each outlet so an interruption can resume.
         temp = Path(log).with_suffix('.capture.tmp')
         with temp.open('w', newline='', encoding='utf-8') as output:
-            writer = csv.DictWriter(output, fields)
+            writer = csv.DictWriter(output, fields, extrasaction='ignore')
             writer.writeheader()
             writer.writerows(records)
         temp.replace(log)
@@ -437,6 +705,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--work-dir', type=Path, default=WORK)
     parser.add_argument('--source-log', type=Path)
+    parser.add_argument('--approved-cdn-hosts', type=Path)
     parser.add_argument('--ids', nargs='+')
     parser.add_argument('--menu-url')
     parser.add_argument('--link-text')
@@ -456,7 +725,8 @@ def main(argv=None):
                                   args.menu_kind, args.raw, args.branch_applicability))
         else:
             for row in run(args.source_log, args.raw, args.allow_unknown, ids=args.ids,
-                           menu_url=args.menu_url, link_text=args.link_text, work_dir=args.work_dir):
+                           menu_url=args.menu_url, link_text=args.link_text, work_dir=args.work_dir,
+                           approved_cdn_hosts=args.approved_cdn_hosts):
                 print(row['restaurantId'], row.get('captureStatus', ''))
     except (OSError, ValueError, csv.Error) as error:
         parser.exit(1, f'Capture failed: {error}\n')

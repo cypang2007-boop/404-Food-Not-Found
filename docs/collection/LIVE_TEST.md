@@ -1,71 +1,82 @@
-# R01148 live test — Git Bash, repository root
+# R01148 Jake’s Damansara CDN pilot
 
-Python 3.11+ (`py`); no installs, data edits, commits/pushes. Live unverified.
+Run these steps as the owner from the repository root in Git Bash with Python 3.11. The pilot covers only the Damansara PDF linked from the official menus page.
 
-**1. Review evidence in your browser.** Open https://www.jakes.com.my/menus, copy the link address of **“Jake's Damansara”** and use it as a `MENU_PDF` hint, **or use the MENU_PAGE/--link-text route below**. Check identity/address, robots and footer terms. Accepted: robots allows and dated terms do not forbid automation, or dated exact phrase `no terms page found`. Explicit prohibition means stop and record `AUTOMATION_PROHIBITED`.
+## 1. Review the source and provider terms
+
+In your browser, verify the outlet name and Damansara address, the official menus page, and the exact **Jake’s Damansara** link shown below. Read the official origin’s terms and `https://www.jakes.com.my/robots.txt`. Read the Wix Terms of Use and record the URL and date of your review. Continue with `PERMITTED` only if your review permits the automated file request and you accept the documented CDN robots unavailability. For a prohibition in either set of terms, choose `AUTOMATION_PROHIBITED` and leave the CDN approval CSV header-only. Capture will record that queue outcome without a request.
 
 ```bash
 mkdir -p collection_work
 export T=$(mktemp -d collection_work/live-R01148.XXXXXX)
-D=$(date -I)
+export PDF_URL='https://www.jakes.com.my/_files/ugd/90cf4c_f765f633b28347b98e123c738af6c67f.pdf'
 sha256sum data/restaurants.txt
 find data -type f -print0 | sort -z | xargs -0 sha256sum > "$T/data.before"
-cat > "$T/approved_hosts.csv" <<EOF
-restaurantId,hostname,officialEvidence,termsEvidence,robotsCheckedAt,robotsResult,robotsEvidence
-R01148,www.jakes.com.my,"$D https://www.jakes.com.my/ official name and Damansara address matched","REPLACE with dated terms URL and no-prohibition finding OR dated no terms page found",$D,ALLOWED_GENERIC_CRAWLERS,https://www.jakes.com.my/robots.txt
-EOF
-cat > "$T/search_hints.csv" <<EOF
-restaurantId,url,hintType,query,evidence,confidence,searchedAt
-R01148,https://www.jakes.com.my/menus,MENU_PAGE,Jakes official menu,Official page links Jakes Damansara PDF,HIGH,$D
-EOF
-notepad.exe "$T/approved_hosts.csv"
+cp docs/collection/templates/approved_cdn_hosts.csv "$T/approved_cdn_hosts.csv"
+read -r -p 'Enter PERMITTED or AUTOMATION_PROHIBITED: ' DECISION
+export DECISION
+if [ "$DECISION" = PERMITTED ]; then
+  read -r -p 'Enter dated official-origin terms evidence: ' ORIGIN_TERMS
+  export ORIGIN_TERMS
+  notepad.exe "$T/approved_cdn_hosts.csv"
+fi
 ```
 
-Edit evidence to observations; quote commas. `termsEvidence` requires a YYYY-MM-DD date plus http(s) URL or exact `no terms page found`; REPLACE/TODO/TBD and AUTOMATION_PROHIBITED are rejected. First four columns drive approval; extra columns retain robots evidence. Verify HIGH hint. Expected: two reviewed CSVs; no placeholders. Robots/approval are rechecked.
+For `PERMITTED`, enter one CSV row with `hostPattern=*.filesusr.com`, `platform=Wix`, the actual Wix Terms of Use URL in `termsUrl`, your dated reading and permission basis in `termsEvidence`, `acceptRobotsUnavailable=YES`, your name in `approvedBy`, and your approval date in `approvedDate`. `termsEvidence` must include the actual HTTP(S) URL and a `YYYY-MM-DD` date. Quote any values containing commas. Enter the official-origin evidence with its own URL and date, or the exact phrase `no terms page found` and date if applicable.
 
-**2. Discovery (R01148 only).** Fresh `$T` preserves shared logs.
+## 2. Capture the one reviewed PDF hint
+
+Create the single review row from the verified link and do the live fetch through the capture CLI. The row remains `UNKNOWN` and `UNCONFIRMED` for downstream extraction.
 
 ```bash
-py tools/collection/discover_sources.py --work-dir "$T" --ids R01148 --approved-hosts "$T/approved_hosts.csv" --search-hints "$T/search_hints.csv"
+py -3.11 -B - <<'PY'
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, 'tools/collection')
+from automation_common import header, now, save
+from discover_sources import terms_reason
+
+decision = os.environ.get('DECISION')
+if decision == 'PERMITTED':
+    evidence = os.environ.get('ORIGIN_TERMS', '')
+    reason = terms_reason(evidence)
+    if reason:
+        raise SystemExit(reason)
+    status = 'AUTO_OK'
+    notes = 'Owner reviewed the official Damansara anchor. Origin terms evidence: ' + evidence
+elif decision == 'AUTOMATION_PROHIBITED':
+    status, notes = 'NEEDS_HUMAN', 'Terms evidence: AUTOMATION_PROHIBITED'
+else:
+    raise SystemExit('Enter the owner terms decision before running capture')
+save(Path(os.environ['T']) / 'source_log.csv', header('source_log'), [
+    dict(restaurantId='R01148', sourceUrl='https://www.jakes.com.my/menus',
+         sourceKind='OUTLET_WEBSITE', menuUrl=os.environ['PDF_URL'], hintType='MENU_PDF',
+         menuKind='UNKNOWN', robotsStatus='UNCHECKED', automationStatus=status,
+         branchApplicability='UNCONFIRMED', discoveredAt=now(), notes=notes),
+])
+PY
+py -3.11 -B tools/collection/capture_menu.py --work-dir "$T" --raw "$T/raw" \
+  --ids R01148 --menu-url "$PDF_URL" --allow-unknown \
+  --approved-cdn-hosts "$T/approved_cdn_hosts.csv"
+```
+
+## 3. Inspect capture or fallback and verify data hashes
+
+```bash
 cat "$T/source_log.csv"
-```
-
-Expected: R01148-only counts/rows; `/menus` may be NEEDS_HUMAN with `MULTI_VENUE_MENU_PAGE: select a branch link`. Selection permits this status only.
-
-**3. Capture exactly the branch file.** Filters preserve other rows.
-
-```bash
-py tools/collection/capture_menu.py --work-dir "$T" --ids R01148 --menu-url https://www.jakes.com.my/menus --link-text "Jake's Damansara" --allow-unknown
-```
-
-Expected: `R01148 CAPTURED`, one menu file plus optional raster pages; notes record label/URL. UNKNOWN/UNCONFIRMED remain ineligible for extraction. Identical reruns add nothing. Direct route: hint URL/type = copied URL/`MENU_PDF`; approve its host if different, rerun discovery, then:
-
-```bash
-read -r -p 'Paste the same direct PDF URL: ' PDF_URL
-py tools/collection/capture_menu.py --work-dir "$T" --ids R01148 --menu-url "$PDF_URL" --allow-unknown
-```
-
-**4. Inspect.** Open saved file; compare branch, regular dine-in heading, pages/prices. Reject takeaway/festive/other-branch evidence; preserve originals. CAPTURED alone is insufficient.
-
-```bash
-find raw/R01148 -type f | sort
-py -m json.tool raw/R01148/capture.json
-cat "$T/source_log.csv"
-explorer.exe raw\\R01148
+if [ -f "$T/raw/R01148/capture.json" ]; then
+  py -3.11 -B -m json.tool "$T/raw/R01148/capture.json"
+fi
+if [ -f "$T/fallback_queue.csv" ]; then
+  cat "$T/fallback_queue.csv"
+fi
 find data -type f -print0 | sort -z | xargs -0 sha256sum > "$T/data.after"
 diff -u "$T/data.before" "$T/data.after"
 sha256sum data/restaurants.txt
 ```
 
-Expected: index/latest numbered manifest, actual menu file, hashes/URLs/any cdnHost. **No diff output**; both restaurant hashes: `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`.
+For `PERMITTED`, expect `R01148 CAPTURED`, one PDF with optional raster pages, a redirect chain containing HTTP 301 and the actual one-label `filesusr.com` subdomain, `originRobotsStatus=ALLOWED`, `cdnRobotsStatus=ROBOTS_UNAVAILABLE`, and the file’s `sha256`. Inspect the original PDF for the Damansara branch and menu heading. For `AUTOMATION_PROHIBITED`, expect one fallback row with `reasonCode=AUTOMATION_PROHIBITED` and `suggestedAction=NONE_PROHIBITED`. For missing CDN approval or other blocked responses, expect a fallback reason and no PDF.
 
-| Failure | Send Claude / action |
-|---|---|
-| Terms rejected | Approval row, footer URL/text, reason; correct evidence, rerun discovery. Prohibition: stop. |
-| Robots/HTTP/redirect/CDN rejected | Dated robots text, failing URL/status, logs/index notes; never bypass. |
-| Exact label missing/ambiguous; NEEDS_BROWSER | Browser label and copied PDF URL; use reviewed direct-file hint. |
-| PDF not rasterised | Index notes and `command -v pdftoppm`; PDF retained, no install required. |
-| Wrong menuKind/branch or festive file | Heading/screenshot/exact URL; no extraction or automatic relabelling. |
-| Data/hash mismatch | Stop; send diff/hashes; never overwrite data. |
-
-Send `$T/`, index and menu evidence.
+The data snapshot diff should be empty. Both restaurant hashes should be `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`.

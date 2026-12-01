@@ -118,6 +118,18 @@ A separate installed headless Chrome local-file smoke check passed: initially di
 Next step: generate a page for a reviewed candidate pack, have the owner verify every price/serving/charge claim, download the three CSVs into the outlet folder and run record_approval.py. An approval receipt is not an import or publication; subsequent CSV edits require revalidation and explicit replacement of the receipt. UNKNOWN profile completeness is allowed at review time but remains unsupported by the separate existing item importer until the owner establishes COMPLETE_MENU/PARTIAL_MENU evidence.
 
 
+### Menu capture access-control check — 2 Dec 2026 (verified offline)
+
+On `feature/restaurant` at `238d17d`, moved discovery’s visible-text parser and the existing access-control pattern to `tools/collection/automation_common.py`. Discovery and capture now use the same text from outside scripts and styles for this check. Capture still blocks on password inputs and login or delivery URLs. Robots rules, the two-second minimum, redirects and UNKNOWN/UNCONFIRMED handling retain their existing behavior.
+
+Added five offline regressions in `test_collection_safety.py`. The synthetic Wix script/JSON fixture and the CSS fixture both reproduced the false block before the fix and now yield AUTO_OK in discovery and CAPTURED in capture. Visible verification, denial and login messages still block, as does a password input in capture. Baseline 90 passed. Focused suite 5 passed. Full `py -3.11 -B -m unittest discover -s tools/collection -p 'test_*.py'` suite 95 passed, zero failures, errors or skips. No live request was made, and no commit or push was performed.
+
+### Owner-approved menu CDN redirects — 2 Dec 2026 (verified offline)
+
+On `feature/restaurant` at `238d17d`, added a single HTTPS CDN redirect for an exact selected static anchor on the reviewed origin or a reviewed `MENU_PDF` hint. Capture checks the original path’s robots rules before considering the redirect. CDN approval, filename and query checks, group-aware robots results and the existing request clock apply before any destination file request. Capture records per-file redirect provenance and SHA-256. Non-collectable outcomes write deduplicated rows to `fallback_queue.csv`. Prohibited terms produce `NONE_PROHIBITED`.
+
+Python 3.11 baseline was 95 tests. The full suite passed 122 tests with socket connections and DNS disabled. The 27 new tests cover approval, redirects, robots, visible login content, matching, the shared clock, immutable duplicate handling, and continuation after one outlet fails. The `LIVE_TEST.md` commands passed Git Bash syntax validation, and both pilot decisions passed with fake fetches. The live R01148 run remains the owner’s step. No evidence was imported or promoted.
+
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 ### Official menu source discovery sample (verified)
 

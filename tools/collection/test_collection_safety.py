@@ -145,6 +145,55 @@ class BranchSafetyTest(unittest.TestCase):
         self.assertFalse(self.raw.exists())
 
 
+class AccessControlTest(unittest.TestCase):
+    MENU_TEXT = ('<p>21 Sample Road, Petaling Jaya. Dine-in menu with grilled chicken, '
+                 'vegetables, rice and seasonal desserts.</p>')
+    WIX_SCRIPTS = ('<script>window.wixConfig = {"ecomVerifyRecaptchaOnPlaceOrder": true};</script>'
+                   '<script type="application/json">{"modules": ["menu", "captcha"]}</script>')
+
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.raw = Path(temp.name) / 'raw'
+
+    def statuses(self, html):
+        fetch = assets.Fetch(html)
+
+        def discover_fetch(url):
+            code, content_type, body = fetch.get(url)
+            return code, content_type, body.decode('utf-8')
+
+        outlet = dict(restaurantId=assets.ROW['restaurantId'],
+                      address='21 Sample Road, Petaling Jaya', brand='')
+        discovery = ds.inspect(outlet, assets.ROW['menuUrl'], 'OUTLET_WEBSITE',
+                               True, discover_fetch)
+        capture, _ = cm.capture(assets.ROW, self.raw, fetch=fetch)
+        return discovery['automationStatus'], capture
+
+    def test_wix_config_does_not_block_discovery_or_capture(self):
+        self.assertEqual(('AUTO_OK', 'CAPTURED'),
+                         self.statuses(self.WIX_SCRIPTS + self.MENU_TEXT))
+
+    def test_visible_verification_blocks_the_same_wix_page(self):
+        html = self.WIX_SCRIPTS + self.MENU_TEXT + '<p>Please verify you are human</p>'
+        self.assertEqual(('BLOCKED', 'BLOCKED'), self.statuses(html))
+
+    def test_visible_denial_or_login_blocks_discovery_and_capture(self):
+        for message in ('Access denied', 'Sign in to continue', 'Log in to continue'):
+            with self.subTest(message=message):
+                self.assertEqual(('BLOCKED', 'BLOCKED'),
+                                 self.statuses(self.MENU_TEXT + f'<p>{message}</p>'))
+
+    def test_visible_password_input_blocks_capture(self):
+        fetch = assets.Fetch(self.MENU_TEXT + '<input type="password">')
+        self.assertEqual(('BLOCKED', 'Login or access control detected'),
+                         cm.capture(assets.ROW, self.raw, fetch=fetch))
+
+    def test_style_content_does_not_block_discovery_or_capture(self):
+        css = '<style>.message::before { content: "Access denied"; }</style>'
+        self.assertEqual(('AUTO_OK', 'CAPTURED'), self.statuses(css + self.MENU_TEXT))
+
+
 class TermsAndDiscoveryTest(unittest.TestCase):
     def setUp(self):
         fixture = sources.SourceAutomationTest()

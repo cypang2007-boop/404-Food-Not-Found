@@ -67,5 +67,37 @@ Judge **each item on its own evidence**, even in a restaurant where most dishes 
 ## 11. Collection levels
 L0 listing only · L1 price range (Chihyang) · L2 partial menu (at least 5 eligible dishes for a tier) · L3 complete menu · L4 complete menu with charges and serving evidence. Mark `priceCompleteness=COMPLETE_MENU` only when every page is entered and checked; that status lets "no individual option" be reported as NO_RECORDED_MATCH rather than UNKNOWN.
 
+### Working sheet and original-photo folders
+
+Use `templates/menu_working_sheet.csv` outside `data/`. Its first 20 columns exactly follow the loader's `price_items.v1` header; `verifiedBy`, `verifiedDate`, and `sourcePhoto` are working-sheet helpers only. Enter **integer sen** in `priceSen` (RM15.50 → `1550`, maximum `200000`), not RM decimals. This template uses the production unit rather than adding an RM column. `checkedAt` and `verifiedDate` use `YYYY-MM-DD`; both checker pairs must be filled. Every price needs a human source check (D-25). `SIDE` is accepted but never establishes main-meal affordability.
+
+Original folder scaffold (documentation only; no placeholder photos):
+
+```text
+raw/<restaurantId>/menu/01.jpg
+raw/<restaurantId>/menu/02.jpg
+raw/<restaurantId>/storefront/01.jpg
+```
+
+Keep originals in Drive; a local copy may use this layout. Use permanent restaurant IDs, zero-padded page numbers in menu order, and separate folders for menu and storefront. Do not rename, replace or delete originals through these tools. `sourcePhoto` is a filename such as `01.jpg`, resolved only within that row's restaurant menu folder. Record exact capacity wording in `variantLabel` or `scopeNote`; filled `servesPeople` requires `LABELLED_ON_MENU` or `STAFF_CONFIRMED`, with the source/person in `sourceRef`. The validator checks recorded evidence, not whether the menu actually states the claim. A human must verify that. Unknown capacity stays blank; no new evidence columns are introduced.
+
+From the repository root (Python 3.11+):
+
+```sh
+python tools/collection/validate_working_sheet.py path/to/filled_sheet.csv --raw path/to/raw
+python tools/collection/prepare_photos.py --raw path/to/raw
+python -m unittest discover -s tools/collection -p "test_*.py"
+```
+
+Validation prints every detected row error and exits non-zero on errors. It reads `data/restaurants.txt` only; it does not import or write production rows. `dishType` remains blank pending R3. Verification helpers must be removed by a later reviewed importer, not copied into `price_items.txt`.
+
+### Compressed copies and staging manifest
+
+Photo preparation needs Pillow (`python -m pip install Pillow` if unavailable). U-8 remains pending, so the default output is **`media_staging/`**, not the application media folder. Only local JPEG, PNG, WebP and TIFF files are processed. Originals are read only; filenames are sorted to give stable page numbering. Use a fresh output directory for each batch; existing outputs/manifests are never overwritten. A failed batch may leave partial staging copies: inspect them and choose a fresh output folder for retry.
+
+Outputs are `media_staging/<restaurantId>/menu/<restaurantId>_menu_<nn>.jpg` and `media_staging/<restaurantId>/storefront/<restaurantId>_front_<nn>.jpg`: JPEG quality 80, long edge at most 1600/1000 pixels respectively, without upscaling. Orientation is applied before all metadata (including EXIF GPS) is stripped. Text readability still needs a human check at 100% zoom; adjust the source capture if unreadable. Compression is not permission to publish.
+
+`media_staging/manifest.csv` contains exactly `restaurantId,type,original,compressed,width,height,bytes`. `type` is `menu` or `storefront`; `original` is relative to the input raw folder and `compressed` relative to the output folder. This is a staging manifest for the later importer, not either production TXT schema. Menu version/page completeness, asset IDs, source, hosting permission, branch verification and storefront privacy checks must still be supplied/reviewed before mapping to `menu_assets` / `storefront_photos`. No such facts are inferred from a filename. The script prints photo count and total bytes before/after; originals and unapproved copies must not be staged for Git. Only approved compressed assets may enter the final media directory once U-8 is resolved.
+
 ## 12. Asking the restaurant
 Use `ENQUIRY_TEMPLATE.md` through public business contacts only; log each enquiry in the register so an outlet is not contacted twice.

@@ -9,6 +9,8 @@ package com.foodnotfound.service;
  * No budget logic and no portion selection here (both are Phase 5).
  */
 public final class PriceCalculator {
+    /** D-19's basis is pending pilot receipt verification (U-15). Flip only when U-15 closes. */
+    public static final boolean PAYABLE_FORMULA_VERIFIED = false;
 
     /** Recorded treatment of one charge on the menu. */
     public enum ChargeMode { INCLUDED, EXCLUDED, ABSENT_VERIFIED, UNKNOWN }

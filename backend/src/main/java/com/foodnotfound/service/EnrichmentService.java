@@ -159,6 +159,19 @@ public class EnrichmentService {
             block.completeness = profile.getPriceCompleteness();
             block.taxMode = profile.getTaxMode();
             block.taxKnown = !PriceProfile.MODE_UNKNOWN.equals(profile.getTaxMode());
+            block.serviceChargeMode = profile.getServiceChargeMode();
+            block.serviceChargePct = PriceProfile.MODE_EXCLUDED.equals(profile.getServiceChargeMode())
+                    ? profile.getServiceChargePct() : null;
+            block.taxPct = PriceProfile.MODE_EXCLUDED.equals(profile.getTaxMode()) ? profile.getTaxPct() : null;
+            block.chargeCertainty = profile.getChargeCertainty();
+            block.finalBillMayBeHigher = !PriceProfile.CERTAINTY_FULLY_KNOWN.equals(block.chargeCertainty);
+            block.payableLabel = PriceProfile.CERTAINTY_FULLY_KNOWN.equals(block.chargeCertainty)
+                    ? "Estimated payable price" : PriceProfile.CERTAINTY_PARTIAL.equals(block.chargeCertainty)
+                    ? "Price including known charges" : null;
+            block.chargeNote = chargePart(profile.getServiceChargeMode(), profile.getServiceChargePct(), true)
+                    + "; " + chargePart(profile.getTaxMode(), profile.getTaxPct(), false);
+            if (PriceProfile.CERTAINTY_PARTIAL.equals(block.chargeCertainty))
+                block.chargeNote += "; final bill may be higher";
         }
         if (profile != null && profile.chargesConfirmed()) block.chargeStatus = "CONFIRMED";
         if (data.stats.hasPriceConflict(restaurantId)) {
@@ -173,6 +186,7 @@ public class EnrichmentService {
                     block.bands = PriceBandClassifier.bandsForRange(range.minSen, range.maxSen);
                     block.minRM = range.minSen / 100.0;
                     block.maxRM = range.maxSen / 100.0;
+                    payableRange(block, profile, range.minSen, range.maxSen);
                     block.sourceType = range.sourceType;
                     block.checkedAt = range.checkedAt;
                     return block;
@@ -186,6 +200,7 @@ public class EnrichmentService {
         if (range[0] > 0) {
             block.minRM = range[0] / 100.0;
             block.maxRM = range[1] / 100.0;
+            payableRange(block, profile, range[0], range[1]);
             for (MenuItem item : items) {
                 if (item.isEligibleForBands() && item.getPriceSen() == range[0]) {
                     block.sourceType = item.getSourceType();
@@ -195,6 +210,33 @@ public class EnrichmentService {
             }
         }
         return block;
+    }
+
+    /**
+     * Calculate display estimates from the same listed endpoints used for price bands.
+     * Precondition: endpoints are positive listed sen; profile is loaded evidence or null.
+     * Postcondition: listed fields unchanged; payable remains null without known charges.
+     */
+    private static void payableRange(EnrichmentSummary.PriceBlock block, PriceProfile profile,
+                                     int minSen, int maxSen) {
+        if (profile == null || PriceProfile.CERTAINTY_UNKNOWN.equals(block.chargeCertainty)) return;
+        block.payableMinRM = PriceCalculator.payableSen(minSen, profile.getServiceChargeMode(),
+                profile.getServiceChargePct(), profile.getTaxMode(), profile.getTaxPct()) / 100.0;
+        block.payableMaxRM = PriceCalculator.payableSen(maxSen, profile.getServiceChargeMode(),
+                profile.getServiceChargePct(), profile.getTaxMode(), profile.getTaxPct()) / 100.0;
+    }
+
+    /** One charge's wording; added charges must never be described as already included. */
+    private static String chargePart(String mode, double pct, boolean service) {
+        String subject = service ? "Service charge" : "Tax";
+        String lower = service ? "service charge" : "tax";
+        return switch (mode) {
+            case PriceProfile.MODE_EXCLUDED -> java.math.BigDecimal.valueOf(pct).stripTrailingZeros().toPlainString()
+                    + "% " + lower + " added to listed price";
+            case PriceProfile.MODE_INCLUDED -> subject + " already included in menu price";
+            case PriceProfile.MODE_ABSENT_VERIFIED -> "No " + lower + " (verified)";
+            default -> subject + " not confirmed";
+        };
     }
 
     /** Only files accepted by a hosting manifest can be served over HTTP. */

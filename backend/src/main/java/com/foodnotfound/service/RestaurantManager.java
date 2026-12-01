@@ -478,6 +478,36 @@ public class RestaurantManager {
                 }
             }
             context.setLastRating(null);
+            if (enrichmentService != null) {
+                com.foodnotfound.model.EnrichmentSummary detail =
+                        enrichmentService.enrichmentFor(r.getRestaurantId());
+                com.foodnotfound.model.EnrichmentSummary.PriceBlock price = detail.getPrice();
+                candidate.setListedMinRM(price.minRM);
+                candidate.setListedMaxRM(price.maxRM);
+                candidate.setPayableMinRM(price.payableMinRM);
+                candidate.setPayableMaxRM(price.payableMaxRM);
+                candidate.setChargeCertainty(price.chargeCertainty);
+                candidate.setPayableLabel(price.payableLabel);
+                candidate.setFinalBillMayBeHigher(price.finalBillMayBeHigher);
+                candidate.setChargeNote(price.chargeNote);
+                if (enrichmentService.getStats().hasPriceConflict(r.getRestaurantId())) {
+                    candidate.setPriceKnown(false);
+                    candidate.setPriceBandIds(new String[] {"PX"});
+                    candidate.setPriceLabel("Price evidence needs review");
+                }
+                candidate.setHalalStatus(detail.getHalal().status);
+                candidate.setHalalEvidenceStatus(detail.getHalal().evidenceStatus);
+                String[] evidenceBands = price.bands;
+                if (evidenceBands.length > 0
+                        && !(evidenceBands.length == 1 && "PX".equals(evidenceBands[0])))
+                    candidate.setPriceBandIds(evidenceBands);
+                if (price.minRM != null) {
+                    candidate.setPriceKnown(true);
+                    candidate.setMinPriceRM(price.minRM);
+                    candidate.setMaxPriceRM(price.maxRM);
+                    candidate.setPriceLabel("RM " + price.minRM + "–" + price.maxRM);
+                }
+            }
             com.foodnotfound.search.BudgetResult budget = context.getLastBudget();
             context.setLastBudget(null);
             if (budget != null) {
@@ -496,32 +526,10 @@ public class RestaurantManager {
                 if ("CHARGES_NOT_CONFIRMED".equals(budget.budgetCertainty)
                         && budget.affordableCount > 0 && fails == 0 && unknowns == 0) {
                     candidate.setLabel("ALTERNATIVE");
-                    candidate.setBudgetExplanation(budget.budgetExplanation + " · Additional charges not confirmed");
                     if (criteria.isStrictBudget()) {
                         unconfirmed[unconfirmedCount++] = candidate;
                         continue;
                     }
-                }
-            }
-            if (enrichmentService != null) {
-                com.foodnotfound.model.EnrichmentSummary detail =
-                        enrichmentService.enrichmentFor(r.getRestaurantId());
-                if (enrichmentService.getStats().hasPriceConflict(r.getRestaurantId())) {
-                    candidate.setPriceKnown(false);
-                    candidate.setPriceBandIds(new String[] {"PX"});
-                    candidate.setPriceLabel("Price evidence needs review");
-                }
-                candidate.setHalalStatus(detail.getHalal().status);
-                candidate.setHalalEvidenceStatus(detail.getHalal().evidenceStatus);
-                String[] evidenceBands = detail.getPrice().bands;
-                if (evidenceBands.length > 0
-                        && !(evidenceBands.length == 1 && "PX".equals(evidenceBands[0])))
-                    candidate.setPriceBandIds(evidenceBands);
-                if (detail.getPrice().minRM != null) {
-                    candidate.setPriceKnown(true);
-                    candidate.setMinPriceRM(detail.getPrice().minRM);
-                    candidate.setMaxPriceRM(detail.getPrice().maxRM);
-                    candidate.setPriceLabel("RM " + detail.getPrice().minRM + "–" + detail.getPrice().maxRM);
                 }
             }
             if (fails == 0 && unknowns == 0) {

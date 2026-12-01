@@ -51,6 +51,16 @@ public class EnrichmentSummary {
         public boolean taxKnown;
         public String reviewFlag = "";
         public String chargeStatus = "CHARGES_NOT_CONFIRMED";
+        public String serviceChargeMode = PriceProfile.MODE_UNKNOWN;
+        public Integer serviceChargePct; // null unless EXCLUDED with a recorded percentage
+        public Integer taxPct;
+        public Double payableMinRM;      // dynamic estimate, never persisted
+        public Double payableMaxRM;
+        public String chargeCertainty = PriceProfile.CERTAINTY_UNKNOWN;
+        public String payableLabel;
+        public boolean finalBillMayBeHigher = true;
+        public boolean payableFormulaVerified = com.foodnotfound.service.PriceCalculator.PAYABLE_FORMULA_VERIFIED;
+        public String chargeNote = "Service charge and tax not confirmed";
     }
 
     private HalalBlock halal = new HalalBlock();

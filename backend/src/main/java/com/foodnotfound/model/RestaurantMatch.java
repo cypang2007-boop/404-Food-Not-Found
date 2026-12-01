@@ -18,6 +18,14 @@ public class RestaurantMatch {
     private boolean priceKnown;
     private Double minPriceRM;          // null when !priceKnown
     private Double maxPriceRM;          // null when !priceKnown
+    private Double listedMinRM;
+    private Double listedMaxRM;
+    private Double payableMinRM;
+    private Double payableMaxRM;
+    private String chargeCertainty = PriceProfile.CERTAINTY_UNKNOWN;
+    private String payableLabel;
+    private boolean finalBillMayBeHigher = true;
+    private String chargeNote = "Service charge and tax not confirmed";
     private String[] priceBandIds = new String[0];
     private String description;         // factual one-line description
     private String[] factualTags = new String[0];
@@ -57,6 +65,14 @@ public class RestaurantMatch {
         this.priceKnown = other.priceKnown;
         this.minPriceRM = other.minPriceRM;
         this.maxPriceRM = other.maxPriceRM;
+        this.listedMinRM = other.listedMinRM;
+        this.listedMaxRM = other.listedMaxRM;
+        this.payableMinRM = other.payableMinRM;
+        this.payableMaxRM = other.payableMaxRM;
+        this.chargeCertainty = other.chargeCertainty;
+        this.payableLabel = other.payableLabel;
+        this.finalBillMayBeHigher = other.finalBillMayBeHigher;
+        this.chargeNote = other.chargeNote;
         this.priceBandIds = copy(other.priceBandIds);
         this.description = other.description;
         this.factualTags = copy(other.factualTags);
@@ -118,6 +134,22 @@ public class RestaurantMatch {
     public void setMinPriceRM(Double v) { this.minPriceRM = v; }
     public Double getMaxPriceRM() { return maxPriceRM; }
     public void setMaxPriceRM(Double v) { this.maxPriceRM = v; }
+    public Double getListedMinRM() { return listedMinRM; }
+    public void setListedMinRM(Double v) { this.listedMinRM = v; }
+    public Double getListedMaxRM() { return listedMaxRM; }
+    public void setListedMaxRM(Double v) { this.listedMaxRM = v; }
+    public Double getPayableMinRM() { return payableMinRM; }
+    public void setPayableMinRM(Double v) { this.payableMinRM = v; }
+    public Double getPayableMaxRM() { return payableMaxRM; }
+    public void setPayableMaxRM(Double v) { this.payableMaxRM = v; }
+    public String getChargeCertainty() { return chargeCertainty; }
+    public void setChargeCertainty(String v) { this.chargeCertainty = v; }
+    public String getPayableLabel() { return payableLabel; }
+    public void setPayableLabel(String v) { this.payableLabel = v; }
+    public boolean isFinalBillMayBeHigher() { return finalBillMayBeHigher; }
+    public void setFinalBillMayBeHigher(boolean v) { this.finalBillMayBeHigher = v; }
+    public String getChargeNote() { return chargeNote; }
+    public void setChargeNote(String v) { this.chargeNote = v; }
     public String[] getPriceBandIds() { return priceBandIds; }
     public void setPriceBandIds(String[] v) { this.priceBandIds = v == null ? new String[0] : v; }
     public String getDescription() { return description; }

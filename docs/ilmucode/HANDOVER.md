@@ -76,6 +76,23 @@ Validation: Python 3.11 `-B -m unittest discover -s tools/collection -p 'test_*.
 Unverified: actual Jake's/Wix responses, live CDN robots and successful real-PDF rasterisation. Only offline fixtures ran; no live capture or production data write occurred. Next step: owner follows LIVE_TEST.md with reviewed evidence, then inspects the selected Damansara file before any extraction.
 
 
+### Dual-pricing API checkpoint — 2 Dec 2026 (G1–G5, verified)
+
+Implemented on `feature/restaurant`, starting HEAD `1dc6a91`, under the owner's explicit dual-pricing approval. Initial tracked tree was clean; existing protected backups/dry-run files were preserved. No staging, commit or push.
+
+Detail PriceBlock now exposes recorded service/tax modes/percentages, dynamic payable endpoints, chargeCertainty, payableLabel, finalBillMayBeHigher, payableFormulaVerified and chargeNote. PriceProfile defines the single shared FULLY_KNOWN/PARTIAL/UNKNOWN rule; chargesConfirmed reuses it. PriceCalculator's arithmetic is unchanged: only the documented PAYABLE_FORMULA_VERIFIED=false constant was added, pending U-15 receipt verification. FULLY_KNOWN describes charge knowledge, never a verified bill. Pct fields are null unless EXCLUDED; no default rates. Notes distinguish added versus already-included charges and use the exact owner-required partial caution. Existing integer-rate storage/calculation is unchanged; note formatting separately checks 10.0 -> 10 and 6.5 -> 6.5.
+
+RestaurantMatch adds listed/payable endpoints, chargeCertainty, label, higher-bill flag and chargeNote, including its copy constructor. RestaurantManager copies them from the same existing PriceBlock lookup; that lookup now precedes the strict-budget early exit so unconfirmed-alternative cards receive the same values. Removed its duplicate Additional-charges suffix; evaluator explanations own the caution. Existing listed price fields/bands and chargeStatus/budgetCertainty meanings remain unchanged.
+
+BudgetEvaluator's range fallback applies the existing payableSen to both listed endpoints before classification, using only recorded known charges. RANGE_ONLY evidence, zero item counts and null ratio remain; no item-level tier is created. No profile/both unknown retains listed-only range classification. No existing expected outcome was changed: the current T90011 range fixture has verified absent charges. New boundary tests expose the former bug: listed range 1000–1400 plus 10% service becomes 1100–1540, moving budget 1000 from SOME_AFFORDABLE to OVER_BUDGET and budget 1400 from FULL_RANGE to SOME_AFFORDABLE.
+
+Changed files: service/PriceCalculator.java, EnrichmentService.java, RestaurantManager.java; model/PriceProfile.java, EnrichmentSummary.java, RestaurantMatch.java; search/BudgetEvaluator.java; existing tests EnrichmentPriceTest.java, EnrichmentEndpointTest.java, search/BudgetEvaluatorFixtureTest.java; docs/M2_ENRICHMENT_AND_PRICE_PLAN.md §14.3.1; this handover. No changes to BudgetFilter, BudgetResult, band thresholds/classifier, owner decision methods, production schemas/formats, dependencies or data. The separate delivered report contains six actual MockMvc detail/search pricing excerpt pairs, G3 comparison table and exact file links; those synthetic examples are not restaurant evidence.
+
+Verification: baseline Maven `-o -q test`: **289 tests**, zero failures/errors/skips. Pricing/search-focused run passed. Final full Maven `-o -q test`: **302 tests**, zero failures/errors/skips, exit 0 (13 new tests extending existing classes). COLLECTION_PYTHON points to the existing Python 3.11 for the existing importer parity test. Tests cover all 16 charge-mode pairs; full/partial/no-profile/unknown/included/item/range API fields; strict alternative and detail/search parity; copy constructor; min/max ordering; both charges on listed price; half-up; exact notes/percentage formatting; range budget boundaries/uncertainty/counts; and one Additional-charges caution. All 27 prior budget fixture outcomes remain unchanged, with assertions protecting their input prices/ranges/bands. `git diff --check` passed.
+
+Protected data snapshot: **55 files before and after, zero differences/additions/deletions**. restaurants.txt SHA-256 printed before/after: `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`. Payable values are response-only; no stored payable data or production data writes. U-15 remains open; no receipt/tax-law verification was performed. Next step: Member 1 consumes the additive fields and estimate wording; flip the single formula-verification constant only after U-15 closes.
+
+
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 ### Official menu source discovery sample (verified)
 

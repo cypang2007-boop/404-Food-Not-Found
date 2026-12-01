@@ -76,7 +76,7 @@ public class BudgetEvaluator {
             result.budgetEvidence = profile.getPriceCompleteness();
             result.budgetCertainty = profile.chargesConfirmed() ? "CONFIRMED" : "CHARGES_NOT_CONFIRMED";
         }
-        if (!itemLevelEnabled || count == 0) return evaluateRange(result, ranges, intent, budgetSen);
+        if (!itemLevelEnabled || count == 0) return evaluateRange(result, ranges, profile, intent, budgetSen);
 
         MenuItem[] intentRows = new MenuItem[count];
         int intentCount = 0;
@@ -150,17 +150,26 @@ public class BudgetEvaluator {
     }
 
     private BudgetResult evaluateRange(BudgetResult result, EnrichmentFileManager.MenuRange[] ranges,
-                                       String intent, int budgetSen) {
+                                       PriceProfile profile, String intent, int budgetSen) {
         if (!"MAIN_MEAL".equals(intent)) return result;
         for (int i = 0; i < ranges.length; i++) {
             EnrichmentFileManager.MenuRange range = ranges[i];
             if (!"MEAL".equals(range.priceBasis)) continue;
             result.budgetEvidence = "RANGE_ONLY";
-            result.rangeStatus = decisions.classify(range.minSen, range.maxSen, budgetSen);
+            int minimum = range.minSen, maximum = range.maxSen;
+            if (profile != null) {
+                minimum = PriceCalculator.payableSen(minimum, profile.getServiceChargeMode(),
+                        profile.getServiceChargePct(), profile.getTaxMode(), profile.getTaxPct());
+                maximum = PriceCalculator.payableSen(maximum, profile.getServiceChargeMode(),
+                        profile.getServiceChargePct(), profile.getTaxMode(), profile.getTaxPct());
+            }
+            result.rangeStatus = decisions.classify(minimum, maximum, budgetSen);
             result.budgetMatch = result.rangeStatus == RangeStatus.OVER_BUDGET
                     ? "NO_RECORDED_MATCH" : result.rangeStatus == RangeStatus.UNKNOWN
                     ? "UNKNOWN" : "AFFORDABLE_OPTION_FOUND";
             result.budgetExplanation = "Recorded main meal range; individual menu coverage unknown";
+            if (!"CONFIRMED".equals(result.budgetCertainty))
+                result.budgetExplanation += " · Additional charges not confirmed";
             return result;
         }
         return result;

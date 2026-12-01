@@ -396,6 +396,29 @@ Wording rules: a smaller sample can show that an affordable meal exists but neve
 
 **Conflicts and collaboration (D-17).** Item rows win over `menus.txt` ranges for the same outlet. The loader writes `PRICE_CONFLICT` to the review report when (a) an item price lies outside the same outlet's range, (b) a range's named item is missing or priced differently, or (c) duplicate `(dishId, variantLabel)` rows disagree on price. Flagged outlets are excluded from budget evaluation (UNKNOWN) until resolved. **To avoid duplicate research:** one register lists every pilot and follow-up outlet with a `claimedBy` and a `status` column. Chihyang collects range rows (min and max item names, scope) for outlets with no menu in hand; the owner collects menus (photos, then item rows). When the owner has an outlet's items, Chihyang's range row for it is marked superseded and not collected again; when Chihyang already has a range row, the owner's item rows replace it, with the range kept for audit.
 
+### 14.3.1 Additive dual-pricing API (owner-approved G1–G5, 2 Dec 2026)
+
+P1–P5 are the **menu price category**, calculated on **listed menu prices**. Existing `enrichment.price.minRM`, `maxRM`, `bands`, and search `minPriceRM`, `maxPriceRM`, `priceBandIds` keep their listed-price meanings. Original item prices and range evidence are never modified. Estimated payable endpoints are calculated dynamically in Java with the existing D-19 `PriceCalculator.payableSen`, once for each listed endpoint; no payable data is persisted and no TXT schema changes.
+
+The detail response adds these fields under `enrichment.price`:
+
+| Field | Meaning |
+|---|---|
+| `serviceChargeMode` | Recorded INCLUDED / EXCLUDED / ABSENT_VERIFIED / UNKNOWN; existing `taxMode` is unchanged. |
+| `serviceChargePct`, `taxPct` | Recorded percentages only for EXCLUDED; otherwise null. No rate is assumed. Existing profile/calculator percentages remain integers; decimal note formatting does not extend the stored-rate schema. |
+| `payableMinRM`, `payableMaxRM` | Nullable Double estimates, including only known additional charges. Null without listed endpoints or when both charges are unknown/no profile. Applies to item evidence and RANGE_ONLY. INCLUDED and ABSENT_VERIFIED add zero. |
+| `chargeCertainty` | FULLY_KNOWN: both modes known; PARTIAL: exactly one known; UNKNOWN: both unknown or no profile. EXCLUDED is known only with a recorded positive percentage. Defined once by PriceProfile and reused by charge confirmation and display. |
+| `payableLabel` | FULLY_KNOWN: "Estimated payable price"; PARTIAL: "Price including known charges"; UNKNOWN: null. |
+| `finalBillMayBeHigher` | true for PARTIAL/UNKNOWN, false for FULLY_KNOWN. False does not turn an estimate into a verified bill. |
+| `payableFormulaVerified` | Constant false, sourced only from `PriceCalculator.PAYABLE_FORMULA_VERIFIED`. D-19's basis (each charge on listed price, not each other) remains pending receipt verification under U-15; flip only when U-15 is closed. |
+| `chargeNote` | Service and tax wording below, joined with "; ". No profile: "Service charge and tax not confirmed". |
+
+Search cards add `listedMinRM`, `listedMaxRM` (aliases of the same PriceBlock's listed endpoints), `payableMinRM`, `payableMaxRM`, `chargeCertainty`, `payableLabel`, `finalBillMayBeHigher`, `chargeNote`. RestaurantManager copies the same PriceBlock inside its existing enrichment lookup, including strict-budget unconfirmed alternatives; it performs no second pricing calculation. The copy constructor retains every new card field. No existing JSON field is renamed.
+
+Wording: EXCLUDED is "<pct>% service charge added to listed price" / "<pct>% tax added to listed price"; INCLUDED is "Service charge already included in menu price" / "Tax already included in menu price"; ABSENT_VERIFIED is "No service charge (verified)" / "No tax (verified)"; UNKNOWN is "Service charge not confirmed" / "Tax not confirmed". PARTIAL appends the owner-specified caution "; final bill may be higher". Percentages have no trailing zeros (10, 6.5). Added charges must not be described as already included; never label an estimate a confirmed total, final price or guaranteed amount. The fixed caution is the only use of final-bill wording in chargeNote.
+
+FULLY_KNOWN means **charges known**, not **final bill verified**. Known percentages alone never confirm a bill. Existing chargeStatus/budgetCertainty remain CONFIRMED only when both charge modes are known, otherwise CHARGES_NOT_CONFIRMED; without a budget evaluation the existing search budget fields retain their defaults. Range budget classification now uses known-charge-adjusted endpoints (G3), retaining RANGE_ONLY, zero item counts and no item ratio/tier. A known-charge range remains range evidence, not an item-level meal match. Unknown charges add zero and retain their existing uncertainty. Budget explanations add "Additional charges not confirmed" exactly once where applicable.
+
 ### 14.4 Portion-selection rules (answers deliverable 3)
 **Eligible variant** (portion suitability only; the meal-type filter is applied upstream by the budget intent, §15.2) = `portionClass=STANDARD_SINGLE` and `portionEvidence ≠ NONE` and `priceSen > 0` and not promo and (`servesPeople` empty or 1). **Selected variant** = the cheapest eligible one of that dish (ties: first row). No price threshold ever decides suitability; the selector never looks at price except to compare eligible variants.
 

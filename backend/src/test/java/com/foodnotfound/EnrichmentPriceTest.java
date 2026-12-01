@@ -169,4 +169,20 @@ class EnrichmentPriceTest {
         assertTrue(confirmed.chargesConfirmed());
         assertFalse(unknown.chargesConfirmed());
     }
+
+    @Test
+    void chargeCertaintyCoversEveryRecordedModePair() {
+        String[] modes = {"INCLUDED", "EXCLUDED", "ABSENT_VERIFIED", "UNKNOWN"};
+        for (String service : modes) {
+            for (String tax : modes) {
+                PriceProfile profile = new PriceProfile("R1", "RANGE_ONLY", service,
+                        "EXCLUDED".equals(service) ? 10 : 0, tax, "EXCLUDED".equals(tax) ? 6 : 0,
+                        "", "", "", "");
+                int known = ("UNKNOWN".equals(service) ? 0 : 1) + ("UNKNOWN".equals(tax) ? 0 : 1);
+                assertEquals(known == 2 ? "FULLY_KNOWN" : known == 1 ? "PARTIAL" : "UNKNOWN",
+                        profile.getChargeCertainty(), service + "/" + tax);
+                assertEquals(known == 2, profile.chargesConfirmed());
+            }
+        }
+    }
 }

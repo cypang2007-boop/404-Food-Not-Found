@@ -14,6 +14,9 @@ public class PriceProfile {
     public static final String MODE_EXCLUDED = "EXCLUDED";
     public static final String MODE_ABSENT_VERIFIED = "ABSENT_VERIFIED";
     public static final String MODE_UNKNOWN = "UNKNOWN";
+    public static final String CERTAINTY_FULLY_KNOWN = "FULLY_KNOWN";
+    public static final String CERTAINTY_PARTIAL = "PARTIAL";
+    public static final String CERTAINTY_UNKNOWN = "UNKNOWN";
 
     public static final String COMPLETENESS_COMPLETE = "COMPLETE_MENU";
     public static final String COMPLETENESS_PARTIAL = "PARTIAL_MENU";
@@ -58,13 +61,24 @@ public class PriceProfile {
      * percentage, or ABSENT_VERIFIED) - the D-19 CONFIRMED condition.
      */
     public boolean chargesConfirmed() {
-        return modeKnown(serviceChargeMode) && modeKnown(taxMode);
+        return CERTAINTY_FULLY_KNOWN.equals(getChargeCertainty());
     }
 
-    private static boolean modeKnown(String mode) {
+    /**
+     * Charge knowledge only: FULLY_KNOWN never verifies the payable formula or bill.
+     * Precondition: profile holds recorded charge modes and percentages.
+     * Postcondition: returns the single shared three-state charge certainty.
+     */
+    public String getChargeCertainty() {
+        int known = (modeKnown(serviceChargeMode, serviceChargePct) ? 1 : 0)
+                + (modeKnown(taxMode, taxPct) ? 1 : 0);
+        return known == 2 ? CERTAINTY_FULLY_KNOWN : known == 1 ? CERTAINTY_PARTIAL : CERTAINTY_UNKNOWN;
+    }
+
+    private static boolean modeKnown(String mode, int pct) {
         return MODE_INCLUDED.equals(mode)
                 || MODE_ABSENT_VERIFIED.equals(mode)
-                || MODE_EXCLUDED.equals(mode);
+                || (MODE_EXCLUDED.equals(mode) && pct > 0);
     }
 
     public String getRestaurantId() { return restaurantId; }

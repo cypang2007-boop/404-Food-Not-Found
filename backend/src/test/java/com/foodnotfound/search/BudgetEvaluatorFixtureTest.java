@@ -9,6 +9,8 @@ import com.foodnotfound.model.MenuItem;
 import com.foodnotfound.model.PriceProfile;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /** Synthetic outlet outcomes exercise evaluator plumbing while owner methods remain stubs. */
 public class BudgetEvaluatorFixtureTest {
@@ -74,15 +76,87 @@ public class BudgetEvaluatorFixtureTest {
                 }
                 PriceProfile profile = new PriceProfile(id, fields[1], fields[4], Integer.parseInt(fields[5]),
                         fields[6], Integer.parseInt(fields[7]), "", "2026-12-01", "test", "");
+                int[] listed = new int[items.length];
+                for (int i = 0; i < items.length; i++) listed[i] = items[i].getPriceSen();
+                String[] listedBands = com.foodnotfound.service.PriceBandClassifier.rangeFromItems(items, items.length);
+                int rangeMin = rangeOnly ? ranges[0].minSen : 0;
+                int rangeMax = rangeOnly ? ranges[0].maxSen : 0;
                 BudgetResult result = ev.evaluate(items, items.length, profile, ranges,
                         fields[2], Integer.parseInt(fields[3]), false);
                 assertEquals(fields[9], result.budgetMatch, id);
                 assertEquals(Integer.parseInt(fields[10]), result.eligibleCount, id);
                 assertEquals(Integer.parseInt(fields[11]), result.affordableCount, id);
+                for (int i = 0; i < items.length; i++) assertEquals(listed[i], items[i].getPriceSen(), id);
+                assertArrayEquals(listedBands,
+                        com.foodnotfound.service.PriceBandClassifier.rangeFromItems(items, items.length), id);
+                if (rangeOnly) {
+                    assertEquals(rangeMin, ranges[0].minSen);
+                    assertEquals(rangeMax, ranges[0].maxSen);
+                }
                 checked++;
             }
         }
         assertEquals(27, checked);
+    }
+
+    @Test
+    void rangeOnlyBudgetUsesPayableEndpointsWithoutCreatingItemEvidence() {
+        PriceProfile profile = rangeProfile("EXCLUDED", 10, "ABSENT_VERIFIED", 0);
+        BudgetResult below = evaluateRange(profile, 1000);
+        assertEquals(RangeStatus.OVER_BUDGET, below.rangeStatus);
+        assertEquals("NO_RECORDED_MATCH", below.budgetMatch);
+        BudgetResult middle = evaluateRange(profile, 1400);
+        assertEquals(RangeStatus.SOME_AFFORDABLE, middle.rangeStatus);
+        assertEquals("AFFORDABLE_OPTION_FOUND", middle.budgetMatch);
+        BudgetResult top = evaluateRange(profile, 1540);
+        assertEquals(RangeStatus.FULL_RANGE, top.rangeStatus);
+        assertEquals("AFFORDABLE_OPTION_FOUND", top.budgetMatch); // never an item-level FULL_MATCH
+        assertEquals("CONFIRMED", top.budgetCertainty); // existing charge-mode certainty, not meal evidence
+    }
+
+    @Test
+    void rangeOnlyPartialAndUnknownChargesPreserveExistingCertaintyAndCounts() {
+        BudgetResult service = evaluateRange(rangeProfile("EXCLUDED", 10, "UNKNOWN", 0), 1050);
+        BudgetResult tax = evaluateRange(rangeProfile("UNKNOWN", 0, "EXCLUDED", 6), 1050);
+        assertEquals(RangeStatus.OVER_BUDGET, service.rangeStatus);
+        assertEquals(RangeStatus.OVER_BUDGET, tax.rangeStatus);
+        for (BudgetResult result : new BudgetResult[] {service, tax,
+                evaluateRange(rangeProfile("UNKNOWN", 0, "UNKNOWN", 0), 1400), evaluateRange(null, 1400)}) {
+            assertEquals("CHARGES_NOT_CONFIRMED", result.budgetCertainty);
+            assertEquals(1, result.budgetExplanation.split("Additional charges not confirmed", -1).length - 1);
+        }
+        assertEquals(RangeStatus.FULL_RANGE, evaluateRange(null, 1400).rangeStatus);
+    }
+
+    @Test
+    void rangeWithBothExcludedChargesUsesListedBasisAndInclusivePayableBoundary() {
+        PriceProfile profile = rangeProfile("EXCLUDED", 10, "EXCLUDED", 6);
+        assertEquals(RangeStatus.OVER_BUDGET, evaluateRange(profile, 1159).rangeStatus);
+        assertEquals(RangeStatus.SOME_AFFORDABLE, evaluateRange(profile, 1160).rangeStatus);
+    }
+
+    /** Range fixture retains its original listed endpoints, evidence and zero item counts. */
+    private BudgetResult evaluateRange(PriceProfile profile, int budgetSen) {
+        EnrichmentFileManager.MenuRange range = new EnrichmentFileManager.MenuRange();
+        range.restaurantId = "T90030";
+        range.priceBasis = "MEAL";
+        range.minSen = 1000;
+        range.maxSen = 1400;
+        BudgetResult result = new BudgetEvaluator(new BudgetEvaluator.OwnerDecisions(), 100, 50, 5, true)
+                .evaluate(new MenuItem[0], 0, profile, new EnrichmentFileManager.MenuRange[] {range},
+                        "MAIN_MEAL", budgetSen, false);
+        assertEquals("RANGE_ONLY", result.budgetEvidence);
+        assertEquals(0, result.affordableCount);
+        assertEquals(0, result.eligibleCount);
+        assertEquals(0, result.excludedCount);
+        assertNull(result.affordabilityPercent);
+        assertEquals(1000, range.minSen);
+        assertEquals(1400, range.maxSen);
+        return result;
+    }
+
+    private static PriceProfile rangeProfile(String service, int servicePct, String tax, int taxPct) {
+        return new PriceProfile("T90030", "RANGE_ONLY", service, servicePct, tax, taxPct, "", "", "", "");
     }
 
     /** Test-scope implementation mirrors the owner's published decision table only. */

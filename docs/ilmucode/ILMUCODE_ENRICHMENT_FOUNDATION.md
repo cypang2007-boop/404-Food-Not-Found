@@ -1,4 +1,4 @@
-# ILMUCode — Enrichment Foundation (DRAFT rev 3.1 — paste only when the owner approves the implementation stage)
+# ILMUCode — Enrichment Foundation (READY rev 3.1 — approved by the owner 1 Dec)
 
 Paste after `docs/ilmucode/MASTER_RULES.md`. Read `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` §2, §3, §7, §8 and **§13.4–13.5 and §14 (revision 3 supersedes §13.2/§13.3 and older text)** first. AUTONOMY rule applies. Do not commit. End with "Awaiting owner review. Not committed."
 

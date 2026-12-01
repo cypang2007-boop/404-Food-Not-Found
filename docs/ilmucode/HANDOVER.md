@@ -11,10 +11,12 @@
 | 0–3b | Done | Reported complete: 2,403 raw → 2,261 accepted → 2,248 identified | Committed `b16ab2a` (IDs); 4 duplicate pairs await owner decisions |
 | 3c Stage 1 / R2 dry run | Done | Reported complete (dry run only) | `data/dryrun/phase3c_dryrun_report.txt` (Read) |
 | **3c Stage 2 production export** | **Approved and ACCEPTED 30 Nov** | **Executed.** `data/restaurants.txt` = `restaurants.v2`, 37 columns, 2,248 rows; all Z99 / PX. | Commit `4bee1d5`. Claude read the file: 2,248 rows, 37 fields on every row, ID set identical to the registry's unique ACTIVE IDs. Checkpoint tag: see §4 |
+| Enrichment foundation | **Approved 1 Dec** (owner: "continue with ILMUCode") | Prompt `docs/ilmucode/ILMUCODE_ENRICHMENT_FOUNDATION.md` ready to paste; not started | Plan `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 3.1 (§13.4–13.5, §14). Loaders/validators only: no real data, no search change |
+| 5 | Prompt `ILMUCODE_PHASE5.md` is DRAFT; paste only after the foundation is reviewed | Not started | Owner writes `selectSuitablePortion`, `classifyRange`, `tierFor` (`docs/ilmucode/BUDGET_METHODS_GUIDE.md`); gate 4 Dec |
 | 3d zones | Phase approved; no zone approved | Not started | `destination_zones.txt` = Z99 placeholder |
 | 3e prices | Phase and 40 + 15 sample approved | Not started | every outlet PX; `menus.txt` header only |
 | R3 refinement | Proposal only | Not started. **Also the step that fills `dishTypeEvidence` / `mealTypeEvidence`** (§2b) | `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md` |
-| 4 | **Authorised 30 Nov** (Stage 2 accepted) | **Implemented incl. Fix 1; accepted 1 Dec; uncommitted until the owner commits** | Reported: 214 tests, 0 failures. `/api/dataset/info`: 2,248 rows, 0 skipped, ungraded dish 297 / meal 1,117, misaligned 0 (matches Claude's file check). Card labels rebuilt with the approved `CardLabelBuilder`: 0/1,112/565/436/59/76 = the post-KI-1-fix dry run exactly (Claude computed). Protected `data/` unchanged (`b8938fcb…`) |
+| 4 | **Authorised 30 Nov** (Stage 2 accepted) | **Implemented incl. Fix 1; accepted 1 Dec; committed `79de846`, tag `phase4`** | Reported: 214 tests, 0 failures. `/api/dataset/info`: 2,248 rows, 0 skipped, ungraded dish 297 / meal 1,117, misaligned 0 (matches Claude's file check). Card labels rebuilt with the approved `CardLabelBuilder`: 0/1,112/565/436/59/76 = the post-KI-1-fix dry run exactly (Claude computed). Protected `data/` unchanged (`b8938fcb…`) |
 
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 
@@ -53,6 +55,18 @@ Denominator 2,248 identified outlets. UNIQUE = counted once; VALUES = an outlet 
 - The mappings are completed during **R3** and a controlled re-export (after `APPROVE R3 PRODUCTION`).
 - **Gate:** exact dish-type and meal-type filtering (Phase 5) and any Food Discovery AI use of dish or meal facets (Phase 8) stay disabled until the matching evidence exists. Until then those facets may only be shown as UNKNOWN or as a labelled broader alternative.
 - `categoryEvidence` and `cuisineEvidence` are populated; `NAME_INFERRED` never satisfies an exact filter.
+
+## 2c. Enrichment and budget decisions (owner, 1 Dec)
+
+Source: `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 3.1. All approved unless noted.
+- **Bands (D-2..D-4):** P1 ≤ RM10 · P2 > 10–15 · P3 > 15–30 · P4 > 30–50 · P5 > 50 · PX unknown; compared in integer sen; only eligible MAIN dishes (cheapest suitable single-person portion) set bands; bands use the listed price.
+- **Budget (D-5, D-14, D-16):** per person per meal; Level 1 range (FULL_RANGE / SOME_AFFORDABLE / OVER_BUDGET / UNKNOWN), Level 2 item ratio (100 / 50 thresholds, configurable); partial menus need ≥ 5 eligible dishes and are capped at STRONG; range-only never gets a tier; sharing dishes never divided; unconfirmed charges appear in a separate labelled group, never guaranteed.
+- **Charges (D-15, D-19):** service charge and service tax are each calculated on the listed price (RM10.00 + 10% + 6% = RM11.60); rates never assumed; per-charge modes INCLUDED / EXCLUDED / ABSENT_VERIFIED / UNKNOWN; to be validated against pilot receipts (owner cites the Customs F&B guide; Claude could not open the PDF).
+- **Halal (D-7):** OSM `yes`/`only` → INDICATED, `no` → NON_HALAL, both `OSM_TAG_SUPPORTED`, never verified; tiers: certificate > independent evidence > OSM; conflicts flagged; never relaxed.
+- **Storage (D-8, U-9):** Google Drive for originals; approved compressed assets plus TXT manifests in Git. **U-8 (media directory) pending the team lead and Member 1.**
+- **Files (D-13, D-17):** new `price_profile.txt`; restructured `price_items.txt`; `menus.txt` extended to `menus.v2`; plus `dietary_evidence`, `menu_assets`, `storefront_photos`, `restaurant_contacts`. Enrichment files are **never written by dataset exporters**. `restaurants.v2` stays 37 fields.
+- **Owner methods (D-18):** three Java methods by the owner; stubs must not break basic search; 4 Dec gate: no `@Disabled`, no `TODO(owner)`.
+- **Roles:** Chihyang = zones + range rows (min/max item names); owner = menus, photos, halal, contacts, item rows, price bands, Food Discovery Engine.
 
 ## 3. Known issues
 

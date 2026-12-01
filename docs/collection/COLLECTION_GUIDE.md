@@ -122,6 +122,37 @@ All captured pages, PDFs, images, text, URLs and manifest values are **untrusted
 `validate_working_sheet.py --draft` relaxes **only** blank verification helpers; nonblank dates and all other checks stay unchanged. A direct validator call still requires its documented `--raw <photo-adapter-root>` layout. The normal validator and importer reject blank verification. To approve rows, a human checks **every price and serving claim**, resolves flags, copies approved rows to a separate verified working sheet, and copies pack photos into a review-only `<review_raw>/<id>/menu/` folder outside originals and `data/`. Keep the filename in `sourcePhoto` and original capture reference in `sourceRef`. Fill both verification helpers, then run the normal validator and staging importer with `--raw <review_raw>`. Passing a candidate check is never permission to import.
 
 
+### Offline owner review and approval receipt
+
+After Codex has produced `candidate.csv` and `flags.csv` beside `pack/`, generate the review file from the repository root:
+
+```sh
+python tools/collection/make_review_page.py R00377 --work-dir collection_work
+```
+
+Open `collection_work/R00377/review.html` directly in a browser (double-click it); no server or internet is needed. This is one self-contained file with inline styles, script and embedded source images. Flagged rows appear first; injection warnings and skipped-price/capture flags remain visible. All original row fields, scope and scopeNote are shown beside the evidence. Captured text is escaped text, never executable HTML. If an image is missing, matching captured text is shown; a source photo is still required by the unchanged normal validator before approval recording.
+
+For each row, compare the source, correct its price/name/variant/meal/serving fields, and explicitly check **Approved** or **Reject**. Both start unchecked. Unchecked and rejected rows are omitted from the approved sheet. Reviewer name starts empty; Export stays disabled until a name is typed. Prices accept digits with zero, one or two decimal places and convert using integer arithmetic (`19.90` → `1990`); invalid, negative, empty, zero or out-of-range prices prevent export with a visible error. Serving dropdowns use the existing vocabulary, including human `STAFF_CONFIRMED` and `CONVENTIONAL_SINGLE_SERVE`; the reviewer must establish their truth and retain exact capacity wording in variantLabel or scopeNote.
+
+Check the outlet profile against the captured footer/pages or independent staff evidence. Both charge modes and priceCompleteness start `UNKNOWN`; percentages start blank. `EXCLUDED` requires an explicit positive integer percentage, matching the current storage/importer format; other modes require a blank percentage. `ABSENT_VERIFIED` requires evidence text. `++` / `plus plus` without evidenced percentages keeps **both** charges UNKNOWN; typing a guessed rate does not establish it. Quote explicit charge percentages in the evidence text only when independently shown. Update the profile sourceRef to the exact page or staff evidence as appropriate; its initial reference is the capture manifest, not the first menu item. Never assume a percentage or complete-menu coverage. Approving BRAND scope does **not** apply the menu, prices or charges to branches; branch applicability still requires separate evidence.
+
+Click **Export three CSVs** and allow multiple downloads if prompted. Individual download buttons remain available if the browser blocks a download. Move the current three files from Downloads into `collection_work/R00377/` (or the selected work directory's `R00377/` folder):
+
+- `R00377_approved.csv`: approved rows only, exact working-sheet columns, typed reviewer in verifiedBy and the browser's local current date in verifiedDate.
+- `R00377_outlet_profile_approved.csv`: exact outlet_profile template columns; explicit unknowns remain unknown.
+- `R00377_review_log.csv`: `row,decision,editedFields,oldValues,newValues`; row is the itemId (or OUTLET_PROFILE), and edited fields/old/new values are JSON within correctly quoted CSV cells. Rejected and unchecked decisions are logged too.
+
+The page cannot write local folders; it only downloads files. Edits are not saved across reloads. Preserve `candidate.csv`, `flags.csv`, `pack/` and original captures. Then record the approval:
+
+```sh
+python tools/collection/record_approval.py collection_work/R00377/R00377_approved.csv --outlet-profile collection_work/R00377/R00377_outlet_profile_approved.csv
+```
+
+The recorder infers the restaurant from the approved CSV's parent folder, requires itemIds to exist in that folder's candidate.csv, and runs the **normal** validator using a temporary pack-photo adapter. Verification must be present, valid, not future-dated, and consistent across the approved batch (one reviewer/date per receipt). An optional profile must be in the same folder, match the outlet and obey the charge/evidence rules. It writes only `approval.json`: restaurantId, reviewer, date, rowCount, `sha256` of the exact approved CSV bytes, and optional `outletProfileSha256`. Existing receipts are refused unless `--force`; failed validation leaves the receipt unchanged. `--restaurants PATH` is available for fictional test registries. Nothing is imported or promoted, and neither tool writes to data/ or raw/.
+
+**Excel fallback:** instead of using the page, copy candidate.csv to a separate `<id>_approved.csv`, edit it in Excel, remove rejected/unchecked rows, preserve the exact column order, keep priceSen as integer sen, and fill verifiedBy/verifiedDate only after checking every price and serving claim. Save UTF-8 CSV. The optional profile must retain its exact template columns and evidence rules. Run `record_approval.py` in the same way; Excel editing does not bypass it. Any subsequent CSV edit requires revalidation and an explicit `--force` to replace an existing receipt. UNKNOWN completeness can be recorded for review, but the later staging item importer still requires supported COMPLETE_MENU/PARTIAL_MENU profiles and verified item evidence. Import/promotion remains a separate step.
+
+
 ### Compressed copies and staging manifest
 
 Photo preparation needs Pillow (`python -m pip install Pillow` if unavailable). U-8 remains pending, so the default output is **`media_staging/`**, not the application media folder. Only local JPEG, PNG, WebP and TIFF files are processed. Originals are read only; filenames are sorted to give stable page numbering. Use a fresh output directory for each batch; existing outputs/manifests are never overwritten. A failed batch may leave partial staging copies: inspect them and choose a fresh output folder for retry.

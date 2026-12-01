@@ -1,5 +1,7 @@
 package com.foodnotfound.search;
 
+import com.foodnotfound.exception.InvalidBudgetInputException;
+
 /** Owner exercises for range and item ratio classification. */
 public final class BudgetCompatibility {
     public static final int NO_PRICE = -1;
@@ -13,8 +15,27 @@ public final class BudgetCompatibility {
      * Invalid input throws InvalidBudgetInputException.
      */
     public static RangeStatus classifyRange(int minSen, int maxSen, int budgetSen) {
-        // TODO(owner)
-        throw new UnsupportedOperationException("TODO(owner)");
+        if (budgetSen <= 0) {
+            throw new InvalidBudgetInputException("Budget must be positive");
+        }
+        // No recorded price: UNKNOWN. This check must come before the positivity
+        // check below because BudgetEvaluator.ensureAvailable probes with NO_PRICE.
+        if (minSen == NO_PRICE || maxSen == NO_PRICE) {
+            return RangeStatus.UNKNOWN;
+        }
+        if (minSen <= 0 || maxSen <= 0) {
+            throw new InvalidBudgetInputException("Recorded prices must be positive or NO_PRICE");
+        }
+        if (minSen > maxSen) {
+            throw new InvalidBudgetInputException("Invalid price range");
+        }
+        if (maxSen <= budgetSen) {
+            return RangeStatus.FULL_RANGE;
+        }
+        if (minSen <= budgetSen) {
+            return RangeStatus.SOME_AFFORDABLE;
+        }
+        return RangeStatus.OVER_BUDGET;
     }
 
     /**
@@ -25,7 +46,26 @@ public final class BudgetCompatibility {
      * or thresholds throw InvalidBudgetInputException.
      */
     public static BudgetTier tierFor(int affordable, int total, int fullPct, int strongPct) {
-        // TODO(owner)
-        throw new UnsupportedOperationException("TODO(owner)");
+        // Validate everything first, so affordable = 1 with total = 0 is rejected.
+        if (affordable < 0 || total < 0 || affordable > total
+                || fullPct < 1 || fullPct > 100
+                || strongPct < 1 || strongPct > 100
+                || strongPct > fullPct) {
+            throw new InvalidBudgetInputException("Invalid affordability counts or thresholds");
+        }
+        if (total == 0) {
+            return BudgetTier.UNKNOWN;
+        }
+        if (affordable == 0) {
+            return BudgetTier.NO_RECORDED_MATCH;
+        }
+        long scaledAffordable = affordable * 100L;
+        if (scaledAffordable >= (long) total * fullPct) {
+            return BudgetTier.FULL_MATCH;
+        }
+        if (scaledAffordable >= (long) total * strongPct) {
+            return BudgetTier.STRONG_MATCH;
+        }
+        return BudgetTier.LIMITED_MATCH;
     }
 }

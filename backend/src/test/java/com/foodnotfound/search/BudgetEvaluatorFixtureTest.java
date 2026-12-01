@@ -16,6 +16,28 @@ public class BudgetEvaluatorFixtureTest {
 
     @Test
     void allTwentyFourOutletsHaveExpectedIndividualOutcomes() throws Exception {
+        checkAllOutlets(evaluator);
+    }
+
+    /** The same outcomes must hold with the owner's real methods in production wiring. */
+    @Test
+    void ownerMethodsProduceTheSameOutcomes() throws Exception {
+        checkAllOutlets(new BudgetEvaluator(new BudgetEvaluator.OwnerDecisions(), 100, 50, 5, true));
+    }
+
+    /** A complete menu whose serving evidence is blank is UNKNOWN, never NO_RECORDED_MATCH. */
+    @Test
+    void blankServingEvidenceOnCompleteMenuIsUnknown() {
+        MenuItem[] items = {new MenuItem("I1","T90025","D1","Dish","","MAIN","","STANDARD_SINGLE","","",
+                900,false,"","OUTLET","","TEST","","","2026-12-01","test")};
+        PriceProfile profile = new PriceProfile("T90025","COMPLETE_MENU","ABSENT_VERIFIED",0,
+                "ABSENT_VERIFIED",0,"","2026-12-01","test","");
+        BudgetResult result = new BudgetEvaluator(new BudgetEvaluator.OwnerDecisions(), 100, 50, 5, true)
+                .evaluate(items, 1, profile, new EnrichmentFileManager.MenuRange[0], "MAIN_MEAL", 1500, false);
+        assertEquals("UNKNOWN", result.budgetMatch);
+    }
+
+    private void checkAllOutlets(BudgetEvaluator ev) throws Exception {
         int checked = 0;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                 getClass().getResourceAsStream("/budget/outcomes.txt"), StandardCharsets.UTF_8))) {
@@ -52,7 +74,7 @@ public class BudgetEvaluatorFixtureTest {
                 }
                 PriceProfile profile = new PriceProfile(id, fields[1], fields[4], Integer.parseInt(fields[5]),
                         fields[6], Integer.parseInt(fields[7]), "", "2026-12-01", "test", "");
-                BudgetResult result = evaluator.evaluate(items, items.length, profile, ranges,
+                BudgetResult result = ev.evaluate(items, items.length, profile, ranges,
                         fields[2], Integer.parseInt(fields[3]), false);
                 assertEquals(fields[9], result.budgetMatch, id);
                 assertEquals(Integer.parseInt(fields[10]), result.eligibleCount, id);

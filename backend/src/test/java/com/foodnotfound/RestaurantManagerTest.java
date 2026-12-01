@@ -148,13 +148,11 @@ class RestaurantManagerTest {
     }
 
     @Test
-    void budgetStubReturnsFilterUnavailableAndOrdinarySearchStillWorks() throws IOException {
+    void budgetSearchWorksWithOwnerMethodsAndOrdinarySearchIsUnchanged() throws IOException {
         loadTwoOutlets();
         SearchCriteria budget = new SearchCriteria();
         budget.setMaxBudgetRM(15.0);
-        InvalidPreferenceException unavailable = assertThrows(InvalidPreferenceException.class,
-                () -> manager.search(budget));
-        assertEquals("FILTER_NOT_AVAILABLE", unavailable.getErrorCode());
+        manager.search(budget); // must not throw: the owner methods are implemented
         assertEquals(2, manager.search(new SearchCriteria()).getExactCount());
     }
 

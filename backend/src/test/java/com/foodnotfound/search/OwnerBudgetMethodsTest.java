@@ -2,12 +2,10 @@ package com.foodnotfound.search;
 
 import com.foodnotfound.model.MenuItem;
 import com.foodnotfound.exception.InvalidBudgetInputException;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The owner's direct decision tables, enabled after the three methods are written. */
-@Disabled("TODO(owner): implement the three budget methods")
+/** The owner's direct decision tables for the three budget methods. */
 class OwnerBudgetMethodsTest {
     @Test
     void ranges() {
@@ -73,6 +71,37 @@ class OwnerBudgetMethodsTest {
         assertThrows(InvalidBudgetInputException.class, () -> MealPortionSelector.selectSuitablePortion(null,0));
         assertThrows(InvalidBudgetInputException.class, () -> MealPortionSelector.selectSuitablePortion(variants,-1));
         assertThrows(InvalidBudgetInputException.class, () -> MealPortionSelector.selectSuitablePortion(variants,4));
+    }
+
+    @Test
+    void edgeCases() {
+        // Invalid thresholds are rejected even when total is zero.
+        int[][] badThresholds = {{5,10,0,50},{5,10,101,50},{5,10,40,50},{0,0,0,50}};
+        for (int i = 0; i < badThresholds.length; i++) {
+            int[] c = badThresholds[i];
+            assertThrows(InvalidBudgetInputException.class, () -> BudgetCompatibility.tierFor(c[0],c[1],c[2],c[3]));
+        }
+        // A missing price on either side is UNKNOWN; other non-positive prices are invalid.
+        assertEquals(RangeStatus.UNKNOWN, BudgetCompatibility.classifyRange(
+                BudgetCompatibility.NO_PRICE, BudgetCompatibility.NO_PRICE, 1500));
+        assertThrows(InvalidBudgetInputException.class, () -> BudgetCompatibility.classifyRange(0,1000,1500));
+        assertThrows(InvalidBudgetInputException.class, () -> BudgetCompatibility.classifyRange(-5,1000,1500));
+        // All four recorded evidence kinds are accepted; NONE, blank and unknown text are not.
+        String[] good = {"LABELLED_ON_MENU","STAFF_CONFIRMED","SEEN_IN_PHOTO","CONVENTIONAL_SINGLE_SERVE"};
+        for (int i = 0; i < good.length; i++)
+            assertEquals(0, MealPortionSelector.selectSuitablePortion(
+                    new MenuItem[]{item("STANDARD_SINGLE",800,false,"",good[i])},1));
+        String[] bad = {"NONE","","LABELLED","anything"};
+        for (int i = 0; i < bad.length; i++)
+            assertEquals(-1, MealPortionSelector.selectSuitablePortion(
+                    new MenuItem[]{item("STANDARD_SINGLE",800,false,"",bad[i])},1));
+        // A missing element inside count is a caller error, not silently skipped.
+        assertThrows(InvalidBudgetInputException.class,
+                () -> MealPortionSelector.selectSuitablePortion(new MenuItem[]{null},1));
+        // Prices equal across variants keep the first; the cheaper later one wins.
+        assertEquals(1, MealPortionSelector.selectSuitablePortion(new MenuItem[]{
+                item("STANDARD_SINGLE",900,false,"","LABELLED_ON_MENU"),
+                item("STANDARD_SINGLE",800,false,"1","STAFF_CONFIRMED")},2));
     }
 
     private static MenuItem item(String portion,int price,boolean promo,String serves,String evidence) {

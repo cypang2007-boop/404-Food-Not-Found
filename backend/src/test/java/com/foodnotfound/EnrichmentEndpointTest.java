@@ -68,12 +68,10 @@ class EnrichmentEndpointTest {
     }
 
     @Test
-    void budgetRequestReturnsUnavailableWhileOwnerMethodsAreStubs() throws Exception {
+    void budgetRequestIsAcceptedNowThatOwnerMethodsAreImplemented() throws Exception {
         mockMvc.perform(post("/api/restaurants/search")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"maxBudgetRM\":15}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errorCode").value("FILTER_NOT_AVAILABLE"))
-                .andExpect(jsonPath("$.field").value("maxBudgetRM"));
+                .andExpect(status().isOk());
     }
 }

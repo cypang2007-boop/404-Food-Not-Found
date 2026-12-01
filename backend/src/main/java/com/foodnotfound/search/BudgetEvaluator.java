@@ -86,7 +86,7 @@ public class BudgetEvaluator {
             if (!inIntent(item.getMealType(), intent)) continue;
             intentRows[intentCount++] = item;
             unknownServing |= MenuItem.PORTION_UNKNOWN.equals(item.getPortionClass())
-                    || MenuItem.EVIDENCE_NONE.equals(item.getPortionEvidence());
+                    || !hasRecordedEvidence(item.getPortionEvidence());
         }
         String[] dishIds = new String[intentCount];
         int dishCount = 0;
@@ -164,6 +164,12 @@ public class BudgetEvaluator {
             return result;
         }
         return result;
+    }
+
+    /** True only for the four recorded serving-evidence kinds; NONE, blank and other text are not evidence. */
+    private static boolean hasRecordedEvidence(String evidence) {
+        return MenuItem.EVIDENCE_LABELLED.equals(evidence) || MenuItem.EVIDENCE_STAFF.equals(evidence)
+                || MenuItem.EVIDENCE_PHOTO.equals(evidence) || MenuItem.EVIDENCE_CONVENTIONAL.equals(evidence);
     }
 
     private static boolean inIntent(String mealType, String intent) {

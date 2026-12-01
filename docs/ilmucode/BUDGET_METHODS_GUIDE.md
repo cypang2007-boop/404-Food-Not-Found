@@ -18,7 +18,8 @@ public static RangeStatus classifyRange(int minSen, int maxSen, int budgetSen)
 | Input rule | Behaviour |
 |---|---|
 | `budgetSen <= 0` | throw `InvalidBudgetInputException` |
-| `minSen == NO_PRICE` or `maxSen == NO_PRICE` (−1) | return `UNKNOWN` |
+| `minSen == NO_PRICE` or `maxSen == NO_PRICE` (−1) | return `UNKNOWN` (before any other price check) |
+| other `minSen <= 0` or `maxSen <= 0` | throw `InvalidBudgetInputException` |
 | `minSen > maxSen` (both valid) | throw `InvalidBudgetInputException` |
 | `maxSen <= budgetSen` | `FULL_RANGE` |
 | `minSen <= budgetSen` (and max above budget) | `SOME_AFFORDABLE` |
@@ -51,8 +52,8 @@ Meaning: `affordable` dishes out of `total` eligible dishes; `fullPct` (default 
 
 | Condition | Result |
 |---|---|
+| **Check first:** `affordable < 0`, `total < 0`, `affordable > total`, thresholds outside 1–100, or `strongPct > fullPct` | throw `InvalidBudgetInputException` (so affordable 1 with total 0 throws) |
 | `total == 0` | `UNKNOWN` (no eligible dishes is not "zero affordable") |
-| `affordable < 0`, `total < 0`, `affordable > total`, thresholds outside 1–100, or `strongPct > fullPct` | throw `InvalidBudgetInputException` |
 | `affordable == 0` | `NO_RECORDED_MATCH` |
 | `affordable × 100 ≥ total × fullPct` | `FULL_MATCH` |
 | `affordable × 100 ≥ total × strongPct` | `STRONG_MATCH` |

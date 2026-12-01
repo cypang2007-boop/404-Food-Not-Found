@@ -51,6 +51,37 @@ public class AdminRestaurantService {
 
  public boolean isReady() { return loaded; }
 
+ // Read-only lookup used by ExternalReviewsController (Google Places). Never mutates state.
+ public RestaurantLocation findLocation(String restaurantId) {
+  if (!loaded) return null;
+  int nameIndex = -1, latIndex = -1, lonIndex = -1;
+  String header = lines.get(1);
+  if (header.startsWith("#schema=")) header = lines.get(1);
+  String[] cols = header.split("\\" + SEPARATOR);
+  for (int i = 0; i < cols.length; i++) {
+   if ("name".equals(cols[i])) nameIndex = i;
+   if ("lat".equals(cols[i])) latIndex = i;
+   if ("lon".equals(cols[i])) lonIndex = i;
+  }
+  for (String line : lines) {
+   if (line.startsWith("#") || line.isBlank()) continue;
+   String[] p = line.split("\\" + SEPARATOR, -1);
+   if (idIndex < p.length && restaurantId.equals(p[idIndex])) {
+    try {
+     return new RestaurantLocation(p[nameIndex], Double.parseDouble(p[latIndex]), Double.parseDouble(p[lonIndex]));
+    } catch (Exception e) { return null; }
+   }
+  }
+  return null;
+ }
+
+ public static class RestaurantLocation {
+  public final String name;
+  public final double lat;
+  public final double lon;
+  public RestaurantLocation(String n, double a, double o){name=n; lat=a; lon=o;}
+ }
+
  public String setStatus(String restaurantId, String newStatus, String adminId) {
   if (!loaded) throw new IllegalStateException("Restaurant dataset not loaded");
   for (int i = 0; i < lines.size(); i++) {

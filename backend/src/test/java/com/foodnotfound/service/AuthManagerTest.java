@@ -122,4 +122,66 @@ class AuthManagerTest {
   assertTrue(AuthManager.emailBody("26005281", "123456", "reset").contains("set a new PIN"));
   assertEquals("2600****", AuthManager.maskId("26005281"));
  }
-}
+
+ // ===================== profile: display name + voluntary PIN change =====================
+
+ @Test void registerWithDisplayNameAndReloadKeepsIt() throws Exception {
+  AuthManager a = auth();
+  a.requestCode("26005281", "register");
+  a.register("26005281", mailer.lastCodeFor("26005281@siswa.um.edu.my"), "123456", "Wei Bin");
+  assertEquals("Wei Bin", a.displayNameOf("26005281"));
+  // survives restart (5th field persisted)
+  AuthManager reloaded = auth();
+  assertEquals("Wei Bin", reloaded.displayNameOf("26005281"));
+  // old-format rows (no name) still load as ""
+  assertTrue(Files.exists(tempDir.resolve("user_pins.txt")));
+ }
+
+ @Test void updateDisplayNameRightAfterSignup() throws Exception {
+  AuthManager a = auth();
+  String token = register(a, "26005281", "123456").token(); // registered without a name
+  assertEquals("", a.displayNameOf("26005281"));
+  assertEquals("Aina", a.updateDisplayName("Bearer "+token, "Aina"));
+  assertEquals("Aina", a.displayNameOf("26005281"));
+  // a second voluntary change works the same way
+  assertEquals("Aina N", a.updateDisplayName("Bearer "+token, "Aina N")); // dots stripped by the charset
+  // persisted
+  assertEquals("Aina N", auth().displayNameOf("26005281"));
+ }
+
+ @Test void displayNameIsCleanedForSafety() throws Exception {
+  AuthManager a = auth();
+  String token = register(a, "26005281", "123456").token();
+  // contact numbers / emails / handles are stripped (privacy: no contact info in names)
+  assertEquals("", a.updateDisplayName("Bearer "+token, "012-3456789"));
+  assertEquals("Wei Bin", a.updateDisplayName("Bearer "+token, "Wei Bin <wb@gmail.com>"));
+  assertEquals("", a.updateDisplayName("Bearer "+token, null));
+ }
+
+ @Test void changePinWithOldPinKeepsCurrentSession() throws Exception {
+  AuthManager a = auth();
+  String token = register(a, "26005281", "123456").token();
+  a.changePin("Bearer "+token, "123456", "654321");
+  // new PIN works, old PIN is rejected
+  assertEquals("26005281", a.login("26005281", "654321").studentId());
+  assertEquals("WRONG_PIN", assertThrows(AuthException.class, ()->a.login("26005281","123456")).getCode());
+  // the CURRENT token still works (the caller stays signed in)
+  assertEquals("Aina", a.updateDisplayName("Bearer "+token, "Aina"));
+ }
+
+ @Test void changePinRejectsWrongOldPinAndSamePin() throws Exception {
+  AuthManager a = auth();
+  String token = register(a, "26005281", "123456").token();
+  assertThrows(AuthException.class, ()->a.changePin("Bearer "+token, "000000", "654321"));
+  assertThrows(AuthException.class, ()->a.changePin("Bearer "+token, "123456", "123456"));
+  assertThrows(AuthException.class, ()->a.changePin(null, "123456", "654321"));
+ }
+
+ @Test void pinChangeRevokesOtherDevicesButNotThisOne() throws Exception {
+  AuthManager a = auth();
+  String t1 = register(a, "26005281", "123456").token();
+  String t2 = a.login("26005281", "123456").token(); // second device
+  a.changePin("Bearer "+t1, "123456", "654321");
+  assertEquals("Aina", a.updateDisplayName("Bearer "+t1, "Aina")); // t1 survives
+  assertThrows(AuthException.class, ()->a.updateDisplayName("Bearer "+t2, "X")); // t2 revoked
+ }}

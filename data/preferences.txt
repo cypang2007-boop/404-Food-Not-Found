@@ -1,3 +1,2 @@
 26005281|N1|Thai food|[{"kind":"like","value":"cuisine:Thai","label":"🍜 likes Thai","source":"rule"}]|2026-11-29T03:56:25
 26005281|N2|Usually under RM15|[{"kind":"budget","value":"max:15","label":"💰 up to RM15","source":"rule"}]|2026-11-29T03:56:25
-26005281|N3|I love spicy food|[{"kind":"like","value":"flavour:spicy","label":"🌶 likes spicy","source":"rule"}]|2026-11-29T14:01:57

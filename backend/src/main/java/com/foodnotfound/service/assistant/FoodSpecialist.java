@@ -47,17 +47,19 @@ public class FoodSpecialist {
   Restaurant[] all = restaurants.getAll();
   Draft d;
   if(all.length==0) {
-   String text = "The restaurant list isn't loaded yet (our teammate is still adding it), so I can't honestly recommend a specific place right now."
-    + (understood.isEmpty() ? "" : " I noted what you want: "+understood+".") + honesty
-    + (remembered.isEmpty() ? "" : " I'll keep your taste notes in mind ("+remembered+").")
-    + " Meanwhile I can find ride-buddies"+(area!=null ? " to "+area : "")+" or plan the trip — e.g. \"carpool to "+(area!=null ? area : "SS2")+" tonight 8pm\".";
+   // #77 user-first wording: lead with what the student asked; the data limit is a footnote, never the headline
+   String text = (understood.isEmpty() ? "" : "Got it — "+understood+". ")
+    + "One honest limit: our restaurant list is still being loaded by the team, so I can't name a specific place yet."
+    + (honesty.isEmpty() ? "" : honesty)
+    + (remembered.isEmpty() ? "" : " Your taste notes are kept ("+remembered+").")
+    + " Meanwhile: I can find ride-buddies"+(area!=null ? " to "+area : "")+" or plan the trip — e.g. \"carpool to "+(area!=null ? area : "SS2")+" tonight 8pm\".";
    String facts = "RESTAURANT LIST: not loaded yet (0 restaurants) — no restaurant can be named or recommended\n"
     + "UNDERSTOOD: "+(understood.isEmpty() ? "nothing specific yet" : understood)+"\n"
     + (honesty.isEmpty() ? "" : "DATA LIMITS:"+honesty+"\n")
     + "CAN STILL HELP WITH: finding carpool ride-buddy groups"+(area!=null ? " to "+area : "")+", planning the trip with a Google Maps link\n"
     + notesForAi;
-   d = Draft.text(text).compose(facts, "Explain honestly that the restaurant list is not loaded so no restaurant can be suggested, repeat what was understood, "
-    + "mention the data limits if any, and offer carpool or trip help. Do not name any restaurant or dish.");
+   d = Draft.text(text).compose(facts, "Lead with what the student asked for, then ONE short honest line that the restaurant list is still loading (do not dwell on it), "
+    + "and offer carpool or trip help. Do not name any restaurant or dish.");
    d.maxWords = 80;
    d.suggestions = new String[]{"Carpool to "+(area!=null ? area : "SS2")+" tonight 8pm",
     ctx.signedIn() ? "What do you remember about me?" : "Plan my trip to Mid Valley Friday 7pm"};

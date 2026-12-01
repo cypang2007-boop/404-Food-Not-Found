@@ -17,9 +17,12 @@ public class AuthController {
 
  public record LoginBody(String studentId, String pin) {}
  public record CodeRequestBody(String studentId, String purpose) {}
- public record CodeBody(String studentId, String code, String pin) {}
+ public record CodeBody(String studentId, String code, String pin, String displayName) {}
  public record Ok(boolean ok) {}
- public record Me(String studentId) {}
+ public record Me(String studentId, String displayName) {}
+ public record ProfileBody(String displayName) {}
+ public record ChangePinBody(String oldPin, String newPin) {}
+ public record NameResult(String studentId, String displayName) {}
 
  @PostMapping("/login")
  public AuthManager.LoginResult login(@RequestBody LoginBody body) {
@@ -33,7 +36,7 @@ public class AuthController {
 
  @PostMapping("/register")
  public AuthManager.LoginResult register(@RequestBody CodeBody body) {
-  return auth.register(body.studentId(), body.code(), body.pin());
+  return auth.register(body.studentId(), body.code(), body.pin(), body.displayName());
  }
 
  @PostMapping("/reset-pin")
@@ -49,6 +52,24 @@ public class AuthController {
 
  @GetMapping("/me")
  public Me me(@RequestHeader(value="Authorization", required=false) String authHeader) {
-  return new Me(auth.requireUser(authHeader));
+  String user = auth.requireUser(authHeader);
+  return new Me(user, auth.displayNameOf(user));
+ }
+
+ // ---- profile: display name is voluntary, changeable right after signup, no email round-trip ----
+ @PutMapping("/profile")
+ public NameResult updateProfile(@RequestHeader(value="Authorization", required=false) String authHeader,
+                                 @RequestBody ProfileBody body) {
+  String user = auth.requireUser(authHeader);
+  return new NameResult(user, auth.updateDisplayName(authHeader, body==null?null:body.displayName()));
+ }
+
+ // ---- voluntary PIN change with the old PIN; forgot-PIN (email code) stays at /reset-pin ----
+ @PutMapping("/change-pin")
+ public Ok changePin(@RequestHeader(value="Authorization", required=false) String authHeader,
+                     @RequestBody ChangePinBody body) {
+  if(body==null) throw new IllegalArgumentException("oldPin and newPin are required");
+  auth.changePin(authHeader, body.oldPin(), body.newPin());
+  return new Ok(true);
  }
 }

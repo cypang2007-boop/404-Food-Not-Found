@@ -40,7 +40,8 @@ public class AuthManager {
 
  // users: parallel arrays + counter (assignment rule)
  private final String[] userIds = new String[MAX_USERS], salts = new String[MAX_USERS],
-  pinHashes = new String[MAX_USERS], createdAt = new String[MAX_USERS];
+  pinHashes = new String[MAX_USERS], createdAt = new String[MAX_USERS],
+  displayNames = new String[MAX_USERS]; // 5th field, "" when absent (backwards compatible)
  private final int[] fails = new int[MAX_USERS];
  private final LocalDateTime[] failWindowStart = new LocalDateTime[MAX_USERS], lockedUntil = new LocalDateTime[MAX_USERS];
  private int userCount = 0;
@@ -86,6 +87,7 @@ public class AuthManager {
    String[] f = FileStore.splitFields(line);
    if(f.length<4 || !CarpoolManager.isStudentId(f[0].trim()) || userCount>=MAX_USERS) continue;
    userIds[userCount]=f[0].trim(); salts[userCount]=f[1].trim(); pinHashes[userCount]=f[2].trim(); createdAt[userCount]=f[3].trim();
+   displayNames[userCount]=f.length>=5 ? f[4].trim() : ""; // optional, old rows have none
    userCount++;
   }
   LocalDateTime now = TimeUtil.now();
@@ -146,6 +148,11 @@ public class AuthManager {
 
  /** Create the account: the emailed code proves the student can read that siswamail. */
  public synchronized LoginResult register(String studentId, String code, String pin) {
+  return register(studentId, code, pin, null);
+ }
+
+ /** Register with an optional display name ("Wei Bin") — what other students see in group chats and avatars. */
+ public synchronized LoginResult register(String studentId, String code, String pin, String displayName) {
   String id = checkId(studentId);
   String c = checkCode(code);
   String p = checkPin(pin);
@@ -156,9 +163,69 @@ public class AuthManager {
   String salt = randomHex(16);
   int u = userCount++;
   userIds[u]=id; salts[u]=salt; pinHashes[u]=sha256(salt+p); createdAt[u]=TimeUtil.stamp();
+  displayNames[u]=cleanName(displayName);
   fails[u]=0; failWindowStart[u]=null; lockedUntil[u]=null;
-  FileStore.appendLine(usersFile, FileStore.joinFields(id, salt, pinHashes[u], createdAt[u]));
+  FileStore.appendLine(usersFile, userLine(u));
   return new LoginResult(id, issueToken(id, now), true);
+ }
+
+ /** The student's display name ("" when none set) — avatars and group chats show this, not the raw ID. */
+ public synchronized String displayNameOf(String studentId) {
+  int u = findUser(studentId);
+  return u<0 ? "" : displayNames[u];
+ }
+
+ /** Change the display name. Returns the stored name. Profile edits are voluntary — no email round-trip. */
+ public synchronized String updateDisplayName(String authorizationHeader, String displayName) {
+  String user = requireUser(authorizationHeader);
+  int u = findUser(user);
+  if(u<0) throw new AuthException("Please sign in again");
+  displayNames[u] = cleanName(displayName);
+  saveUsers();
+  return displayNames[u];
+ }
+
+ /** Change the PIN with the OLD pin (voluntary change — no email code needed; forgot-PIN still uses email). */
+ public synchronized void changePin(String authorizationHeader, String oldPin, String newPin) {
+  String user = requireUser(authorizationHeader);
+  String op = checkPin(oldPin), np = checkPin(newPin);
+  int u = findUser(user);
+  if(u<0) throw new AuthException("Please sign in again");
+  if(!sha256(salts[u]+op).equals(pinHashes[u]))
+   throw new AuthException("Old PIN doesn't match — if you forgot it, use 'Forgot PIN' to get an email code");
+  if(op.equals(np)) throw new AuthException("New PIN must be different from the old one");
+  salts[u]=randomHex(16); pinHashes[u]=sha256(salts[u]+np);
+  saveUsers();
+  // a PIN change keeps THIS token (the caller is signed in) but revokes other devices
+  String current = currentTokenHash(authorizationHeader);
+  int n=0;
+  for(int i=0;i<tokenCount;i++) {
+   if(tokenUsers[i].equals(user) && !tokenHashes[i].equals(current)) continue; // drop other sessions
+   tokenHashes[n]=tokenHashes[i]; tokenUsers[n]=tokenUsers[i]; tokenExpiry[n]=tokenExpiry[i]; n++;
+  }
+  tokenCount=n; saveTokens();
+ }
+
+ private String currentTokenHash(String authorizationHeader) {
+  if(authorizationHeader==null) return "";
+  String raw = authorizationHeader.toLowerCase().startsWith("bearer ") ? authorizationHeader.substring(7) : authorizationHeader;
+  return sha256(raw.trim());
+ }
+
+ /** Display names: letters/spaces/'/-/· only, 1–30 chars, must contain a LETTER —
+  *  emails/handles/numbers are dropped whole (privacy: no contact info in names). */
+ private static String cleanName(String name) {
+  if(name==null) return "";
+  // remove email addresses and @handles entirely (keep only real-name words)
+  String n = name.trim().replaceAll("[\\w.+-]+@[\\w.-]+", " ").replaceAll("@?\\w*[._\\-]\\w*(?:com|net|my|edu)\\b", " ");
+  n = n.replaceAll("[^\\p{L} '\\-·]", " ");
+  if(!n.matches(".*\\p{L}.*")) return ""; // a real name has at least one letter
+  n = n.replaceAll("\\s+", " ").trim();
+  return n.length()>30 ? n.substring(0,30) : n;
+ }
+
+ private String userLine(int u) {
+  return FileStore.joinFields(userIds[u], salts[u], pinHashes[u], createdAt[u], displayNames[u]==null?"":displayNames[u]);
  }
 
  /** Forgot PIN: new PIN, lockout cleared, and EVERY old token of this student is revoked (other devices signed out). */
@@ -366,7 +433,7 @@ public class AuthManager {
  /** Full rewrite of user_pins.txt (after a PIN reset). */
  private void saveUsers() {
   String[] lines = new String[userCount];
-  for(int i=0;i<userCount;i++) lines[i]=FileStore.joinFields(userIds[i], salts[i], pinHashes[i], createdAt[i]);
+  for(int i=0;i<userCount;i++) lines[i]=userLine(i);
   FileStore.writeLines(usersFile, lines);
  }
 

@@ -187,7 +187,7 @@ class AssistantOrchestratorTest {
   assertEquals("food", r.intent);
   assertEquals("15", slot(r, "maxBudget"));
   assertEquals("SS15", slot(r, "destination"));
-  assertTrue(r.reply.contains("isn't loaded yet"), r.reply);
+  assertTrue(r.reply.contains("still being loaded"), r.reply);
   assertTrue(r.reply.contains("murah"), "the RM15 guess is stated: "+r.reply);
   assertEquals("|15", action(r, "fill_search").value);
   TurnResult again = o.chat(ME, r.sessionId, "I'm hungry");

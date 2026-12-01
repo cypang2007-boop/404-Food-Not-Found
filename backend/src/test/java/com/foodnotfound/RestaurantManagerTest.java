@@ -148,6 +148,129 @@ class RestaurantManagerTest {
     }
 
     @Test
+    void budgetStubReturnsFilterUnavailableAndOrdinarySearchStillWorks() throws IOException {
+        loadTwoOutlets();
+        SearchCriteria budget = new SearchCriteria();
+        budget.setMaxBudgetRM(15.0);
+        InvalidPreferenceException unavailable = assertThrows(InvalidPreferenceException.class,
+                () -> manager.search(budget));
+        assertEquals("FILTER_NOT_AVAILABLE", unavailable.getErrorCode());
+        assertEquals(2, manager.search(new SearchCriteria()).getExactCount());
+    }
+
+    @Test
+    void strictBudgetKeepsUnknownChargesInSeparateGroup() throws IOException {
+        Fixture.restaurantsFile(dir, Fixture.ROW_TEMPLATE);
+        manager.load();
+        java.nio.file.Files.writeString(dir.resolve("price_items.txt"),
+                "#schema=price_items.v1|source=test\n"
+                + "itemId|restaurantId|dishId|dishName|dishType|mealType|variantLabel|portionClass|portionEvidence|servesPeople|priceSen|isPromo|promoUntil|scope|scopeNote|sourceType|sourceRef|menuAssetId|checkedAt|checkedBy\n"
+                + "I1|R00001|D1|Dish||MAIN||STANDARD_SINGLE|LABELLED_ON_MENU||1400|N||OUTLET||MENU|||2026-12-01|T\n");
+        java.nio.file.Files.writeString(dir.resolve("price_profile.txt"),
+                "#schema=price_profile.v1|source=test\n"
+                + "restaurantId|priceCompleteness|serviceChargeMode|serviceChargePct|taxMode|taxPct|sourceRef|checkedAt|checkedBy|note\n"
+                + "R00001|COMPLETE_MENU|UNKNOWN||UNKNOWN||ref|2026-12-01|T|\n");
+        com.foodnotfound.service.EnrichmentService enrichment =
+                new com.foodnotfound.service.EnrichmentService(manager);
+        org.springframework.test.util.ReflectionTestUtils.setField(enrichment, "dataDir", dir.toString());
+        org.springframework.test.util.ReflectionTestUtils.setField(enrichment, "mediaDir", dir.toString());
+        enrichment.load();
+        manager.setEnrichmentService(enrichment);
+        manager.setBudgetDecisions(new com.foodnotfound.search.BudgetEvaluatorFixtureTest.ReferenceDecisions());
+        SearchCriteria criteria = new SearchCriteria();
+        criteria.setMaxBudgetRM(15.0);
+        criteria.setStrictBudget(true);
+        SearchResult result = manager.search(criteria);
+        assertEquals(0, result.getExactCount());
+        assertEquals(1, result.getUnconfirmedAlternatives().length);
+        assertEquals("R00001", result.getUnconfirmedAlternatives()[0].getRestaurantId());
+        criteria.setRequireConfirmedCharges(true);
+        assertEquals(0, manager.search(criteria).getUnconfirmedAlternatives().length);
+    }
+
+    @Test
+    void unknownHalalCannotSatisfyHardFilterOrEnterAlternatives() throws IOException {
+        loadTwoOutlets();
+        SearchCriteria criteria = new SearchCriteria();
+        criteria.setHalalFilter("CERTIFIED_ONLY");
+        criteria.setAllowSoftRelaxation(true);
+        SearchResult result = manager.search(criteria);
+        assertEquals(0, result.getExactCount());
+        assertEquals(0, result.getCloseCount());
+        assertEquals(0, result.getAlternativeCount());
+    }
+
+    @Test
+    void inferredCuisineIsLabelledAlternativeAndZoneRelaxationIsExplicit() throws IOException {
+        loadTwoOutlets();
+        SearchCriteria cuisine = new SearchCriteria();
+        cuisine.setCuisines(new String[] {"Japanese"});
+        SearchResult result = manager.search(cuisine);
+        assertEquals(1, result.getExactCount());
+        assertEquals("R00002", result.getAlternatives()[0].getRestaurantId());
+        assertEquals("ALTERNATIVE", result.getAlternatives()[0].getLabel());
+        SearchCriteria zone = new SearchCriteria();
+        zone.setZoneId("Z_SS2");
+        zone.setAllowSoftRelaxation(true);
+        SearchResult relaxed = manager.search(zone);
+        assertEquals(0, relaxed.getExactCount());
+        assertEquals(2, relaxed.getCloseCount());
+        assertEquals("CLOSE_MATCH", relaxed.getCloseMatches()[0].getLabel());
+    }
+
+    @Test
+    void ratingSortCapsProviderLookupsAndReportsIncompleteCoverage() throws IOException {
+        String[] rows = new String[35];
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = Fixture.row(String.format("R%05d", i + 1), 3.1005, 101.6005,
+                    "Japanese", "OSM_TAG_SUPPORTED", "C05", "OSM_TAG_SUPPORTED",
+                    "Z99", "ACTIVE", "AUTO");
+        }
+        Fixture.restaurantsFile(dir, rows);
+        manager.load();
+        final int[] calls = {0};
+        manager.setRatingProvider(new com.foodnotfound.search.RatingProvider() {
+            @Override public RatingInfo getRating(String id, String source) {
+                calls[0]++;
+                return new RatingInfo(true, 4.0, source, "2026-12-01");
+            }
+        });
+        SearchCriteria criteria = new SearchCriteria();
+        criteria.setSortBy("RATING");
+        SearchResult result = manager.search(criteria);
+        assertEquals(30, calls[0]);
+        assertEquals(false, result.isRatingCoverageComplete());
+        assertEquals(35, result.getExactCount());
+    }
+
+    @Test
+    void priceSortPlacesEvidencedAmountsBeforeUnknowns() throws IOException {
+        String known = Fixture.row("R00001", 3.1005, 101.6005, "Japanese", "OSM_TAG_SUPPORTED",
+                "C05", "OSM_TAG_SUPPORTED", "Z99", "ACTIVE", "AUTO");
+        String[] fields = known.split("\\|", -1);
+        fields[19] = "true";
+        fields[20] = "8.00";
+        fields[21] = "18.00";
+        fields[22] = "MEAL";
+        fields[23] = "P1;P2;P3";
+        StringBuilder priced = new StringBuilder();
+        for (int i = 0; i < fields.length; i++) {
+            if (i > 0) priced.append('|');
+            priced.append(fields[i]);
+        }
+        Fixture.restaurantsFile(dir,
+                Fixture.row("R00002", 3.1005, 101.6005, "Japanese", "OSM_TAG_SUPPORTED",
+                        "C05", "OSM_TAG_SUPPORTED", "Z99", "ACTIVE", "AUTO"),
+                priced.toString());
+        manager.load();
+        SearchCriteria criteria = new SearchCriteria();
+        criteria.setSortBy("PRICE");
+        SearchResult result = manager.search(criteria);
+        assertEquals("R00001", result.getResults()[0].getRestaurantId());
+        assertEquals("R00002", result.getResults()[1].getRestaurantId());
+    }
+
+    @Test
     void zoneFilterExcludesZ99AndZ99RequestRejected() throws IOException {
         loadTwoOutlets();
         // A zone filter for a real zone: no outlet is in it (all Z99) -> empty.

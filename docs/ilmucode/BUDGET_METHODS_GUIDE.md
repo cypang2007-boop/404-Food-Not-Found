@@ -1,9 +1,9 @@
 # Budget methods — your guide (contracts, expected results, guided exercises)
 
-**For:** Jian Cheng (owner). **Status:** planning document, revision 3.1, 1 Dec 2026. No Java here: you write the three methods yourself.
+**For:** Jian Cheng (owner). **Status:** planning document, revision 4, 1 Dec 2026. No Java here: you write the three methods yourself.
 **Where they live (created by ILMUCode as `// TODO(owner)` stubs):** `search/MealPortionSelector.selectSuitablePortion`, `search/BudgetCompatibility.classifyRange`, `search/BudgetCompatibility.tierFor`.
 **Gate (4 Dec):** all three implemented, every `@Disabled` removed from `backend/src/test/java/**/search/`, no `TODO(owner)` markers, full suite green.
-**Rules for you:** integer sen only; arrays + counters; no `Collections`; validate input and throw `InvalidBudgetInputException` (unchecked); Javadoc with Precondition / Postcondition (copy the contract below and adjust the wording to your own).
+**Rules for you:** `MenuItem` keeps meal type, portion class and evidence as Strings, so compare with the constants (`MenuItem.MEAL_MAIN.equals(...)`), never `==`; integer sen only; arrays + counters; no `Collections`; validate input and throw `InvalidBudgetInputException` (unchecked); Javadoc with Precondition / Postcondition (copy the contract below and adjust the wording to your own).
 
 > Money is stored in **sen**: RM15.50 = 1550. Comparing `int`s avoids floating-point errors such as `0.1 + 0.2 != 0.3`.
 
@@ -91,13 +91,14 @@ public static int selectSuitablePortion(MenuItem[] variants, int count)
 
 `variants` holds all rows of **one dish** (same `dishId`), `count` is how many are filled. Return the **index** of the cheapest *eligible* variant, or −1.
 
+This method decides **portion suitability only**. Which kind of item the user is searching for (main meal, drink, dessert, snack) is decided before your method is called; `SIDE` items and rows outside the search intent never reach it. So you do **not** check `getMealType()`.
+
 **A variant is eligible when all of these hold:**
-1. `getMealType() == MealType.MAIN`
-2. `getPortionClass() == PortionClass.STANDARD_SINGLE`
-3. `getPortionEvidence() != PortionEvidence.NONE`
-4. `getPriceSen() > 0`
-5. `!isPromo()`
-6. `getServesPeople()` is 0 (not stated) or 1
+1. `MenuItem.PORTION_STANDARD.equals(getPortionClass())`
+2. `getPortionEvidence()` is one of the four evidence values and **not** `"NONE"` (or empty)
+3. `getPriceSen() > 0`
+4. `!isPromo()`
+5. `getServesPeople()` is `""` (not stated) or `"1"` (it is a String)
 
 Among eligible variants return the lowest price; on a tie, the **first** in array order. If none is eligible, return −1. Never look at the price to decide suitability, and never estimate a portion.
 
@@ -108,15 +109,20 @@ Among eligible variants return the lowest price; on a tie, the **first** in arra
 | Tie | STANDARD 900 (first), STANDARD 900 | first |
 | All unknown portion | UNKNOWN 700, UNKNOWN 900 | −1 |
 | Promo only | STANDARD 600 promo | −1 |
-| Drink | DRINK 400 standard | −1 |
+| Individual drink | DRINK 400, standard, evidence LABELLED | index of 400 (meal type is filtered upstream) |
+| Explicit set for one | MAIN "Set A" 1400, standard, LABELLED | index of 1400 |
+| Group set | SHARING 5800, `servesPeople` 4, LABELLED | −1 |
+| Sharing dish | SHARING 8800, `servesPeople` empty | −1 |
 | Serves two | STANDARD 1500, `servesPeople` 2 | −1 |
 | Evidence NONE | STANDARD 800, evidence NONE | −1 |
 | Empty / count 0 | any | −1 |
 | `variants == null`, `count < 0` or `count > variants.length` | | exception |
 
+**Heads-up:** the committed `MenuItem.isEligibleForBands()` applies these rules plus a MAIN-meal check, because price bands describe main meals only. Write your own loop and conditions first (that is the exercise). After yours passes, compare the two; ILMUCode may later refactor so both use your method.
+
 Display note (ILMUCode's job): `CONVENTIONAL_SINGLE_SERVE` counts as eligible but the card says "portion not stated on menu".
 
-**Exercise 3.** (a) Trace the first row on paper with a column for the loop index, the current best index and the current best price. (b) What should `bestIndex` start as, and why must you never start the best price at 0? (c) What is wrong with this rule: "a variant under RM6 is probably a snack"? Which of the owner's rules does it break?
+**Exercise 3.** (a) Trace the first row on paper with a column for the loop index, the current best index and the current best price. (b) What should `bestIndex` start as, and why must you never start the best price at 0? (c) What is wrong with this rule: "a variant under RM6 is probably a snack"? Which of the owner's rules does it break? (d) A restaurant sells mostly sharing dishes but one row is "Lunch set, per person, RM15" (labelled). Should your method accept it, and why must it not look at the restaurant's other dishes?
 
 ---
 
@@ -140,3 +146,4 @@ Fixtures T90001–T90015 and their expected `BudgetResult` live in plan §14.6. 
 
 ## 7. Until you finish
 With the stubs in place, a search with `maxBudgetRM` returns 400 `FILTER_NOT_AVAILABLE`; all other search works. This is a development state only and must not reach the 4 Dec integration release.
+

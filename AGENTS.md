@@ -269,3 +269,28 @@ Use this template in the handover (replace placeholders with actual evidence; do
 End each implementation response with a concise summary of completed work, exact files changed, observed tests, actual data counts (if applicable), assumptions/blockers, and next step. Explain major algorithms in plain English suitable for a FOP student to defend. Keep report evidence factual; distinguish synthetic examples from real records and user-reported results from independently reproduced results.
 
 **Before continuing:** follow §3, verify Phase 3b completion status, and continue from the latest verified checkpoint. Never assume that changing AI agents requires starting the project again.
+
+## 15. Working behaviour and token economy
+
+Adapted from the Karpathy-style guidelines (fewer mistakes = fewer wasted tokens). These add to, never override, §3, §4 and §14.
+
+**A. Think before coding.** State assumptions. If several readings exist, list them; do not pick silently. If a simpler approach exists, say so. If something is unclear, stop and ask (the owner-question list in HANDOVER still applies).
+
+**B. Simplicity first.** Minimum code that meets the request. No unrequested features, single-use abstractions, speculative configurability or error handling for impossible cases. Must stay explainable by a FOP student (§4).
+
+**C. Surgical changes.** Every changed line traces to the request. Do not refactor or restyle adjacent code. Mention unrelated dead code; do not delete it. Remove only what your own change orphaned.
+
+**D. Goal-driven execution.** Turn the task into verifiable steps (`1. step → verify: check`), loop until verified, report only tests actually run.
+
+**E. Token economy.**
+- Read only the files needed; use `grep`/line ranges; never paste raw datasets or full logs (summarise; show first/last lines).
+- Do not re-read files already read this session unless they changed.
+- Run the narrowest test first (single class), the full suite once at the end.
+- Keep progress messages short; put detail in the final report.
+
+**F. Model and chat advice (agents cannot switch their own model; they must tell the user).**
+- At the start of a task, state the suggested effort: **Low/Medium** for docs, small edits, running tests, formatting; **High** only for new algorithms, multi-file design or hard debugging.
+- If the task needs a different effort than the current setting, say so in one line and let the user change it.
+- Recommend a **new chat** when any of these is true: a phase or checkpoint just finished; the conversation is long (roughly 100+ turns) or responses are slowing; the topic changed; or you start repeating earlier context. Before recommending, update `docs/ilmucode/HANDOVER.md` (§14 template) so nothing is lost.
+- When recommending, give the user a ready line: `Read AGENTS.md and docs/ilmucode/HANDOVER.md, follow §3, then continue from the latest verified checkpoint: <next step>.`
+- A fresh chat plus the handover file replaces long chat memory: it costs far fewer tokens than carrying a very long history on every request.

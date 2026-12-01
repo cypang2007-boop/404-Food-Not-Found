@@ -45,6 +45,32 @@ public class RestaurantManager {
     private final RestaurantFileManager fileManager = new RestaurantFileManager();
     private RestaurantFileManager.LoadStats loadStats = new RestaurantFileManager.LoadStats();
     private boolean datasetAvailable = false;
+    private EnrichmentService enrichmentService;
+    private com.foodnotfound.search.RatingProvider ratingProvider =
+            new com.foodnotfound.search.NoRatingProvider();
+    private com.foodnotfound.search.BudgetEvaluator.Decisions budgetDecisions =
+            new com.foodnotfound.search.BudgetEvaluator.OwnerDecisions();
+    @Value("${app.budget.item-level-enabled:true}")
+    private boolean itemLevelEnabled = true;
+    @Value("${app.budget.partial-min-items:5}")
+    private int partialMinItems = 5;
+    @Value("${app.budget.full-match-percent:100}")
+    private int fullMatchPercent = 100;
+    @Value("${app.budget.strong-match-percent:50}")
+    private int strongMatchPercent = 50;
+
+    /** Attach the evidence loaded by the controller after the base dataset. */
+    public void setEnrichmentService(EnrichmentService service) { this.enrichmentService = service; }
+
+    /** Member 3 can provide ratings through the agreed abstract boundary. */
+    public void setRatingProvider(com.foodnotfound.search.RatingProvider provider) {
+        this.ratingProvider = provider == null ? new com.foodnotfound.search.NoRatingProvider() : provider;
+    }
+
+    /** Dependency boundary for exercising the search pipeline with synthetic evidence. */
+    public void setBudgetDecisions(com.foodnotfound.search.BudgetEvaluator.Decisions decisions) {
+        this.budgetDecisions = decisions;
+    }
 
     /**
      * Where the restaurant data lives. Defaults to ../data (repo root layout:
@@ -249,6 +275,47 @@ public class RestaurantManager {
             throw new InvalidPreferenceException("DATASET_UNAVAILABLE", "",
                     "Restaurant dataset is not loaded");
         }
+        if (criteria == null) {
+            throw new InvalidPreferenceException("INVALID_PREFERENCE", "criteria", "Search criteria are required");
+        }
+        if (criteria.getMaxBudgetRM() != null) {
+            double amount = criteria.getMaxBudgetRM();
+            if (!Double.isFinite(amount) || amount <= 0 || amount > Integer.MAX_VALUE / 100.0) {
+                throw new InvalidPreferenceException("INVALID_BUDGET", "maxBudgetRM", "Enter a positive budget in RM");
+            }
+            var evaluator = new com.foodnotfound.search.BudgetEvaluator(budgetDecisions,
+                    fullMatchPercent, strongMatchPercent, partialMinItems, itemLevelEnabled);
+            new com.foodnotfound.search.BudgetFilter((int) Math.round(amount * 100),
+                    criteria.isStrictBudget(), criteria.getBudgetIntent(), evaluator).evaluate(null, null);
+        }
+        if (criteria.getBudgetIntent() == null || !("MAIN_MEAL".equals(criteria.getBudgetIntent())
+                || "LIGHT_MEAL".equals(criteria.getBudgetIntent()) || "SNACK".equals(criteria.getBudgetIntent())
+                || "DESSERT".equals(criteria.getBudgetIntent()) || "DRINK".equals(criteria.getBudgetIntent()))) {
+            throw new InvalidPreferenceException("FILTER_NOT_AVAILABLE", "budgetIntent",
+                    "This budget intent is not available");
+        }
+        if (criteria.getHalalFilter() == null || !("ALL".equals(criteria.getHalalFilter())
+                || "CERTIFIED_ONLY".equals(criteria.getHalalFilter())
+                || "INCLUDE_INDICATED".equals(criteria.getHalalFilter())
+                || "NON_HALAL_ONLY".equals(criteria.getHalalFilter()))) {
+            throw new InvalidPreferenceException("INVALID_PREFERENCE", "halalFilter", "Unknown halal option");
+        }
+        if (criteria.getMinRating() != null && (!Double.isFinite(criteria.getMinRating())
+                || criteria.getMinRating() < 1 || criteria.getMinRating() > 5)) {
+            throw new InvalidPreferenceException("INVALID_PREFERENCE", "minRating", "Rating must be between 1 and 5");
+        }
+        if (criteria.getPriceBands() != null) {
+            for (String band : criteria.getPriceBands()) {
+                if (!("P1".equals(band) || "P2".equals(band) || "P3".equals(band)
+                        || "P4".equals(band) || "P5".equals(band))) {
+                    throw new InvalidPreferenceException("INVALID_PREFERENCE", "priceBands", "Unknown price band");
+                }
+            }
+        }
+        if (criteria.getRadiusKm() != null && (!Double.isFinite(criteria.getRadiusKm())
+                || criteria.getRadiusKm() <= 0)) {
+            throw new InvalidPreferenceException("INVALID_PREFERENCE", "radiusKm", "Radius must be positive");
+        }
         // ---- validation ----
         boolean selected = "SELECTED".equals(criteria.getOriginMode());
         if (!selected && !"ALL_ORIGINS".equals(criteria.getOriginMode())) {
@@ -277,9 +344,11 @@ public class RestaurantManager {
                     "page must be at least 1");
         }
         if (criteria.getSortBy() == null
-                || !("DISTANCE".equals(criteria.getSortBy()) || "NAME".equals(criteria.getSortBy()))) {
+                || !("DISTANCE".equals(criteria.getSortBy()) || "NAME".equals(criteria.getSortBy())
+                || "PRICE".equals(criteria.getSortBy()) || "RATING".equals(criteria.getSortBy())
+                || "BEST_BUDGET_MATCH".equals(criteria.getSortBy()))) {
             throw new InvalidPreferenceException("INVALID_PREFERENCE", "sortBy",
-                    "sortBy must be DISTANCE or NAME");
+                    "Unknown sort mode");
         }
 
         // Resolve the search origin and its radius.
@@ -312,11 +381,37 @@ public class RestaurantManager {
 
         // ---- collect matching outlets ----
         RestaurantMatch[] matches = new RestaurantMatch[restaurantCount];
+        RestaurantMatch[] alternatives = new RestaurantMatch[restaurantCount];
+        RestaurantMatch[] unconfirmed = new RestaurantMatch[restaurantCount];
+        int unconfirmedCount = 0;
+        int alternativeCount = 0;
         int matchCount = 0;
         // Filters: every supplied one must MATCH (rules 4-5).
         String[] wantCuisines = criteria.getCuisines() == null ? new String[0] : criteria.getCuisines();
         String[] wantCategories = criteria.getCategoryIds() == null ? new String[0] : criteria.getCategoryIds();
         String wantZone = criteria.getZoneId();
+        com.foodnotfound.search.RestaurantFilter[] filters = new com.foodnotfound.search.RestaurantFilter[7];
+        int filterCount = 0;
+        if (wantCuisines.length > 0) filters[filterCount++] = new com.foodnotfound.search.CuisineFilter(wantCuisines);
+        if (wantCategories.length > 0) filters[filterCount++] = new com.foodnotfound.search.CategoryFilter(wantCategories);
+        if (wantZone != null && !wantZone.isEmpty())
+            filters[filterCount++] = new com.foodnotfound.search.ZoneFilter(wantZone);
+        if (criteria.getPriceBands() != null && criteria.getPriceBands().length > 0)
+            filters[filterCount++] = new com.foodnotfound.search.PriceBandFilter(criteria.getPriceBands());
+        if (criteria.getMaxBudgetRM() != null) {
+            var evaluator = new com.foodnotfound.search.BudgetEvaluator(
+                    budgetDecisions, fullMatchPercent,
+                    strongMatchPercent, partialMinItems, itemLevelEnabled);
+            filters[filterCount++] = new com.foodnotfound.search.BudgetFilter(
+                    (int) Math.round(criteria.getMaxBudgetRM() * 100), criteria.isStrictBudget(),
+                    criteria.getBudgetIntent(), evaluator);
+        }
+        if (!"ALL".equals(criteria.getHalalFilter()))
+            filters[filterCount++] = new com.foodnotfound.search.HalalFilter(criteria.getHalalFilter());
+        if (criteria.getMinRating() != null)
+            filters[filterCount++] = new com.foodnotfound.search.RatingFilter(criteria.getMinRating());
+        com.foodnotfound.search.SearchContext context =
+                new com.foodnotfound.search.SearchContext(enrichmentService, ratingProvider);
 
         for (int i = 0; i < restaurantCount; i++) {
             Restaurant r = restaurants[i];
@@ -325,19 +420,8 @@ public class RestaurantManager {
             }
             // Zone filter: a real zone must not match Z99 outlets (Z99 is
             // unknown, never a match - rule 4).
-            if (wantZone != null && !wantZone.isEmpty() && !wantZone.equals(r.getZoneId())) {
-                continue;
-            }
             // Cuisine filter: value must be present with tag/verified evidence.
-            if (wantCuisines.length > 0 && !matchesWithEvidence(
-                    r.getCuisines(), r.getCuisineEvidence(), wantCuisines)) {
-                continue;
-            }
             // Category filter: same evidence rule.
-            if (wantCategories.length > 0 && !matchesWithEvidence(
-                    r.getCategoryIds(), r.getCategoryEvidence(), wantCategories)) {
-                continue;
-            }
             // Distance check.
             double distance;
             String basis;
@@ -365,14 +449,144 @@ public class RestaurantManager {
                     continue;
                 }
             }
-            matches[matchCount++] = toMatch(r, distance, basis);
+            RestaurantMatch candidate = toMatch(r, distance, basis);
+            String[] failed = new String[filterCount];
+            String[] unknown = new String[filterCount];
+            int fails = 0, unknowns = 0;
+            boolean hardFailure = false;
+            for (int f = 0; f < filterCount; f++) {
+                com.foodnotfound.search.MatchStatus status = filters[f].evaluate(r, context);
+                if (status == com.foodnotfound.search.MatchStatus.MATCH) continue;
+                if (filters[f].isHard(context)) {
+                    hardFailure = true;
+                    break;
+                }
+                if (status == com.foodnotfound.search.MatchStatus.FAIL) failed[fails++] = filters[f].getName();
+                else unknown[unknowns++] = filters[f].getName();
+            }
+            if (hardFailure) continue;
+            if (context.getLastRating() != null && context.getLastRating().available) {
+                candidate.setRating(context.getLastRating().value);
+                candidate.setRatingSource(context.getLastRating().source);
+            }
+            if ("RATING".equals(criteria.getSortBy()) && criteria.getMinRating() == null
+                    && context.reserveRatingLookup()) {
+                var rating = ratingProvider.getRating(r.getRestaurantId(), "INTERNAL");
+                if (rating.available) {
+                    candidate.setRating(rating.value);
+                    candidate.setRatingSource(rating.source);
+                }
+            }
+            context.setLastRating(null);
+            com.foodnotfound.search.BudgetResult budget = context.getLastBudget();
+            context.setLastBudget(null);
+            if (budget != null) {
+                candidate.setBudgetMatch(budget.budgetMatch);
+                candidate.setRangeStatus(budget.rangeStatus.name());
+                candidate.setBudgetEvidence(budget.budgetEvidence);
+                candidate.setAffordableCount(budget.affordableCount);
+                candidate.setEligibleCount(budget.eligibleCount);
+                candidate.setExcludedCount(budget.excludedCount);
+                candidate.setExcludedReasons(budget.excludedReasons);
+                candidate.setAffordabilityPercent(budget.affordabilityPercent);
+                candidate.setBudgetCertainty(budget.budgetCertainty);
+                candidate.setBudgetExplanation(budget.budgetExplanation);
+                if (criteria.isRequireConfirmedCharges()
+                        && "CHARGES_NOT_CONFIRMED".equals(budget.budgetCertainty)) continue;
+                if ("CHARGES_NOT_CONFIRMED".equals(budget.budgetCertainty)
+                        && budget.affordableCount > 0 && fails == 0 && unknowns == 0) {
+                    candidate.setLabel("ALTERNATIVE");
+                    candidate.setBudgetExplanation(budget.budgetExplanation + " · Additional charges not confirmed");
+                    if (criteria.isStrictBudget()) {
+                        unconfirmed[unconfirmedCount++] = candidate;
+                        continue;
+                    }
+                }
+            }
+            if (enrichmentService != null) {
+                com.foodnotfound.model.EnrichmentSummary detail =
+                        enrichmentService.enrichmentFor(r.getRestaurantId());
+                if (enrichmentService.getStats().hasPriceConflict(r.getRestaurantId())) {
+                    candidate.setPriceKnown(false);
+                    candidate.setPriceBandIds(new String[] {"PX"});
+                    candidate.setPriceLabel("Price evidence needs review");
+                }
+                candidate.setHalalStatus(detail.getHalal().status);
+                candidate.setHalalEvidenceStatus(detail.getHalal().evidenceStatus);
+                String[] evidenceBands = detail.getPrice().bands;
+                if (evidenceBands.length > 0
+                        && !(evidenceBands.length == 1 && "PX".equals(evidenceBands[0])))
+                    candidate.setPriceBandIds(evidenceBands);
+                if (detail.getPrice().minRM != null) {
+                    candidate.setPriceKnown(true);
+                    candidate.setMinPriceRM(detail.getPrice().minRM);
+                    candidate.setMaxPriceRM(detail.getPrice().maxRM);
+                    candidate.setPriceLabel("RM " + detail.getPrice().minRM + "–" + detail.getPrice().maxRM);
+                }
+            }
+            if (fails == 0 && unknowns == 0) {
+                matches[matchCount++] = candidate;
+            } else {
+                candidate.setLabel("ALTERNATIVE");
+                candidate.setFailedCriteria(java.util.Arrays.copyOf(failed, fails));
+                candidate.setUnknownFields(java.util.Arrays.copyOf(unknown, unknowns));
+                alternatives[alternativeCount++] = candidate;
+            }
         }
 
         // ---- stable merge sort (DISTANCE asc or NAME asc; ties: name
         // case-insensitive then restaurantId - equal keys keep load order) ----
         RestaurantMatch[] trimmed = new RestaurantMatch[matchCount];
         System.arraycopy(matches, 0, trimmed, 0, matchCount);
-        mergeSortMatches(trimmed, 0, matchCount - 1, criteria.getSortBy());
+        String effectiveSort = "BEST_BUDGET_MATCH".equals(criteria.getSortBy())
+                && criteria.getMaxBudgetRM() == null ? "DISTANCE" : criteria.getSortBy();
+        mergeSortMatches(trimmed, 0, matchCount - 1, effectiveSort);
+
+        RestaurantMatch[] close = new RestaurantMatch[restaurantCount];
+        int closeCount = 0;
+        if (criteria.isAllowSoftRelaxation() && matchCount < 3) {
+            for (String step : com.foodnotfound.search.RelaxationPolicy.RELAX_ORDER) {
+                for (int i = 0; i < alternativeCount && matchCount + closeCount < 3; i++) {
+                    RestaurantMatch option = alternatives[i];
+                    if (option == null || option.getFailedCriteria().length + option.getUnknownFields().length != 1)
+                        continue;
+                    boolean ratingStep = "RATING".equals(step) && criteria.getMinRating() != null
+                            && option.getRating() != null && option.getRating() >= criteria.getMinRating() - 0.5;
+                    boolean zoneStep = "ZONE".equals(step) && wantZone != null && !wantZone.isEmpty();
+                    boolean budgetStep = false;
+                    String field = option.getFailedCriteria().length == 1
+                            ? option.getFailedCriteria()[0] : option.getUnknownFields()[0];
+                    if ("BUDGET".equals(step) && "maxBudgetRM".equals(field) && !criteria.isStrictBudget()) {
+                        for (int f = 0; f < filterCount; f++) {
+                            if (filters[f] instanceof com.foodnotfound.search.BudgetFilter) {
+                                com.foodnotfound.search.RestaurantFilter relaxed = filters[f].relaxedCopy();
+                                budgetStep = relaxed != null && relaxed.evaluate(getById(option.getRestaurantId()), context)
+                                        == com.foodnotfound.search.MatchStatus.MATCH;
+                                context.setLastBudget(null);
+                                break;
+                            }
+                        }
+                    }
+                    if ((ratingStep && "minRating".equals(field)) || (zoneStep && "zoneId".equals(field))
+                            || budgetStep) {
+                        option.setLabel("CLOSE_MATCH");
+                        option.setRelaxedCriteria(new String[] {ratingStep ? "rating threshold reduced by 0.5"
+                                : budgetStep ? "budget RM" + criteria.getMaxBudgetRM() + " → RM"
+                                        + (criteria.getMaxBudgetRM() + 5) : "destination zone broadened"});
+                        close[closeCount++] = option;
+                        alternatives[i] = null;
+                    }
+                }
+                if (matchCount + closeCount >= 3) break;
+            }
+        }
+        RestaurantMatch[] remaining = new RestaurantMatch[alternativeCount];
+        int remainingCount = 0;
+        for (int i = 0; i < alternativeCount; i++) {
+            if (alternatives[i] != null) remaining[remainingCount++] = alternatives[i];
+        }
+        mergeSortMatches(close, 0, closeCount - 1, "DISTANCE");
+        mergeSortMatches(remaining, 0, remainingCount - 1, "ALTERNATIVE");
 
         // ---- paging ----
         int pageSize = criteria.getPageSize();
@@ -384,13 +598,30 @@ public class RestaurantManager {
         System.arraycopy(trimmed, Math.min(start, matchCount), pageItems, 0, n);
 
         SearchResult result = new SearchResult();
+        result.setOriginalCriteria(criteria);
         result.setExactCount(matchCount);
+        if ("BEST_BUDGET_MATCH".equals(criteria.getSortBy()) && criteria.getMaxBudgetRM() == null)
+            result.setMessage("Budget sorting needs a budget and the owner's budget methods; showing distance order");
+        result.setRatingCoverageComplete(context.isRatingCoverageComplete());
+        result.setUnconfirmedAlternatives(java.util.Arrays.copyOf(unconfirmed, unconfirmedCount));
+        result.setCloseCount(closeCount);
+        result.setCloseMatches(java.util.Arrays.copyOf(close, closeCount));
+        result.setAlternativeCount(remainingCount);
+        if (remainingCount > 0) {
+            int count = Math.min(remainingCount, 20);
+            RestaurantMatch[] suggestions = new RestaurantMatch[count];
+            System.arraycopy(remaining, 0, suggestions, 0, count);
+            result.setAlternatives(suggestions);
+        }
         result.setResults(pageItems);
         result.setPage(page);
         result.setPageSize(pageSize);
         result.setPageCount(pageCount);
         if (matchCount == 0) {
-            result.setMessage(emptyMessage(wantCuisines.length + wantCategories.length, wantZone));
+            result.setMessage(wantZone != null && !wantZone.isEmpty()
+                    ? emptyMessage(wantCuisines.length + wantCategories.length, wantZone)
+                    : closeCount + remainingCount > 0 ? "No exact match; showing closest options"
+                    : emptyMessage(wantCuisines.length + wantCategories.length, wantZone));
         }
         return result;
     }
@@ -434,6 +665,8 @@ public class RestaurantManager {
         m.setMinPriceRM(r.isPriceKnown() ? r.getMinPriceRM() : null);
         m.setMaxPriceRM(r.isPriceKnown() ? r.getMaxPriceRM() : null);
         m.setPriceBandIds(r.getPriceBandIds());
+        if (r.isPriceKnown())
+            m.setPriceLabel("RM " + r.getMinPriceRM() + "–" + r.getMaxPriceRM());
         m.setFactualTags(r.getFactualTags());
         m.setNameHints(r.getNameHints());
         m.setDescription(buildDescription(r));
@@ -523,16 +756,78 @@ public class RestaurantManager {
 
     /** Compare two matches: mode key, then name (ci), then restaurantId. */
     private static int compareMatches(RestaurantMatch a, RestaurantMatch b, String sortBy) {
+        if ("ALTERNATIVE".equals(sortBy)) {
+            int failed = Integer.compare(a.getFailedCriteria().length, b.getFailedCriteria().length);
+            if (failed != 0) return failed;
+            int unknown = Integer.compare(a.getUnknownFields().length, b.getUnknownFields().length);
+            if (unknown != 0) return unknown;
+            int distance = Double.compare(a.getDistanceKm(), b.getDistanceKm());
+            if (distance != 0) return distance;
+        }
         if ("DISTANCE".equals(sortBy)) {
             int cmp = Double.compare(a.getDistanceKm(), b.getDistanceKm());
             if (cmp != 0) {
                 return cmp;
             }
         }
+        if ("PRICE".equals(sortBy)) {
+            int known = Boolean.compare(b.isPriceKnown(), a.isPriceKnown());
+            if (known != 0) return known;
+            if (a.isPriceKnown()) {
+                int price = Double.compare(a.getMinPriceRM(), b.getMinPriceRM());
+                if (price != 0) return price;
+            }
+        }
+        if ("RATING".equals(sortBy)) {
+            if (a.getRating() == null && b.getRating() != null) return 1;
+            if (a.getRating() != null && b.getRating() == null) return -1;
+            if (a.getRating() != null) {
+                int rating = Double.compare(b.getRating(), a.getRating());
+                if (rating != 0) return rating;
+            }
+        }
+        if ("BEST_BUDGET_MATCH".equals(sortBy)) {
+            int tier = Integer.compare(budgetPriority(b.getBudgetMatch()), budgetPriority(a.getBudgetMatch()));
+            if (tier != 0) return tier;
+            double aRatio = a.getAffordabilityPercent() == null ? -1 : a.getAffordabilityPercent();
+            double bRatio = b.getAffordabilityPercent() == null ? -1 : b.getAffordabilityPercent();
+            int ratio = Double.compare(bRatio, aRatio);
+            if (ratio != 0) return ratio;
+            int count = Integer.compare(b.getAffordableCount(), a.getAffordableCount());
+            if (count != 0) return count;
+            int evidence = Integer.compare(evidencePriority(b.getBudgetEvidence()),
+                    evidencePriority(a.getBudgetEvidence()));
+            if (evidence != 0) return evidence;
+            int certainty = Boolean.compare("CONFIRMED".equals(b.getBudgetCertainty()),
+                    "CONFIRMED".equals(a.getBudgetCertainty()));
+            if (certainty != 0) return certainty;
+            int distance = Double.compare(a.getDistanceKm(), b.getDistanceKm());
+            if (distance != 0) return distance;
+        }
         int cmp = a.getName().toLowerCase().compareTo(b.getName().toLowerCase());
         if (cmp != 0) {
             return cmp;
         }
         return a.getRestaurantId().compareTo(b.getRestaurantId());
+    }
+
+    private static int budgetPriority(String outcome) {
+        return switch (outcome) {
+            case "FULL_MATCH" -> 5;
+            case "STRONG_MATCH" -> 4;
+            case "LIMITED_MATCH" -> 3;
+            case "AFFORDABLE_OPTION_FOUND" -> 2;
+            case "UNKNOWN" -> 1;
+            default -> 0;
+        };
+    }
+
+    private static int evidencePriority(String evidence) {
+        return switch (evidence) {
+            case "COMPLETE_MENU" -> 3;
+            case "PARTIAL_MENU" -> 2;
+            case "RANGE_ONLY" -> 1;
+            default -> 0;
+        };
     }
 }

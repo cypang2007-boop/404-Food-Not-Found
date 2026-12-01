@@ -21,6 +21,15 @@ public class SearchCriteria {
     private String sortBy = "DISTANCE";   // DISTANCE or NAME
     private int page = 1;
     private int pageSize = 20;
+    private String budgetIntent = "MAIN_MEAL";
+    private String[] priceBands = new String[0];
+    private Double maxBudgetRM;
+    private String priceBasis = "MEAL";
+    private boolean strictBudget;
+    private String halalFilter = "ALL";
+    private Double minRating;
+    private boolean allowSoftRelaxation;
+    private boolean requireConfirmedCharges;
 
     public SearchCriteria() {
     }
@@ -38,6 +47,15 @@ public class SearchCriteria {
         this.sortBy = other.sortBy;
         this.page = other.page;
         this.pageSize = other.pageSize;
+        this.budgetIntent = other.budgetIntent;
+        this.priceBands = copy(other.priceBands);
+        this.maxBudgetRM = other.maxBudgetRM;
+        this.priceBasis = other.priceBasis;
+        this.strictBudget = other.strictBudget;
+        this.halalFilter = other.halalFilter;
+        this.minRating = other.minRating;
+        this.allowSoftRelaxation = other.allowSoftRelaxation;
+        this.requireConfirmedCharges = other.requireConfirmedCharges;
     }
 
     private static String[] copy(String[] src) {
@@ -71,4 +89,22 @@ public class SearchCriteria {
     public void setPage(int v) { this.page = v; }
     public int getPageSize() { return pageSize; }
     public void setPageSize(int v) { this.pageSize = v; }
+    public String getBudgetIntent() { return budgetIntent; }
+    public void setBudgetIntent(String v) { this.budgetIntent = v; }
+    public String[] getPriceBands() { return priceBands; }
+    public void setPriceBands(String[] v) { this.priceBands = copy(v); }
+    public Double getMaxBudgetRM() { return maxBudgetRM; }
+    public void setMaxBudgetRM(Double v) { this.maxBudgetRM = v; }
+    public String getPriceBasis() { return priceBasis; }
+    public void setPriceBasis(String v) { this.priceBasis = v; }
+    public boolean isStrictBudget() { return strictBudget; }
+    public void setStrictBudget(boolean v) { this.strictBudget = v; }
+    public String getHalalFilter() { return halalFilter; }
+    public void setHalalFilter(String v) { this.halalFilter = v; }
+    public Double getMinRating() { return minRating; }
+    public void setMinRating(Double v) { this.minRating = v; }
+    public boolean isAllowSoftRelaxation() { return allowSoftRelaxation; }
+    public void setAllowSoftRelaxation(boolean v) { this.allowSoftRelaxation = v; }
+    public boolean isRequireConfirmedCharges() { return requireConfirmedCharges; }
+    public void setRequireConfirmedCharges(boolean v) { this.requireConfirmedCharges = v; }
 }

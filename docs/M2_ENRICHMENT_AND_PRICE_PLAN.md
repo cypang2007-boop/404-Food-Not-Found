@@ -158,7 +158,8 @@ Chosen to cover every stratum, chains and independents, and one walkable cluster
 | 5 | R01148 | Jake's Charbroil Steaks | Western | No | G05 0.44 | Has website; tests P4/P5 |
 | 6 | R00363 | Kwong Wah Ais Kacang | Desserts | No | G06 0.51 | ITEM basis; halal probably unknown |
 | 7 | R00514 | ZUS Coffee | Drinks | Yes | G01 0.64 | DRINK basis only |
-| 8 | R00795 | Toothless Coffee | Café | No | G06 0.49 | Independent café; social-media menu |
+| 8 | R01192 | Lucky Seafood | Chinese family-style | No | G06 2.06 | Sharing dishes beside individual items (replaces R00795 Toothless Coffee, D-24) |
+| 9 | R00461 | Warung Kerinchi Nasi Campur | Build-your-own plate | No | G01 1.24 | Rice and side components (preferred build-your-own pilot; fallback R00274 Double Three Mixed Rice, 2.05 km G06) |
 | reserve | R01945 | Sri Ayutthaya | International | No | G05 0.39 | Has website |
 
 Success test after the pilot: every file loads with 0 orphans and 0 rejected rows; each outlet has menu status, price range (or PX with reason), halal status with source, storefront photo or placeholder reason, contact or UNKNOWN; average collection time per outlet recorded to plan the remaining 32 + 15.
@@ -204,6 +205,12 @@ Success test after the pilot: every file loads with 0 orphans and 0 rejected row
 | U-4 | Variants | **APPROVED with refinement, superseded by Method B** (§14.4) |
 | U-8 | Media directory | **PENDING** team lead and Member 1; ILMUCode does not choose the path |
 | U-9 | Shared drive | **PROPOSED** Google Drive folder |
+| D-20 | Budget intent | **APPROVED (1 Dec)**: `budgetIntent` default MAIN_MEAL; also LIGHT_MEAL, SNACK, DESSERT, DRINK (§15.2) |
+| D-21 | Schema amendment | **APPROVED, resolved to no new fields**: existing fields represent every serving distinction; only a documented `SIDE` mealType value is added; separate stage with a test gate (§15.5) |
+| D-22 | Combos and sides | **APPROVED with clarification**: dynamic or component-built meals deferred; explicitly priced individual sets stay eligible; `SIDE` never establishes main-meal affordability |
+| D-23 | Serving classification | **REVISED/APPROVED**: majority guard removed; six logical classes; meal type, serving model and serving evidence kept separate; UNKNOWN versus verified no-eligible-item distinguished (§15.3–15.4) |
+| D-24 | Pilot | **APPROVED**: Lucky Seafood replaces Toothless Coffee; Warung Kerinchi Nasi Campur preferred build-your-own pilot |
+| D-25 | AI-assisted transcription | **APPROVED**: drafts allowed; every production price checked against the source by a human |
 
 **Documentation amendments after approval:** plan v1.9 with A21 (price bands, enrichment files, halal states, task split); `AGENTS.md` (new files are enrichment data, never written by exporters); `HANDOVER.md` (decisions D-2…D-12, pilot status); V6.1 price-band rows; `ILMUCODE_PHASE3E_V2_ADDENDUM.md` bands; `ILMUCODE_PHASE3D_V2.md` (D-1, no 26-area mapping).
 
@@ -247,7 +254,7 @@ Evidence completeness is a collector's declaration, not something the code can g
 - Price bands (D-2) use the **listed** price (D-15), so frontend categories stay independent of the exact budget and of tax.
 
 ### 13.3 Budget Compatibility
-**Meaning:** `maxBudgetRM` = the most the user will spend per person per meal. Relevant meals = basis MEAL/SET, not promo, not stale, SHARED only when `servesPeople` is stated. Drinks, snacks, sides and unrelated dishes **never** count. Once R3 gives dish evidence, a dish filter restricts relevant meals to items whose `dishTags` match.
+**Meaning:** `maxBudgetRM` = the most the user will spend per person per meal. Relevant meals = basis MEAL/SET, not promo, not stale, SHARED only when `servesPeople` is stated. Under the default MAIN_MEAL intent, drinks, snacks, desserts, sides and unrelated dishes do **not** count; other intents count their own item type (§15.2); `SIDE` never counts. Once R3 gives dish evidence, a dish filter restricts relevant meals to items whose `dishTags` match.
 
 **Level 1 — range status** (from min/max relevant effective price B = budget):
 
@@ -336,7 +343,7 @@ The engine answers: "can this user get a **suitable single-person main meal** wi
 | # | Step | Where | Who writes it |
 |---|---|---|---|
 | 1 | Load structured items for the outlet | `EnrichmentService` | ILMUCode |
-| 2 | Keep items relevant to the request (mealType MAIN; `dishType` only when R3 data exists) | `BudgetEvaluator` | ILMUCode |
+| 2 | Keep items relevant to the request: rows whose `mealType` belongs to the selected `budgetIntent` (default MAIN_MEAL → MAIN; table in §15.2); `SIDE` never; `dishType` only when R3 data exists | `BudgetEvaluator` | ILMUCode |
 | 3–5 | Validate suitability, group variants by `dishId`, **select the cheapest suitable standard single-person portion per dish** | `MealPortionSelector.selectSuitablePortion` | **You** |
 | 6 | Payable price in sen from listed price + `price_profile` | `PriceCalculator.payableSen` | ILMUCode |
 | 7 | Eligible min and max payable prices | `BudgetEvaluator` | ILMUCode |
@@ -354,7 +361,7 @@ The engine answers: "can this user get a **suitable single-person main meal** wi
 | `PARTIAL_MENU`, ≥ 5 eligible dishes | tier from the ratio, **capped at STRONG_MATCH** |
 | `PARTIAL_MENU`, < 5 eligible dishes | no tier; `AFFORDABLE_OPTION_FOUND` if min ≤ B, else `NO_RECORDED_MATCH` |
 | `RANGE_ONLY` (menus.txt) | never a tier or ratio; `AFFORDABLE_OPTION_FOUND` if min ≤ B, else `NO_RECORDED_MATCH` |
-| Eligible dishes = 0 (e.g. only sharing dishes or unknown portions) | `UNKNOWN`, **not** NO_RECORDED_MATCH |
+| Eligible dishes = 0 | `NO_RECORDED_MATCH` when the menu is verified `COMPLETE_MENU` and no in-intent row has unknown serving (e.g. only sharing dishes, group sets or sides: "no individual option on the verified menu"); otherwise `UNKNOWN` (menu incomplete, or serving evidence insufficient). Rule in §15.4 |
 
 Wording rules: a smaller sample can show that an affordable meal exists but never rates the whole restaurant; for partial or range-only evidence, `NO_RECORDED_MATCH` reads "no affordable recorded option (menu incomplete)", never "unaffordable". Always return `affordableCount`, `eligibleCount`, `excludedCount` (with reasons), `percent` (null when no ratio), `evidence`, `certainty`.
 
@@ -390,11 +397,11 @@ Wording rules: a smaller sample can show that an affordable meal exists but neve
 **Conflicts and collaboration (D-17).** Item rows win over `menus.txt` ranges for the same outlet. The loader writes `PRICE_CONFLICT` to the review report when (a) an item price lies outside the same outlet's range, (b) a range's named item is missing or priced differently, or (c) duplicate `(dishId, variantLabel)` rows disagree on price. Flagged outlets are excluded from budget evaluation (UNKNOWN) until resolved. **To avoid duplicate research:** one register lists every pilot and follow-up outlet with a `claimedBy` and a `status` column. Chihyang collects range rows (min and max item names, scope) for outlets with no menu in hand; the owner collects menus (photos, then item rows). When the owner has an outlet's items, Chihyang's range row for it is marked superseded and not collected again; when Chihyang already has a range row, the owner's item rows replace it, with the range kept for audit.
 
 ### 14.4 Portion-selection rules (answers deliverable 3)
-**Eligible variant** = `mealType=MAIN` and `portionClass=STANDARD_SINGLE` and `portionEvidence ≠ NONE` and `priceSen > 0` and not promo and (`servesPeople` empty or 1). **Selected variant** = the cheapest eligible one of that dish (ties: first row). No price threshold ever decides suitability; the selector never looks at price except to compare eligible variants.
+**Eligible variant** (portion suitability only; the meal-type filter is applied upstream by the budget intent, §15.2) = `portionClass=STANDARD_SINGLE` and `portionEvidence ≠ NONE` and `priceSen > 0` and not promo and (`servesPeople` empty or 1). **Selected variant** = the cheapest eligible one of that dish (ties: first row). No price threshold ever decides suitability; the selector never looks at price except to compare eligible variants.
 
 **Evidence ladder for `STANDARD_SINGLE`:** (1) LABELLED_ON_MENU ("1 pax", "single", "regular", "set for one"); (2) STAFF_CONFIRMED or SEEN_IN_PHOTO (record who, date); (3) **CONVENTIONAL_SINGLE_SERVE**, for menus that say nothing but list an unmistakable individually plated dish with one price: plated rice or noodle dish, burger or sandwich, bowl, set meal, with no sharing wording. This avoids excluding clear standard meals. It is a collector's classification by dish convention, **not** an estimate of food quantity, and cards say "portion not stated on menu" when it is used.
 
-**Not eligible (counted and shown as excluded with the reason):** `SNACK_SIZE`, `CHILD_SIZE`, `SHARING` (platters, steamboat, whole fish or chicken, buckets, family or "for 2+" sets, whole pizzas), `UNKNOWN`, drinks, desserts, snacks. A dish with several sizes and none labelled standard is `UNKNOWN`, not guessed. Sharing dishes are **not divided** in Phase 5; per-person division, even with a stated portion, is a future enhancement.
+**Not eligible (counted and shown as excluded with the reason):** `SNACK_SIZE`, `CHILD_SIZE`, `SHARING` (platters, steamboat, whole fish or chicken, buckets, family or "for 2+" sets, whole pizzas), `UNKNOWN`. Rows outside the selected intent (e.g. drinks under MAIN_MEAL, or `SIDE` under any intent) are filtered out before the selector and counted as excluded with that reason. A dish with several sizes and none labelled standard is `UNKNOWN`, not guessed. Sharing dishes and group sets are **not divided** in Phase 5 and never enter the individual calculation, but they stay in the stored and displayed menu with any stated `servesPeople`; group budgets are a future enhancement (§15.7).
 
 **Worked example** (your RM5 / RM9 / RM20): Small RM5 `SNACK_SIZE`, Regular RM9 `STANDARD_SINGLE`, Large RM20 `SHARING` → selected RM9. All three stay in the menu display.
 
@@ -425,12 +432,12 @@ Fictional outlets `T90001…` live only in `backend/src/test/resources/budget/`;
 | | | 1099 | 1/4 = 25% LIMITED |
 | T90003 variants: fried rice S500 `SNACK_SIZE`, R900 standard, L2000 `SHARING`; chicken rice 800 standard, CONVENTIONAL | | 800 | selected 900 and 800 → 1/2 = 50% STRONG (a naive "cheapest size" would wrongly give 2/2 FULL) |
 | | | 900 | 2/2 FULL_MATCH; note "portion not stated on menu for 1 dish" |
-| T90004 café: drinks 400, 500, 600; pastry 700 (SNACK); mains 2200, 2800 | | 1000 | eligible 2, affordable 0 → NO_RECORDED_MATCH; OVER_BUDGET (drinks and pastry never count) |
+| T90004 café: drinks 400, 500, 600; pastry 700 (SNACK); mains 2200, 2800 | | 1000 | MAIN_MEAL: eligible 2, affordable 0 → NO_RECORDED_MATCH; OVER_BUDGET (drinks and pastry are outside this intent). Other intents: T90021 |
 | T90005 partial, 5 mains: 700, 800, 900, 1000, 1100 | | 1200 | 5/5 → would be FULL, **capped to STRONG**; shows "5 of 5 recorded" |
 | | | 600 | 0/5 NO_RECORDED_MATCH, reads "menu incomplete" |
 | T90006 partial, 3 mains: 800, 1000, 2500 | | 1000 | < 5 → no tier; AFFORDABLE_OPTION_FOUND; "2 of 3 recorded within budget" |
 | | | 700 | NO_RECORDED_MATCH |
-| T90007 complete; only sharing dishes (steamboat 8800, platter 6500) | | 3000 | eligible 0 → **UNKNOWN**, "2 dishes excluded: sharing" |
+| T90007 `COMPLETE_MENU`; only sharing dishes (steamboat 8800, platter 6500), serving evidence present | | 3000 | eligible 0 → **NO_RECORDED_MATCH**, "no individual main meal on the verified menu; 2 sharing dishes excluded" (partial version: T90017 → UNKNOWN) |
 | T90008 service 10% EXCLUDED, tax ABSENT_VERIFIED; dishes 1000, 1400 | | 1500 | payable 1100 and 1540 → 1/2 = 50% STRONG; listed bands P1;P2 (bands unaffected by charges); CONFIRMED |
 | T90009 service 10% EXCLUDED and tax 6% EXCLUDED, both on the listed price; dish 1000 | | 1160 / 1159 | payable **1160** → affordable at 1160, not at 1159 (never 1166) |
 | T90009b service INCLUDED, tax 6% EXCLUDED; dish 1000 | | 1060 / 1059 | payable 1060; no double charge |
@@ -439,13 +446,23 @@ Fictional outlets `T90001…` live only in `backend/src/test/resources/budget/`;
 | T90010 both modes UNKNOWN; dish 1400 | | 1500 | affordable on listed price, CHARGES_NOT_CONFIRMED; strict: appears only in `unconfirmedAlternatives`, never EXACT; normal search: listed with the label; `requireConfirmedCharges=true`: hidden; limit stays 1500 |
 | T90011 range-only 800 (chicken rice) to 1800 (chicken chop), PARTIAL_ITEMS_RANGE | | 1500 / 1800 / 700 | AFFORDABLE_OPTION_FOUND / AFFORDABLE_OPTION_FOUND (no tier even though FULL_RANGE) / NO_RECORDED_MATCH |
 | T90012 duplicate `(dishId, variant)` rows | | | second row rejected, `duplicateVariants=1` |
-| T90013 missing price on one dish; one dish with `UNKNOWN` portion | | | unpriced row rejected; unknown-portion dish excluded and counted; if all dishes are unknown-portion → UNKNOWN |
+| T90013 missing price on one dish; one dish with `UNKNOWN` portion | | | unpriced row rejected; unknown-portion dish excluded and counted; if all dishes are unknown-portion → UNKNOWN (see T90023) |
 | T90014 dish request (enhancement, only with R3 `dishType`): noodles 900, 1400; rice 800 | NOODLE, 1000 | 1/2 STRONG |
 | T90015 invalid | negative or zero price row rejected; budget ≤ 0 → 400 `INVALID_BUDGET` | |
 
+| T90016 `COMPLETE_MENU`, sharing-focused: 6 sharing dishes (2800–8800, SHARING, labelled) + 3 individual lunch sets 1200, 1500, 1800 (standard, LABELLED_ON_MENU "per person") | | 1500 | eligible 3, affordable 2 → 67% STRONG; excluded 6 (sharing). Restaurant style never overrides the item evidence |
+| T90017 `PARTIAL_MENU`, only sharing dishes recorded | | 3000 | eligible 0 → **UNKNOWN** (menu incomplete) |
+| T90018 mixed menu: mains 900 and 1100 (standard), steamboat 8800 (SHARING) | | 1000 | 1/2 = 50% STRONG; sharing excluded and counted |
+| T90019 `COMPLETE_MENU`: burger combo 1400 (explicit set for one, LABELLED), burger 1000 (standard), fries 500 (`SIDE`), cola 400 (DRINK) | | 1500 | MAIN_MEAL: combo and burger eligible → 2/2 FULL_MATCH; fries and cola not counted. Same menu without burger and combo: eligible 0 → NO_RECORDED_MATCH (sides cannot prove a meal) |
+| T90020 `COMPLETE_MENU`: "Family set (4 pax)" 5800 (SHARING, `servesPeople`=4, LABELLED) as the only main | | 3000 | excluded from the individual calculation → NO_RECORDED_MATCH; `servesPeople` 4 still stored and returned in the menu; never divided into 1450 per person |
+| T90021 café `COMPLETE_MENU`: drinks 400, 500, 600; dessert 700; snack 500; mains 2200, 2800 (all standard, evidenced) | | by intent | DRINK B=500 → 2/3 = 67% STRONG · DESSERT B=800 → 1/1 FULL_MATCH · SNACK B=400 → 0/1 NO_RECORDED_MATCH · MAIN_MEAL B=1000 → 0/2 NO_RECORDED_MATCH |
+| T90022 `COMPLETE_MENU`: rice 200, soup 400, fries 500 (all `SIDE`) | | 1000 | MAIN_MEAL: eligible 0 → NO_RECORDED_MATCH; never AFFORDABLE. Partial version → UNKNOWN |
+| T90023 `COMPLETE_MENU`; every main has `portionClass=UNKNOWN` / evidence NONE | | 1500 | eligible 0 and in-intent serving unknown → **UNKNOWN** (never NO_RECORDED_MATCH) |
+| T90024 `COMPLETE_MENU`: no dessert rows at all | DESSERT, 800 | | eligible 0, serving not in question → NO_RECORDED_MATCH "no dessert recorded on the verified menu" |
+
 `tierFor` direct cases (full 100, strong 50): (20,20) FULL · (12,20) STRONG · (10,20) STRONG · (9,20) LIMITED · (2,20) LIMITED · (0,20) NO_RECORDED · (0,0) UNKNOWN · (1,0), (−1,5), (6,5) → `InvalidBudgetInputException` · (1,000,000,000 / 2,000,000,000) STRONG without overflow · custom thresholds 90 / 40.
 `classifyRange` direct cases: (800,1500,1500) FULL_RANGE · (1500,2500,1500) SOME_AFFORDABLE · (1500,1500,1500) FULL_RANGE · (1501,2500,1500) OVER_BUDGET · no price evidence → UNKNOWN · min > max → exception.
-`selectSuitablePortion` direct cases: the RM5/9/20 example → index of 900 · two standard variants 900 and 1100 → 900 · equal prices → first · all UNKNOWN → −1 · promo only → −1 · DRINK → −1 · standard with `servesPeople` 2 → excluded · empty array or count 0 → −1 · null → exception.
+`selectSuitablePortion` direct cases: the RM5/9/20 example → index of 900 · two standard variants 900 and 1100 → 900 · equal prices → first · all UNKNOWN → −1 · promo only → −1 · evidenced standard single drink → its index (meal-type filtering is upstream, not in the selector) · standard with `servesPeople` 2 → −1 · `SHARING` with `servesPeople` 4 → −1 · explicitly priced individual set (standard, labelled) → its index · empty array or count 0 → −1 · null → exception.
 
 ### 14.7 Real-menu pilot (answers deliverable 6)
 Use the pilot outlets that really have detailed menus; **no fabricated rows**. Each also stress-tests one hard case.
@@ -458,7 +475,8 @@ Use the pilot outlets that really have detailed menus; **no fabricated rows**. E
 | R00363 Kwong Wah Ais Kacang | desserts only, so eligible dishes = 0 → UNKNOWN |
 | R01118 KFC | official brand menu, BRAND scope, set meals |
 | R01245 Sushi King | per-plate pricing, ambiguous "single meal" |
-| R00795 Toothless Coffee | café with food and drinks |
+| R01192 Lucky Seafood (replaces R00795) | Chinese family-style: sharing dishes beside any individual items; tests that restaurant style does not override item evidence |
+| R00461 Warung Kerinchi Nasi Campur (preferred build-your-own pilot; fall back to R00274 Double Three Mixed Rice if no menu evidence is obtainable) | plate priced by composition, rice and side components (`SIDE`) |
 Validation: (1) you and Chihyang transcribe the **same** menu independently for 2 outlets and compare (target ≥ 98% identical prices); (2) hand-calculate expected ratios at budgets RM8, 10, 15, 20 **before** running the engine; (3) one real receipt per outlet where available to check the charge formula (service charge and tax each on the listed price) and, if the receipt disagrees, report it to Claude before any code change; (4) Claude audits every batch for basis, portion class and missing evidence; (5) success = all hand results equal engine results and every UNKNOWN stays UNKNOWN. Outlets where portion cannot be established are reported as a finding, not forced.
 
 ### 14.8 Remaining uncertainties
@@ -475,9 +493,60 @@ Validation: (1) you and Chihyang transcribe the **same** menu independently for 
 |---|---|
 | Foundation: the four file loaders, `PriceCalculator`, halal resolver | Per-person division of stated sharing portions |
 | Your three methods, ILMUCode's ratio counting, partial/range rules, strict and non-strict, explanations, `BEST_BUDGET_MATCH` | Dish-specific budgets (needs R3 `dishType`) |
-| Synthetic tests all green; pilot validation on real outlets | Drink or dessert budgets, minimum spend, multi-person budgets |
+| Budget intents MAIN_MEAL (default), LIGHT_MEAL, SNACK, DESSERT, DRINK; explicit individual sets eligible; synthetic tests incl. T90016–T90024; pilot validation on real outlets | Group budgets and shared-meal combinations; carpool-linked group dining; arbitrary component combinations; minimum spend; per-person division of sharing dishes |
 | Flag `app.budget.item-level-enabled` to fall back to Level 1 if time runs out | Portion estimation from photos (not planned; needs evidence rules) |
 **Schedule:** 2 Dec foundation + review, pilot starts, you work through `docs/ilmucode/BUDGET_METHODS_GUIDE.md`; 3 Dec Phase 5 prompt and your three methods; 4 Dec integration gate. If your methods slip, search still runs without budget (FILTER_NOT_AVAILABLE), which is the agreed fallback.
 
 ### 14.10 Prompts
 Both drafts were updated for revision 3.1 (D-16…D-19 decided). They remain unpasted until you say the implementation stage is approved. A third document, `docs/ilmucode/BUDGET_METHODS_GUIDE.md`, holds your contracts, expected results and guided exercises.
+
+---
+
+## 15. Rev 4 — Serving model, budget intent and scalable enrichment (approved 1 Dec; supersedes any earlier wording that conflicts)
+
+### 15.1 Principle
+Three concepts stay separate and are stored in existing fields: **meal type** (what the item is: `mealType`), **serving model** (how it is meant to be consumed: `portionClass` plus `servesPeople`) and **serving evidence** (the factual basis: `portionEvidence`, `sourceType`, `sourceRef`, `checkedBy`). Serving suitability is **never** inferred from cuisine, restaurant category, restaurant name or price. Restaurant-level dining style never overrides reliable item-level evidence; each item is judged on its own evidence even when most of the menu is sharing dishes.
+
+### 15.2 Budget intent (upstream filter; owner methods unchanged)
+| `budgetIntent` | `mealType` rows counted | Notes |
+|---|---|---|
+| MAIN_MEAL (default) | MAIN | explicitly priced individual sets are MAIN rows |
+| LIGHT_MEAL | MAIN, LIGHT | |
+| SNACK | SNACK | |
+| DESSERT | DESSERT | |
+| DRINK | DRINK | |
+`SIDE` is never counted under any intent. `SPECIFIC_DISH` stays blocked (`FILTER_NOT_AVAILABLE`) until R3 `dishType` data exists. Level 1 ranges (`menus.txt`) apply to MAIN_MEAL only (U-3); for other intents range-only evidence gives UNKNOWN. The ratio is affordable dishes ÷ eligible dishes **within the selected intent**.
+
+### 15.3 Logical serving classes → existing fields (no new fields)
+| Logical class | `mealType` | `portionClass` | `servesPeople` | Evidence |
+|---|---|---|---|---|
+| INDIVIDUAL_MEAL (complete individual main meal, including an explicitly priced set for one) | MAIN (or LIGHT) | STANDARD_SINGLE | empty or 1 | not NONE |
+| INDIVIDUAL_ITEM (drink, dessert, snack, other independent item) | DRINK, DESSERT, SNACK | STANDARD_SINGLE | empty or 1 | not NONE |
+| MEAL_COMPONENT (rice, side dish; not a complete meal) | **SIDE** | any | any | any |
+| SHARING_DISH | MAIN or LIGHT | SHARING | empty (never invented) | LABELLED / STAFF / PHOTO |
+| GROUP_MEAL_SET (stated group capacity) | MAIN | SHARING | stated value, e.g. `4` or `2-3` | LABELLED / STAFF |
+| UNKNOWN | any | UNKNOWN | any | NONE |
+These are logical classes only. Wording from the menu (for example "for 2–3 pax") goes into the existing `variantLabel` or `scopeNote`; no `servingText`, `menuCategory` or `verificationStatus` column is added (verification is already covered by `sourceRef`, `checkedAt`, `checkedBy`, and unverified AI drafts never enter `data/`).
+
+### 15.4 Selector contract and result rules
+- `selectSuitablePortion` decides **portion suitability only**: `STANDARD_SINGLE`, evidence not NONE, price > 0, not promo, `servesPeople` empty or 1; cheapest eligible wins, tie → first; else −1. It does not look at `mealType`; the intent filter ran before it. Signature unchanged.
+- Sharing dishes and group sets are excluded from individual affordability (counted as excluded with reason), kept in the stored and displayed menu, and any stated `servesPeople` is preserved and returned. Capacities are never invented.
+- Eligible dishes = 0: **NO_RECORDED_MATCH** when `priceCompleteness=COMPLETE_MENU` and no in-intent row has `portionClass=UNKNOWN` or evidence NONE (the verified menu holds no individual option for the intent); otherwise **UNKNOWN**.
+- `SIDE` items cannot establish main-meal affordability: under MAIN_MEAL they are filtered out; an outlet whose only low prices are sides gives eligible 0.
+
+### 15.5 Schema amendment sequence and test gate (D-21)
+Review result: `mealType`, `portionClass`, `portionEvidence` and `servesPeople` already represent all six classes except MEAL_COMPONENT, which needs the value `SIDE`. The loader does not restrict `mealType` values, so **no header change, no new column and no loader change** is required; `price_items.txt` stays at 20 fields.
+| Step | Work | Gate |
+|---|---|---|
+| S0 (start of Phase 5) | add `MenuItem.MEAL_SIDE = "SIDE"` and the `EVIDENCE_*` constants; one test loading a SIDE row without rejection and without counting it; update field comments | full suite still green (272 + new); header and field count unchanged |
+| S1 (rest of Phase 5) | intent filter, outcome rules §15.4, fixtures T90016–T90024 | full suite green, owner-method tests `@Disabled` only until the owner finishes |
+| S2 (only if a real gap is found in pilot) | further vocabulary or column additions | owner approval and a separate test gate |
+
+### 15.6 Collection and AI-assisted transcription (D-25)
+AI may draft transcriptions from menu photos into a working sheet outside `data/`. Every production price is verified against the original photo or menu by a human before entry; serving evidence is recorded only when the source shows it. Restaurants are contacted once, through public business contacts, using `docs/collection/ENQUIRY_TEMPLATE.md`. Collection levels and serving rules: `docs/collection/COLLECTION_GUIDE.md`.
+
+### 15.7 Scope: individual now, group later
+Phase 5 implements individual budget compatibility and preserves both individual and sharing evidence from the start. Deferred: group-budget calculation, automatic shared-meal combinations, carpool-linked group dining, dynamic component-based meal construction, per-person division. Only three personal Java methods exist (`selectSuitablePortion`, `classifyRange`, `tierFor`); there is no fourth.
+
+### 15.8 Documentation commit list
+`docs/M2_ENRICHMENT_AND_PRICE_PLAN.md`, `docs/ilmucode/ILMUCODE_PHASE5.md`, `docs/ilmucode/BUDGET_METHODS_GUIDE.md`, `docs/collection/COLLECTION_GUIDE.md`, `docs/collection/pilot_register.csv`, `docs/collection/ENQUIRY_TEMPLATE.md`, `AGENTS.md`.

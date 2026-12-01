@@ -7,6 +7,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import org.springframework.http.MediaType;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,5 +65,15 @@ class EnrichmentEndpointTest {
                 .andExpect(jsonPath("$.enrichmentMenuRanges").value(0))
                 .andExpect(jsonPath("$.enrichmentOrphans").value(0))
                 .andExpect(jsonPath("$.enrichmentPriceConflicts").value(0));
+    }
+
+    @Test
+    void budgetRequestReturnsUnavailableWhileOwnerMethodsAreStubs() throws Exception {
+        mockMvc.perform(post("/api/restaurants/search")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"maxBudgetRM\":15}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("FILTER_NOT_AVAILABLE"))
+                .andExpect(jsonPath("$.field").value("maxBudgetRM"));
     }
 }

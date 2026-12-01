@@ -68,7 +68,7 @@ Denominator 2,248 identified outlets. UNIQUE = counted once; VALUES = an outlet 
 
 ## 2c. Enrichment and budget decisions (owner, 1 Dec)
 
-Source: `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 3.1. All approved unless noted.
+Source: `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 4. All approved unless noted.
 - **Bands (D-2..D-4):** P1 ≤ RM10 · P2 > 10–15 · P3 > 15–30 · P4 > 30–50 · P5 > 50 · PX unknown; compared in integer sen; only eligible MAIN dishes (cheapest suitable single-person portion) set bands; bands use the listed price.
 - **Budget (D-5, D-14, D-16):** per person per meal; Level 1 range (FULL_RANGE / SOME_AFFORDABLE / OVER_BUDGET / UNKNOWN), Level 2 item ratio (100 / 50 thresholds, configurable); partial menus need ≥ 5 eligible dishes and are capped at STRONG; range-only never gets a tier; sharing dishes never divided; unconfirmed charges appear in a separate labelled group, never guaranteed.
 - **Charges (D-15, D-19):** service charge and service tax are each calculated on the listed price (RM10.00 + 10% + 6% = RM11.60); rates never assumed; per-charge modes INCLUDED / EXCLUDED / ABSENT_VERIFIED / UNKNOWN; to be validated against pilot receipts (owner cites the Customs F&B guide; Claude could not open the PDF).
@@ -76,6 +76,7 @@ Source: `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 3.1. All approved unless note
 - **Storage (D-8, U-9):** Google Drive for originals; approved compressed assets plus TXT manifests in Git. **U-8 (media directory) pending the team lead and Member 1.**
 - **Files (D-13, D-17):** new `price_profile.txt`; restructured `price_items.txt`; `menus.txt` extended to `menus.v2`; plus `dietary_evidence`, `menu_assets`, `storefront_photos`, `restaurant_contacts`. Enrichment files are **never written by dataset exporters**. `restaurants.v2` stays 37 fields.
 - **Owner methods (D-18):** three Java methods by the owner; stubs must not break basic search; 4 Dec gate: no `@Disabled`, no `TODO(owner)`.
+- **Serving and intent (D-20..D-25):** `budgetIntent` default MAIN_MEAL (also LIGHT_MEAL, SNACK, DESSERT, DRINK); six logical serving classes mapped onto existing fields (no new columns; only a `SIDE` mealType value); explicit individual sets eligible; sharing dishes and group sets kept but excluded from individual affordability; eligible 0 = NO_RECORDED_MATCH only on a verified complete menu, else UNKNOWN; group budgets deferred; pilot swaps in Lucky Seafood and Warung Kerinchi; AI drafts need human price checks.
 - **Roles:** Chihyang = zones + range rows (min/max item names); owner = menus, photos, halal, contacts, item rows, price bands, Food Discovery Engine.
 
 ## 3. Known issues

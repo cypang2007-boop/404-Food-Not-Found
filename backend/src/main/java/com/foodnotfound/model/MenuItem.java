@@ -16,6 +16,13 @@ public class MenuItem {
     public static final String MEAL_SNACK = "SNACK";
     public static final String MEAL_DESSERT = "DESSERT";
     public static final String MEAL_DRINK = "DRINK";
+    public static final String MEAL_SIDE = "SIDE";
+
+    public static final String EVIDENCE_LABELLED = "LABELLED_ON_MENU";
+    public static final String EVIDENCE_STAFF = "STAFF_CONFIRMED";
+    public static final String EVIDENCE_PHOTO = "SEEN_IN_PHOTO";
+    public static final String EVIDENCE_CONVENTIONAL = "CONVENTIONAL_SINGLE_SERVE";
+    public static final String EVIDENCE_NONE = "NONE";
 
     public static final String PORTION_STANDARD = "STANDARD_SINGLE";
     public static final String PORTION_SNACK = "SNACK_SIZE";
@@ -28,10 +35,10 @@ public class MenuItem {
     private String dishId;          // <restaurantId>-D###; variants share it
     private String dishName;
     private String dishType;        // empty until R3 vocabulary
-    private String mealType;        // MAIN / LIGHT / SNACK / DESSERT / DRINK
+    private String mealType;        // MAIN / LIGHT / SNACK / DESSERT / DRINK / SIDE
     private String variantLabel;    // e.g. "Regular"
     private String portionClass;
-    private String portionEvidence; // LABELLED_ON_MENU / ... / NONE
+    private String portionEvidence; // EVIDENCE_* values above
     private String servesPeople;    // "" or an integer >= 1
     private int priceSen;           // integer sen; loader rejects <= 0 or > 200000
     private boolean promo;

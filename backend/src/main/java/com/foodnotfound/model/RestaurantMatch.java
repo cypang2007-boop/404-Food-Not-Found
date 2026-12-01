@@ -25,6 +25,24 @@ public class RestaurantMatch {
     private String label = "EXACT";     // V1: always EXACT (no partial matches)
     private String[] nameHints = new String[0];
     private String attribution = "© OpenStreetMap contributors";
+    private String[] relaxedCriteria = new String[0];
+    private String[] failedCriteria = new String[0];
+    private String[] unknownFields = new String[0];
+    private String halalStatus = "UNKNOWN";
+    private String halalEvidenceStatus = "UNKNOWN";
+    private String priceLabel = "Price unknown";
+    private String budgetMatch = "UNKNOWN";
+    private String rangeStatus = "UNKNOWN";
+    private String budgetEvidence = "NONE";
+    private int affordableCount;
+    private int eligibleCount;
+    private int excludedCount;
+    private String[] excludedReasons = new String[0];
+    private String budgetCertainty = "CHARGES_NOT_CONFIRMED";
+    private Double affordabilityPercent;
+    private String budgetExplanation = "";
+    private Double rating;
+    private String ratingSource = "";
 
     /** Copy constructor (WIX1002 topic): independent copy of a match item. */
     public RestaurantMatch(RestaurantMatch other) {
@@ -46,6 +64,24 @@ public class RestaurantMatch {
         this.label = other.label;
         this.nameHints = copy(other.nameHints);
         this.attribution = other.attribution;
+        this.relaxedCriteria = copy(other.relaxedCriteria);
+        this.failedCriteria = copy(other.failedCriteria);
+        this.unknownFields = copy(other.unknownFields);
+        this.halalStatus = other.halalStatus;
+        this.halalEvidenceStatus = other.halalEvidenceStatus;
+        this.priceLabel = other.priceLabel;
+        this.budgetMatch = other.budgetMatch;
+        this.rangeStatus = other.rangeStatus;
+        this.budgetEvidence = other.budgetEvidence;
+        this.affordableCount = other.affordableCount;
+        this.eligibleCount = other.eligibleCount;
+        this.excludedCount = other.excludedCount;
+        this.excludedReasons = copy(other.excludedReasons);
+        this.budgetCertainty = other.budgetCertainty;
+        this.affordabilityPercent = other.affordabilityPercent;
+        this.budgetExplanation = other.budgetExplanation;
+        this.rating = other.rating;
+        this.ratingSource = other.ratingSource;
     }
 
     private static String[] copy(String[] src) {
@@ -96,4 +132,40 @@ public class RestaurantMatch {
     public void setNameHints(String[] v) { this.nameHints = v == null ? new String[0] : v; }
     public String getAttribution() { return attribution; }
     public void setAttribution(String v) { this.attribution = v; }
+    public String[] getRelaxedCriteria() { return relaxedCriteria; }
+    public void setRelaxedCriteria(String[] v) { this.relaxedCriteria = copy(v); }
+    public String[] getFailedCriteria() { return failedCriteria; }
+    public void setFailedCriteria(String[] v) { this.failedCriteria = copy(v); }
+    public String[] getUnknownFields() { return unknownFields; }
+    public void setUnknownFields(String[] v) { this.unknownFields = copy(v); }
+    public String getHalalStatus() { return halalStatus; }
+    public void setHalalStatus(String v) { this.halalStatus = v; }
+    public String getHalalEvidenceStatus() { return halalEvidenceStatus; }
+    public void setHalalEvidenceStatus(String v) { this.halalEvidenceStatus = v; }
+    public String getPriceLabel() { return priceLabel; }
+    public void setPriceLabel(String v) { this.priceLabel = v; }
+    public String getBudgetMatch() { return budgetMatch; }
+    public void setBudgetMatch(String v) { this.budgetMatch = v; }
+    public String getRangeStatus() { return rangeStatus; }
+    public void setRangeStatus(String v) { this.rangeStatus = v; }
+    public String getBudgetEvidence() { return budgetEvidence; }
+    public void setBudgetEvidence(String v) { this.budgetEvidence = v; }
+    public int getAffordableCount() { return affordableCount; }
+    public void setAffordableCount(int v) { this.affordableCount = v; }
+    public int getEligibleCount() { return eligibleCount; }
+    public void setEligibleCount(int v) { this.eligibleCount = v; }
+    public int getExcludedCount() { return excludedCount; }
+    public void setExcludedCount(int v) { this.excludedCount = v; }
+    public String[] getExcludedReasons() { return excludedReasons; }
+    public void setExcludedReasons(String[] v) { this.excludedReasons = copy(v); }
+    public String getBudgetCertainty() { return budgetCertainty; }
+    public void setBudgetCertainty(String v) { this.budgetCertainty = v; }
+    public Double getAffordabilityPercent() { return affordabilityPercent; }
+    public void setAffordabilityPercent(Double v) { this.affordabilityPercent = v; }
+    public String getBudgetExplanation() { return budgetExplanation; }
+    public void setBudgetExplanation(String v) { this.budgetExplanation = v; }
+    public Double getRating() { return rating; }
+    public void setRating(Double v) { this.rating = v; }
+    public String getRatingSource() { return ratingSource; }
+    public void setRatingSource(String v) { this.ratingSource = v; }
 }

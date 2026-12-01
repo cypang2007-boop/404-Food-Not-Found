@@ -1,7 +1,7 @@
 # Pilot collection guide (owner + Chihyang)
 
-**Status:** planning document, 1 Dec 2026. Source of truth: `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 3.1 (§5, §13.4–13.5, §14). Real data only: never invent, estimate or copy prices from Google, delivery apps or AI. Unknown stays blank or UNKNOWN.
-**Pilot outlets:** `pilot_register.csv` (8 + 1 reserve). Claim a row (write your name in the column) before collecting, so nobody repeats work.
+**Status:** planning document, 1 Dec 2026. Source of truth: `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 4 (§5, §13.4–13.5, §14, §15). Real data only: never invent, estimate or copy prices from Google, delivery apps or AI. Unknown stays blank or UNKNOWN.
+**Pilot outlets:** `pilot_register.csv` (9 + 1 reserve). Claim a row (write your name in the column) before collecting, so nobody repeats work.
 
 ## 1. Who collects what
 | Person | Collects | Goes into |
@@ -20,13 +20,13 @@ Type RM with two decimals in your sheet; the loader stores integer sen (RM15.50 
 | Column | Rule |
 |---|---|
 | `dishId` | `<restaurantId>-D001`, `D002`…; all sizes of one dish share it |
-| `mealType` | MAIN, LIGHT, SNACK, DESSERT, DRINK |
+| `mealType` | MAIN, LIGHT, SNACK, DESSERT, DRINK, **SIDE** (rice, side dish, any component that is not a complete meal) |
 | `variantLabel` | Small / Regular / Large / Set A… |
 | `portionClass` | `STANDARD_SINGLE` only when you can show it; `SNACK_SIZE`, `CHILD_SIZE`, `SHARING`, else `UNKNOWN` |
 | `portionEvidence` | `LABELLED_ON_MENU` (menu says 1 pax / single / regular / set for one) · `STAFF_CONFIRMED` (write who and when) · `SEEN_IN_PHOTO` · `CONVENTIONAL_SINGLE_SERVE` (the menu is silent but it is an unmistakable individually plated dish with one price and no sharing wording) · `NONE` |
-| `servesPeople` | only if the menu states it |
+| `servesPeople` | only if the menu or staff state it (e.g. `4`, `2-3`); never guess a capacity |
 | `isPromo` / `promoUntil` | promos are recorded but never set price bands |
-Do **not**: judge portion by price, treat a platter, steamboat, whole fish/chicken, bucket, family set or "for 2+" as single, divide a sharing dish by guessed diners, or count drinks, snacks and desserts as meals. A dish with several sizes and none labelled standard is `UNKNOWN`.
+Do **not**: judge portion by price, treat a platter, steamboat, whole fish/chicken, bucket, family set or "for 2+" as single, divide a sharing dish by guessed diners, or judge portion from the price, cuisine, restaurant name or restaurant style. Record sharing dishes and group sets too (class `SHARING`): they stay visible on the menu but are never used for an individual budget. A dish with several sizes and none labelled standard is `UNKNOWN`.
 
 ## 4. Range rows (`menus.txt`, Chihyang)
 Minimum and maximum must come from **real main meals** (never water, fries, a drink or a snack). Record: `minItemName`, `maxItemName`, `minRM`, `maxRM`, `rangeScope` (`COMPLETE_MENU_RANGE` only if the whole menu was checked, else `PARTIAL_ITEMS_RANGE`), source, checked date, checker. A range row without both item names is rejected.
@@ -45,3 +45,27 @@ Business phone, WhatsApp, website, social links only; chain hotlines are `BRAND_
 - Two people transcribe the **same** menu independently for 2 outlets; compare prices (target ≥ 98% identical).
 - Before the engine runs, hand-calculate the expected affordable count at RM8, 10, 15 and 20.
 - Send Claude each finished batch for audit before it is loaded.
+
+## 9. Serving classes (record all of them)
+Judge **each item on its own evidence**, even in a restaurant where most dishes are for sharing. Three things stay separate: what the item is (`mealType`), how it is meant to be eaten (`portionClass`, `servesPeople`), and what proves it (`portionEvidence`, plus `sourceRef`).
+| What you see | mealType | portionClass | servesPeople | portionEvidence |
+|---|---|---|---|---|
+| Complete individual main meal, including an explicitly priced set for one ("Set A", combo, Western lunch set) | MAIN | STANDARD_SINGLE | empty or 1 | per ladder |
+| Drink, dessert, snack sold on its own | DRINK / DESSERT / SNACK | STANDARD_SINGLE | empty or 1 | per ladder |
+| Plain rice, side dish, soup add-on | SIDE | any | empty | any |
+| Dish meant for sharing, no capacity stated | MAIN | SHARING | empty | the source that shows it |
+| Set with a stated capacity ("4 pax", "2-3人") | MAIN | SHARING | the stated value | LABELLED_ON_MENU or STAFF_CONFIRMED |
+| Cannot tell | any | UNKNOWN | empty | NONE |
+**Evidence ladder:** LABELLED_ON_MENU > STAFF_CONFIRMED > SEEN_IN_PHOTO > CONVENTIONAL_SINGLE_SERVE > NONE. Terms: EN "per person", "set", "for 2", "sharing"; MS "sorang", "untuk 2 orang", "hidang"; ZH "每位", "一人份", "2-3人", "例 / 中 / 大". S/M/L alone is not evidence. A receipt verifies price and charges only; it never proves a portion is suitable. Put the exact menu wording in `variantLabel` or `scopeNote`.
+
+## 10. AI-assisted transcription (draft only)
+1. AI may read a menu photo and draft rows into a working sheet **outside `data/`**.
+2. A human checks **every price** against the original photo or menu, and every serving claim against what the source shows, before the row is entered. Unverified rows are not entered.
+3. Where serving is unclear, enter `UNKNOWN` / `NONE`; do not let the draft guess.
+4. Never use AI output as the evidence source: `sourceRef` points to the photo or the person, not the AI.
+
+## 11. Collection levels
+L0 listing only · L1 price range (Chihyang) · L2 partial menu (at least 5 eligible dishes for a tier) · L3 complete menu · L4 complete menu with charges and serving evidence. Mark `priceCompleteness=COMPLETE_MENU` only when every page is entered and checked; that status lets "no individual option" be reported as NO_RECORDED_MATCH rather than UNKNOWN.
+
+## 12. Asking the restaurant
+Use `ENQUIRY_TEMPLATE.md` through public business contacts only; log each enquiry in the register so an outlet is not contacted twice.

@@ -165,6 +165,17 @@ class EnrichmentLoaderTest {
     }
 
     @Test
+    void sideRowLoadsWithoutSettingMainMealBand() throws IOException {
+        write("price_items.txt", schemaItems(), headerItems(),
+                itemRow("I1", "R00001", "R00001-D1", "Reg", "STANDARD_SINGLE", "500", "SIDE"));
+        EnrichmentFileManager.EnrichmentData data = loadAll();
+        assertEquals(1, data.itemCount);
+        assertEquals(MenuItem.MEAL_SIDE, data.items[0].getMealType());
+        assertArrayEquals(new String[] {"PX"},
+                com.foodnotfound.service.PriceBandClassifier.rangeFromItems(data.items, data.itemCount));
+    }
+
+    @Test
     void duplicateVariantRejectedAndCounted() throws IOException {
         write("price_items.txt", schemaItems(), headerItems(),
                 itemRow("I1", "R00001", "R00001-D1", "Reg", "STANDARD_SINGLE", "900", "MAIN"),

@@ -209,13 +209,28 @@ public class EnrichmentService {
         return false;
     }
 
-    private PriceProfile profileFor(String restaurantId) {
+    /** Returns the outlet's accepted price profile, if one exists. */
+    public PriceProfile profileFor(String restaurantId) {
         for (int i = 0; i < data.profileCount; i++) {
             if (data.profiles[i].getRestaurantId().equals(restaurantId)) {
                 return data.profiles[i];
             }
         }
         return null;
+    }
+
+    /** Returns accepted named price ranges for this outlet, in file order. */
+    public EnrichmentFileManager.MenuRange[] rangeFor(String restaurantId) {
+        EnrichmentFileManager.MenuRange[] buffer = new EnrichmentFileManager.MenuRange[data.rangeCount];
+        int count = 0;
+        for (int i = 0; i < data.rangeCount; i++) {
+            if (restaurantId.equals(data.ranges[i].restaurantId)) {
+                buffer[count++] = data.ranges[i];
+            }
+        }
+        EnrichmentFileManager.MenuRange[] result = new EnrichmentFileManager.MenuRange[count];
+        System.arraycopy(buffer, 0, result, 0, count);
+        return result;
     }
 
     // ---- typed row filters (one small loop per model; no generics over
@@ -273,7 +288,8 @@ public class EnrichmentService {
         return out;
     }
 
-    private MenuItem[] itemsFor(String restaurantId) {
+    /** Returns accepted item evidence for the permanent restaurant ID. */
+    public MenuItem[] itemsFor(String restaurantId) {
         MenuItem[] tmp = new MenuItem[data.itemCount];
         int n = 0;
         for (int i = 0; i < data.itemCount; i++) {

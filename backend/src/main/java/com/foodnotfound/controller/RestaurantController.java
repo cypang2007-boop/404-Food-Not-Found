@@ -61,6 +61,7 @@ public class RestaurantController {
         manager.setDataDir(dataDir);
         manager.load();
         enrichmentService.load();
+        manager.setEnrichmentService(enrichmentService);
     }
 
     // ---- search and detail ----

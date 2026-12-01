@@ -45,6 +45,7 @@ public class RestaurantConsole {
             System.out.println("1) Search by cuisine and origin");
             System.out.println("2) View restaurant by ID");
             System.out.println("3) Nearest origin from latitude/longitude");
+            System.out.println("4) Search with category, price and halal options");
             System.out.println("0) Back");
             System.out.print("Choose: ");
             String line = in.nextLine().trim();
@@ -58,12 +59,15 @@ public class RestaurantConsole {
                 case "3":
                     nearestOrigin(in);
                     break;
+                case "4":
+                    advancedSearch(in);
+                    break;
                 case "0":
                     running = false;
                     System.out.println("Back to the main menu.");
                     break;
                 default:
-                    System.out.println("Please enter 0, 1, 2 or 3.");
+                    System.out.println("Please enter 0, 1, 2, 3 or 4.");
                     break;
             }
         }
@@ -96,6 +100,72 @@ public class RestaurantConsole {
             printSearchResult(result);
         } catch (InvalidPreferenceException e) {
             System.out.println("Invalid search: " + e.getMessage());
+        }
+    }
+
+    /** Run the extended search without closing the team's shared Scanner. */
+    private void advancedSearch(Scanner in) {
+        if (!manager.isDatasetAvailable()) {
+            System.out.println("Restaurant dataset is not loaded; search unavailable.");
+            return;
+        }
+        SearchCriteria criteria = new SearchCriteria();
+        System.out.print("Origin ID (A for all): ");
+        String origin = in.nextLine().trim();
+        if (!origin.isEmpty() && !"A".equalsIgnoreCase(origin)) {
+            criteria.setOriginMode("SELECTED");
+            criteria.setOriginId(origin);
+        }
+        System.out.print("Cuisine (empty for any): ");
+        String cuisine = in.nextLine().trim();
+        if (!cuisine.isEmpty()) criteria.setCuisines(new String[] {cuisine});
+        System.out.print("Category ID (empty for any): ");
+        String category = in.nextLine().trim();
+        if (!category.isEmpty()) criteria.setCategoryIds(new String[] {category});
+        String band = readChoice(in, "Price band (P1-P5 or A for any): ",
+                new String[] {"A", "P1", "P2", "P3", "P4", "P5"});
+        if (!"A".equals(band)) criteria.setPriceBands(new String[] {band});
+        String budget;
+        while (true) {
+            System.out.print("Maximum budget in RM (empty for none): ");
+            budget = in.nextLine().trim();
+            if (budget.isEmpty()) break;
+            try {
+                if (Double.isFinite(Double.parseDouble(budget)) && Double.parseDouble(budget) > 0) break;
+            } catch (NumberFormatException invalid) {
+                // The same prompt is shown again below.
+            }
+            System.out.println("Enter a positive number for the budget.");
+        }
+        if (!budget.isEmpty()) {
+            criteria.setMaxBudgetRM(Double.parseDouble(budget));
+            criteria.setStrictBudget("Y".equals(readChoice(in, "Strict budget (Y/N): ",
+                    new String[] {"Y", "N"})));
+        }
+        String halal = readChoice(in, "Halal (ALL/CERTIFIED_ONLY/INCLUDE_INDICATED/NON_HALAL_ONLY): ",
+                new String[] {"ALL", "CERTIFIED_ONLY", "INCLUDE_INDICATED", "NON_HALAL_ONLY"});
+        criteria.setHalalFilter(halal);
+        String sort = readChoice(in, "Sort (DISTANCE/PRICE/RATING/NAME/BEST_BUDGET_MATCH): ",
+                new String[] {"DISTANCE", "PRICE", "RATING", "NAME", "BEST_BUDGET_MATCH"});
+        criteria.setSortBy(sort);
+        criteria.setPageSize(10);
+        try {
+            SearchResult result = manager.search(criteria);
+            printSearchResult(result);
+        } catch (InvalidPreferenceException invalid) {
+            System.out.println(invalid.getErrorCode() + ": " + invalid.getMessage());
+        }
+    }
+
+    /** Re-prompt until one of the shown values is entered. */
+    private static String readChoice(Scanner in, String prompt, String[] allowed) {
+        while (true) {
+            System.out.print(prompt);
+            String value = in.nextLine().trim().toUpperCase(java.util.Locale.ROOT);
+            for (int i = 0; i < allowed.length; i++) {
+                if (allowed[i].equals(value)) return value;
+            }
+            System.out.println("Choose one of the listed options.");
         }
     }
 

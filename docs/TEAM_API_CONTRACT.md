@@ -113,3 +113,14 @@ Format agreed below so frontend and Member 3's internal review module stay consi
 3. External review text is served live from the Places API and must NOT be written into any TXT data file (no persistence of Google content).
 4. If the Places API returns no reviews or errors, the external section is simply omitted — internal reviews always work independently.
 5. Internal star ratings and external ratings are never averaged or merged; each section shows its own numbers with its own labels.
+
+### Implemented status (team decision 2 Dec: option A)
+
+Endpoint: `GET /api/restaurants/{restaurantId}/external-reviews`
+Response: `{"available":bool, "reason"?, "restaurantName"?, "externalRatings"?:{provider, rating, count, externalReviews:[...]}}`
+
+- **rating + userRatingCount: WORKING** (live-tested with a real key, e.g. R01262 → 4.1 / 746).
+- **Review text (`reviews` field) is NOT available on the team's key**: Google Places API (New) serves review text only on the Enterprise+Atmosphere SKU; on the free tier Google returns an empty object for that field (verified). Legacy Places API cannot be enabled on new projects, and scraping/third-party resellers are out of scope per team rules.
+- Therefore the frontend renders the external RATING + COUNT section (labelled with provider), and instead of individual review texts shows a "See all reviews on Google Maps" link (the directionsUrl / googleMapsUri pattern).
+- `externalReviews` stays in the response shape for forward compatibility — if the team later enables the higher SKU, review texts flow through without any frontend change.
+- All failure paths return `available:false` with a reason; the internal review module is fully independent of Google availability.

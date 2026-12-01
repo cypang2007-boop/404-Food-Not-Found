@@ -2,12 +2,6 @@
 // Same endpoints as before; the old User ID boxes are gone (shared sign-in lives in auth.js).
 "use strict";
 
-window.addEventListener("load", () => {
- const embedded = document.documentElement.dataset.embedded;
- if (embedded === "account" && !currentUser() && !authPanelOpen()) openAuthPanel();
- if (embedded === "assistant" && document.getElementById("assistant-toggle").getAttribute("aria-expanded") !== "true") document.getElementById("assistant-toggle").click();
-});
-
 $("search-form").addEventListener("submit", async e => {
  e.preventDefault();
  const btn = e.target.querySelector("button");

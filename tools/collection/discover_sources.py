@@ -77,21 +77,52 @@ class Page(HTMLParser):
 
 
 def robots_allows(robot, rules, url):
+    # Scope rules to our product token; other bots' blocks do not apply to us.
+    groups = []
+    agents, disallows, has_rules = [], [], False
+    for line in rules.splitlines():
+        content = line.partition('#')[0].strip()
+        if not content:
+            # Comment-only lines do not split consecutive User-agent headers.
+            if not line.strip() and agents:
+                groups.append((agents, disallows))
+                agents, disallows, has_rules = [], [], False
+            continue
+        key, separator, value = content.partition(':')
+        if not separator:
+            continue
+        key, value = key.strip().lower(), value.strip()
+        if key == 'user-agent':
+            if has_rules:
+                groups.append((agents, disallows))
+                agents, disallows, has_rules = [], [], False
+            agents.append(value.lower())
+        elif agents:
+            has_rules = True
+            if key == 'disallow' and value:
+                disallows.append(value)
+    if agents:
+        groups.append((agents, disallows))
+
+    applicable = [paths for agents, paths in groups
+                  if any(agent and agent != '*' and agent in UA.lower() for agent in agents)]
+    if not applicable:
+        applicable = [paths for agents, paths in groups if '*' in agents]
+
     # The standard-library parser does not support wildcard or end-anchor rules.
-    # Treat any matching Disallow conservatively, even if an Allow also matches.
+    # Any applicable Disallow wins, even if an Allow also matches.
     target = urlsplit(url)
     path = target.path or '/'
     if target.query:
         path += '?' + target.query
-    for line in rules.splitlines():
-        key, _, value = line.partition('#')[0].partition(':')
-        value = value.strip()
-        if key.strip().lower() == 'disallow' and value:
+    for disallows in applicable:
+        for value in disallows:
             end = value.endswith('$')
             pattern = re.escape(value.removesuffix('$')).replace(r'\*', '.*')
             if re.match(pattern + ('$' if end else ''), path):
                 return False
-    return robot.can_fetch(UA, url)
+    # RobotFileParser is used by callers for timing, not path permission.
+    return True
 
 
 def menu_kind(text):

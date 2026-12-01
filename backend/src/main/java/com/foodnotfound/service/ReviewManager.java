@@ -19,6 +19,33 @@ public class ReviewManager {
 
  private final Review[] reviews = new Review[1000];
  private int reviewCount = 0;
+ private final FeedbackManager feedbackManager;
+
+ public ReviewManager(FeedbackManager feedbackManager) { this.feedbackManager = feedbackManager; }
+
+ // Keyword screening (kok meng's AI review request, rule-based fallback): comments mentioning
+ // closure / scam phrases are auto-escalated as feedback for admin review.
+ private static final String[] CLOSURE_KEYWORDS = {"close alr", "close already", "closed down", "zaplat",
+  "zap liao", "no more", "already closed", "permanently closed", "倒闭", "结业", "关了", "成了。"};
+ private static final String[] SCAM_KEYWORDS = {"scam", "cheat", "overcharge", "fake", "诈骗"};
+
+ private void screenComment(Review r) {
+  String c = r.getComment();
+  if (c == null || c.isBlank()) return;
+  String lower = c.toLowerCase();
+  for (String k : CLOSURE_KEYWORDS) {
+   if (lower.contains(k)) {
+    feedbackManager.add(r.getRestaurantId(), r.getUserId(), "AI screening (closure keyword: \"" + k + "\") comment: \"" + c.replace(SEPARATOR, "/") + "\"", "AI_REVIEW_SCREENING");
+    return;
+   }
+  }
+  for (String k : SCAM_KEYWORDS) {
+   if (lower.contains(k)) {
+    feedbackManager.add(r.getRestaurantId(), r.getUserId(), "AI screening (scam keyword: \"" + k + "\") comment: \"" + c.replace(SEPARATOR, "/") + "\"", "AI_REVIEW_SCREENING");
+    return;
+   }
+  }
+ }
 
  @PostConstruct
  public void loadFromFile() {
@@ -49,6 +76,7 @@ public class ReviewManager {
   if (reviewCount >= reviews.length) throw new IllegalStateException("Review storage full");
   reviews[reviewCount++] = r;
   appendToFile(r);
+  screenComment(r);
   return r;
  }
 

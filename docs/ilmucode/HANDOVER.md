@@ -28,6 +28,20 @@ The load report in `/api/dataset/info` includes field-count rejections, orphan I
 
 Working-tree listing omitted here; use `git status --short` (never stage `.bak` files, `data/dryrun/` or `data/raw/*_meta.txt`).
 
+### Menu capture completion checkpoint — 2 Dec 2026 (verified offline)
+
+On `feature/restaurant`, HEAD `02220d0`, completed `tools/collection/capture_menu.py` from the owner's existing untracked implementation. Initial tree also contained the existing capture test and protected data backups/dry-run files; these were preserved. The owner explicitly requested implementation for this task. No commit, staging or push performed.
+
+`raw/<restaurantId>/capture.json` is now an append-only capture index; new content gets an immutable numbered folder and its own manifest. Identical SHA-256 content adds nothing, including on CLI reruns. Legacy manifests are exposed through the index without changing their numbered-folder originals. `load_latest_capture(restaurant_id, raw=None)` returns the latest entry; the existing completion reader checks that entry's file hashes and extraction flag. `build_extraction_pack.py` is absent, so no extractor was created or changed.
+
+Reviewed HTML menu pages supply only explicit image/PDF references (largest srcset candidate, lazy image attributes and file anchors), in page order. Every fetched path passes cached per-origin robots rules on the shared polite request clock; cross-host files require an exact page reference and record cdnHost. Logos/icons/tracking/data URIs, small images and unsupported responses are skipped. HTML/text provenance uses two of the 30 file slots, leaving 28 menu assets; derived PDF raster pages also respect the cap. Script-heavy pages with little text/few usable images stop with NEEDS_BROWSER. Manual browser saves accept local JPEG/PNG/PDF originals outside data/, preserve source files, record the owner URL and no-required-robots status, and flag TAKEAWAY, DELIVERY and UNKNOWN as extractionAllowed=false. Consumers must honour this flag; capture success does not verify prices or branch applicability.
+
+Changed files: `tools/collection/capture_menu.py`, `automation_common.py`, `test_capture_menu.py`, new `test_capture_assets.py`, `docs/collection/COLLECTION_GUIDE.md` §11 (five documentation lines), and this handover. The old duplicate-folder assertion was updated to the owner's new no-op rerun requirement; provenance/immutability and robots/menu-kind checks remain.
+
+Validation: Python 3.11 `-B -m unittest discover -s tools/collection -p 'test_*.py'`: baseline 15 passed; final repository run **29 passed, 0 failures/errors/skips**, exit 0. Tests are offline synthetic fixtures, including manual CLI subprocesses, srcset/lazy/CDN ordering, filters, robots image disallow, JS-only logging, append/no-op and legacy index handling, latest-reader integrity, caps, crawl delay/rate, local type/data-path refusals, non-dine-in exclusion, and PDF retention without a rasteriser. `git diff --check` exited 0. All 55 snapshotted protected data/raw files remained byte-identical; no production/raw capture was run. restaurants.txt SHA-256 printed before/after: `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`.
+
+Unverified: network is blocked; no live outlet page, actual CDN permission/robots behavior, or real browser-save workflow was tested. Successful PDF rasterisation with a real PDF was not exercised; fallback retention was tested. No new dependency installed. Next step: owner tests a reviewed live dine-in source and their saved files when network access is available, then reviews before committing.
+
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 ### Official menu source discovery sample (verified)
 

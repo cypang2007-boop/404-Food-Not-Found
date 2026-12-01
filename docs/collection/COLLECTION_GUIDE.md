@@ -67,6 +67,12 @@ Judge **each item on its own evidence**, even in a restaurant where most dishes 
 ## 11. Collection levels
 L0 listing only · L1 price range (Chihyang) · L2 partial menu (at least 5 eligible dishes for a tier) · L3 complete menu · L4 complete menu with charges and serving evidence. Mark `priceCompleteness=COMPLETE_MENU` only when every page is entered and checked; that status lets "no individual option" be reported as NO_RECORDED_MATCH rather than UNKNOWN.
 
+`raw/<restaurantId>/capture.json` indexes captures in append order; each `menu/capture_001/`, `capture_002/`, etc. also keeps its own manifest and immutable originals.
+Changed SHA-256 content appends a capture; identical reruns add nothing. Readers use `load_latest_capture(restaurant_id)` unless explicitly selecting an older capture.
+For owner browser saves, run `python tools/collection/capture_menu.py --register-local path/to/drop --restaurant-id R00377 --source-url https://official.example/menu --menu-kind DINE_IN --branch-applicability OUTLET_CONFIRMED`.
+The drop folder must be outside `data/` and contain only JPEG, PNG or PDF files; copies get zero-padded page names inside a new capture folder. Keep source names sorted in menu order.
+Manual saves record `MANUAL_BROWSER_SAVE` and no robots check; TAKEAWAY, DELIVERY and UNKNOWN are retained with `extractionAllowed=false`. Only DINE_IN may feed extraction, still subject to human evidence checks.
+
 ### Working sheet and original-photo folders
 
 Use `templates/menu_working_sheet.csv` outside `data/`. Its first 20 columns exactly follow the loader's `price_items.v1` header; `verifiedBy`, `verifiedDate`, and `sourcePhoto` are working-sheet helpers only. Enter **integer sen** in `priceSen` (RM15.50 → `1550`, maximum `200000`), not RM decimals. This template uses the production unit rather than adding an RM column. `checkedAt` and `verifiedDate` use `YYYY-MM-DD`; both checker pairs must be filled. Every price needs a human source check (D-25). `SIDE` is accepted but never establishes main-meal affordability.

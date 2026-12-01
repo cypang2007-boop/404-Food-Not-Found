@@ -148,6 +148,17 @@ def completed(work, rid, ref=''):
         return False
     try:
         capture = json.loads(path.read_text(encoding='utf-8-sig'))
+        if 'captures' in capture:
+            from capture_menu import load_latest_capture
+            capture = load_latest_capture(rid, work)
+            if not capture or not capture.get('extractionAllowed', capture.get('menuKind') == 'DINE_IN'):
+                return False
+            folder = (path.parent / capture['folder']).resolve()
+            return (folder.is_relative_to(path.parent.resolve()) and bool(capture['files'])
+                    and (not ref or capture.get('menuRef') == ref)
+                    and all((folder / f['name']).resolve().is_relative_to(folder)
+                            and hashlib.sha256((folder / f['name']).read_bytes()).hexdigest() == f['sha256']
+                            for f in capture['files']))
         asset = (path.parent / capture['file']).resolve()
         return (capture['restaurantId'] == rid and (not ref or capture.get('menuRef') == ref)
                 and asset.is_relative_to(path.parent.resolve())

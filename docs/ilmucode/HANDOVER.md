@@ -29,6 +29,14 @@ The load report in `/api/dataset/info` includes field-count rejections, orphan I
 Working-tree listing omitted here; use `git status --short` (never stage `.bak` files, `data/dryrun/` or `data/raw/*_meta.txt`).
 
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
+### Collection importer checkpoint — 1 Dec 2026 (verified)
+
+Implemented against branch `feature/restaurant`, starting HEAD `bb2f88a`: `tools/collection/import_working_sheet.py`, three header-only working templates, temporary synthetic fixture generator and Python/Java tests; collection guide §11 documents usage. The validator already supported `--restaurants`, so it was preserved. Import is staging-only, with a required new output directory, no apply mode, and refusal of data paths or registry-containing directory trees. Invalid batches write a report only. Branch expansion requires explicit applicability verification and preserves source asset IDs while prefixing dish/item IDs by branch. Defaults for expanded branches are PARTIAL_MENU and UNKNOWN charges; explicit branch profiles override them. Literal `++` without a rate becomes UNKNOWN, never an assumed percentage.
+
+Executed in order: Python unittest discovery **8 passed**; `CollectionImportParityTest` alone **1 passed**; full Maven suite once **289 tests, 0 failures, 0 errors, 0 skipped**. The Java test generates temporary fictional T910xx evidence via Python, then loads the importer output through the unchanged real loader: **8 items, 5 profiles, 3 menu assets, 1 storefront photo, 0 ranges, 0 rejections, 0 orphans, 0 price conflicts**. Three source menus plus two verified and one unverified branch are represented; the unverified branch gets no rows.
+
+`data/restaurants.txt` SHA-256 printed before and after: **b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00**. No production imports, staging, commits or pushes performed. Limits: RANGE_ONLY profiles are rejected because there is no range input in this item importer; storefront import requires an optional CSV using the existing ten-column production header for explicit identity/privacy/permission facts. Media paths are relative to the compression manifest's directory; U-8 stays pending. `menuRef` denotes a source `menuAssetId`; the current task's branch-prefixed dish-ID requirement overrides the audit §4's shared-ID suggestion. This checkpoint describes implemented tooling, not collected real evidence or permission to publish.
+
 
 Denominator 2,248 identified outlets. UNIQUE = counted once; VALUES = an outlet in three categories adds three.
 

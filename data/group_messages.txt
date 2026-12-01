@@ -1,2 +1,0 @@
-GM-8|GR-2|26005281|I'm at the pickup point|2026-11-29T14:03:26|USER|false|
-GM-9|GR-2|26005281|Running 5 min late|2026-11-29T14:03:56|USER|false|

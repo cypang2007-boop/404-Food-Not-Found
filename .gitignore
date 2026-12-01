@@ -12,6 +12,7 @@ Thumbs.db
 *.pem
 *.key
 __pycache__/
+/collection_work/
 .venv/
 venv/
 backend/uploads/*

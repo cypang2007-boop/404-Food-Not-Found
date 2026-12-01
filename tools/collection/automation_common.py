@@ -1,0 +1,156 @@
+"""Shared collection paths, CSV handling and restaurant selection."""
+import csv
+from datetime import datetime, timezone
+from math import asin, cos, radians, sin, sqrt
+from pathlib import Path
+import re
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[2]
+WORK = ROOT / 'collection_work'
+DOCS = ROOT / 'docs/collection'
+SOCIAL = ('facebook.com', 'fb.com', 'fb.me', 'instagram.com', 'tiktok.com',
+          'whatsapp.com', 'wa.me')
+BLOCKED = ('google.com', 'google.com.my', 'goo.gl', 'googleusercontent.com',
+           'tripadvisor.com', 'tripadvisor.com.my', 'burpple.com', 'zomato.com',
+           'foodpanda.com', 'foodpanda.my', 'grab.com', 'shopeefood.com',
+           'shopee.com.my', 'timeout.com', 'xiaohongshu.com', 'xhslink.com',
+           'rednote.com', 'yelp.com', 'foursquare.com', 'restaurantguru.com')
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec='seconds')
+
+
+def rows(path, delimiter=','):
+    if path is None or not path.exists():
+        return []
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        return list(csv.DictReader((line for line in stream if not line.startswith('#')),
+                                   delimiter=delimiter,
+                                   quoting=csv.QUOTE_NONE if delimiter == '|' else csv.QUOTE_MINIMAL))
+
+
+def header(name):
+    return (DOCS / 'templates' / (name + '.csv')).read_text(encoding='utf-8-sig').strip().split(',')
+
+
+def save(path, fields, records):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # An unchanged result leaves the existing file intact.
+    from io import StringIO
+    buffer = StringIO()
+    writer = csv.DictWriter(buffer, fields, lineterminator='\n')
+    writer.writeheader()
+    writer.writerows(records)
+    content = buffer.getvalue()
+    if not path.exists() or path.read_text(encoding='utf-8-sig') != content:
+        temp = path.with_suffix('.tmp')
+        temp.write_text(content, encoding='utf-8', newline='\n')
+        temp.replace(path)
+
+
+def restaurants(path):
+    decode = {'p': '|', 's': ';', 'n': '\n', 'r': '\r', '\\': '\\'}
+    return {row['restaurantId']: {k: re.sub(r'\\([psnr\\])', lambda m: decode[m[1]], v)
+                                  for k, v in row.items()} for row in rows(path, '|')}
+
+
+def norm(value):
+    return ' '.join(re.findall(r'\w+', value.casefold()))
+
+
+def domain(url):
+    try:
+        u = urlsplit(url)
+        if (u.scheme not in ('http', 'https') or not u.hostname or u.username
+                or u.password or u.port not in (None, 80, 443)
+                or re.search(r'[\s\\]', url)):
+            return ''
+        return u.hostname.lower().rstrip('.')
+    except ValueError:
+        return ''
+
+
+def matches(host, domains):
+    return any(host == item or host.endswith('.' + item) for item in domains)
+
+
+def blocked(host):
+    return matches(host, BLOCKED) or bool(re.search(r'(^|\.)google\.[a-z.]+$', host))
+
+
+def distance(left, right):
+    a, b = (radians(float(row['lat'])) for row in (left, right))
+    dlon = radians(float(right['lon']) - float(left['lon']))
+    return 12742 * asin(sqrt(min(1, sin((a-b)/2)**2 + cos(a)*cos(b)*sin(dlon/2)**2)))
+
+
+def tier(row):
+    meals = set(filter(None, row['mealTypes'].split(';')))
+    if row['establishmentType'] in {'BAKERY', 'ICE_CREAM'} or (
+            meals and meals <= {'DRINK', 'DESSERT'}):
+        return 'C'
+    if row['establishmentType'] == 'RESTAURANT' and not row['brand'] and (
+            not meals or 'MAIN' in meals):
+        return 'A'
+    return 'B'
+
+
+def selection_args(parser):
+    parser.add_argument('--restaurants', type=Path, default=ROOT / 'data/restaurants.txt')
+    parser.add_argument('--priority', type=Path, default=DOCS / 'priority_wave1.csv')
+    parser.add_argument('--origins', type=Path, default=ROOT / 'data/reference_points.txt')
+    parser.add_argument('--wave1', action='store_true')
+    parser.add_argument('--ids', nargs='+')
+    parser.add_argument('--tier', choices='ABC')
+    parser.add_argument('--limit', type=int)
+
+
+def select(args, records):
+    priority = rows(args.priority)
+    by_id = {}
+    for row in priority:
+        by_id.setdefault(row['restaurantId'], []).append(row)
+    ids = {rid for token in args.ids or [] for rid in token.split(',')}
+    if ids - records.keys():
+        raise ValueError('Unknown restaurant IDs: ' + ', '.join(sorted(ids - records.keys())))
+    origins = [row for row in rows(args.origins, '|') if row['enabled'] == 'true']
+    tasks = []
+    for rid, outlet in records.items():
+        if (ids and rid not in ids) or (args.wave1 and rid not in by_id):
+            continue
+        wave = by_id.get(rid) or [{}]
+        for entry in wave:
+            level = entry.get('priority') or tier(outlet)
+            if args.tier and level != args.tier or level == 'C' and args.tier != 'C' and not ids:
+                continue
+            origin = min(origins, key=lambda o: distance(outlet, o)) if origins else None
+            km = float(entry['distanceKm']) if entry.get('distanceKm') else (
+                distance(outlet, origin) if origin else float('inf'))
+            tasks.append((outlet, entry.get('taskType', 'OUTLET'),
+                          entry.get('sharedMenuRef', ''), level, km, origin['name'] if origin else ''))
+    order = {'BRAND_MENU': 0, 'OUTLET': 1, 'BRANCH_VERIFY': 2}
+    return sorted(tasks, key=lambda t: (order[t[1]], t[3], t[4], t[0]['restaurantId']))
+
+
+def completed(work, rid, ref=''):
+    for path in (work / 'wave1_status.csv', work / 'wave1_status' / 'wave1_status.csv'):
+        for row in rows(path):
+            key = row.get('menuRef') or row.get('sharedMenuRef') or row.get('restaurantId')
+            if key in ({ref} if ref else {rid}) and row.get('status') == 'CAPTURED':
+                return True
+    # A previous capture counts only when its file still matches its recorded digest.
+    import hashlib
+    import json
+    path = work / rid / 'capture.json'
+    if not path.is_file():
+        return False
+    try:
+        capture = json.loads(path.read_text(encoding='utf-8-sig'))
+        asset = (path.parent / capture['file']).resolve()
+        return (capture['restaurantId'] == rid and (not ref or capture.get('menuRef') == ref)
+                and asset.is_relative_to(path.parent.resolve())
+                and hashlib.sha256(asset.read_bytes()).hexdigest() == capture['sha256'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False

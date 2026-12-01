@@ -29,6 +29,12 @@ The load report in `/api/dataset/info` includes field-count rejections, orphan I
 Working-tree listing omitted here; use `git status --short` (never stage `.bak` files, `data/dryrun/` or `data/raw/*_meta.txt`).
 
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
+### Official menu source discovery sample (verified)
+
+On `feature/restaurant` from `e915c6b`, the offline workflow generated 12 queries for R00377, R01148, R01945, R01245 and R01118, including two KFC branch queries queued until brand capture. It generated two unverified group drafts and logged two stored websites as NEEDS_HUMAN and three outlets as NO_SOURCE pending search. Direct HTTPS probes of IANA's official page and robots.txt both failed DNS. The web search tool and Poppler were available. Playwright was absent from the Python environment. No live outlet searches ran under the offline fallback.
+
+Python collection suite passed 13 tests, including five new discovery tests. A repeated sample run produced identical CSV hashes. The SHA-256 of `data/restaurants.txt` matched before and after at `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`. See [automation rules](../collection/AUTOMATION_RULES.md) for Phase B, including the official-host terms review and separate identity, menu, price and charges evidence.
+
 ### Collection importer checkpoint — 1 Dec 2026 (verified)
 
 Implemented against branch `feature/restaurant`, starting HEAD `bb2f88a`: `tools/collection/import_working_sheet.py`, three header-only working templates, temporary synthetic fixture generator and Python/Java tests; collection guide §11 documents usage. The validator already supported `--restaurants`, so it was preserved. Import is staging-only, with a required new output directory, no apply mode, and refusal of data paths or registry-containing directory trees. Invalid batches write a report only. Branch expansion requires explicit applicability verification and preserves source asset IDs while prefixing dish/item IDs by branch. Defaults for expanded branches are PARTIAL_MENU and UNKNOWN charges; explicit branch profiles override them. Literal `++` without a rate becomes UNKNOWN, never an assumed percentage.

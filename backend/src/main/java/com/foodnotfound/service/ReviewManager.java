@@ -85,7 +85,7 @@ public class ReviewManager {
   if (r.getRestaurantId() == null || r.getRestaurantId().isBlank()) throw new IllegalArgumentException("restaurantId is required");
   if (r.getStarRating() < 1 || r.getStarRating() > 5) throw new IllegalArgumentException("Rating must be 1-5");
   if (r.getPhotoReference() != null && !r.getPhotoReference().isBlank()) {
-   Path photo = uploadsDir.resolve(r.getPhotoReference()).normalize();
+   Path photo = uploadsDir.toAbsolutePath().normalize().resolve(r.getPhotoReference()).normalize();
    if (!photo.startsWith(uploadsDir.toAbsolutePath().normalize())) throw new IllegalArgumentException("Invalid photo reference");
   }
  }

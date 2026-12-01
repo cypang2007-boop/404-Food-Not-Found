@@ -74,3 +74,15 @@ Both query parameters required, URL-encoded. Public transport guidance with a ve
 - `directionsUrl` can be opened directly (`<a href>` or `window.open`) — always available, even when steps are generic.
 - `steps` are generic guidance until a verified transit data source is integrated; do not display them as real service numbers or times.
 - Estimated journey times are intentionally NOT returned (no verified source yet) — per project rules, do not invent them in the frontend.
+
+### Review photos (Phase 2)
+
+Upload flow (photo is OPTIONAL; a star-only review without photo remains valid):
+
+1. `POST /api/restaurants/{restaurantId}/reviews/photo` — multipart form field `file`. Only jpg/jpeg/png/gif/webp, max 5MB.
+   Returns: `{"photoReference": "rev_R001_..._....jpg", "url": "/api/review-photos/rev_R001_..._....jpg"}`
+2. Submit the review with `photoReference` set to the returned filename (via the normal POST review endpoint).
+3. Display the photo with the review using the returned `url` (`<img src="...">`).
+
+- `GET /api/review-photos/{filename}` — serves the uploaded photo bytes (correct image content type).
+- Invalid type/size returns `400 {"error": "..."}`; a review with an invalid photoReference is rejected, so upload first, then submit.

@@ -16,7 +16,7 @@ import tempfile
 import unicodedata
 
 from batch_common import (INPUTS, QUALITY_FIELDS, csv_rows, digest, json_bytes, outlet_folder,
-                          pack_hashes, replace_outputs, token_for, write_csv)
+                          pack_hashes, prepare_collective, prepare_supplements, replace_outputs, token_for, write_csv)
 from build_extraction_pack import page_files, source_ref
 from check_candidate import ALLOWED_FLAGS
 from make_review_page import ROOT, load_pack, local_file, unknown_plus
@@ -533,7 +533,10 @@ def print_summary(manifest, rows, quality, work_dir=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('restaurantId')
+    parser.add_argument('restaurantId', nargs='?')
+    parser.add_argument('--collective', nargs='+', metavar='RESTAURANT_ID')
+    parser.add_argument('--exclude-outlet', action='append', default=[])
+    parser.add_argument('--supplement-stage', type=Path)
     parser.add_argument('--work-dir', type=Path)
     parser.add_argument('--include', nargs='+', default=[])
     parser.add_argument('--exclude', nargs='+', default=[])
@@ -543,6 +546,20 @@ def main():
     parser.add_argument('--clear-addons', action='store_true')
     args = parser.parse_args()
     try:
+        if args.supplement_stage:
+            if args.collective or args.restaurantId or args.exclude_outlet:
+                parser.error('Choose only one batch input')
+            manifest = prepare_supplements(args.supplement_stage, ROOT/'data/restaurants.txt')
+            print('OSM supplement batch token', manifest['confirmationToken'])
+            return
+        if args.collective:
+            if args.restaurantId or args.include or args.exclude or args.portion_except or args.portion_confirm_visual or args.clear_addons or args.portion_tiers != 'A':
+                parser.error('Choose a collective manifest or an individual review')
+            manifest = prepare_collective(args.collective, args.exclude_outlet, args.work_dir)
+            print('Collective batch token', manifest['confirmationToken'])
+            return
+        if not args.restaurantId or args.exclude_outlet:
+            parser.error('Choose restaurantId or --collective')
         print_summary(*prepare_batch(args.restaurantId, args.work_dir, args.include, args.exclude,
                                      portion_tiers=args.portion_tiers, portion_except=args.portion_except,
                                      portion_confirm_visual=args.portion_confirm_visual, clear_addons=args.clear_addons), args.work_dir)

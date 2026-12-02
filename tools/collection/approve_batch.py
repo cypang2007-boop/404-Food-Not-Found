@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tempfile
 
-from batch_common import EXCEPTION_FIELDS, INPUTS, METHOD, csv_rows, digest, outlet_folder, verify_manifest, write_csv
+from batch_common import EXCEPTION_FIELDS, INPUTS, METHOD, approve_supplements, csv_rows, digest, outlet_folder, verify_collective, verify_manifest, write_csv
 from make_review_page import PROFILE_FIELDS, ROOT, load_pack, local_file
 from record_approval import record_approval
 from stage_approved import approval_paths, stage_approved
@@ -15,7 +15,8 @@ from validate_working_sheet import FIELDS, validate
 from portion_proposals import project_portions
 
 SAFETY = ('An AI agent may run this command only if the owner’s own message contains the exact phrase '
-          '"I CONFIRM BATCH <restaurantId> <token>". Otherwise print the command for the owner to run.')
+          '"I CONFIRM BATCH <restaurantId> <token>" "I CONFIRM COLLECTIVE BATCH <token>", or "I CONFIRM SUPPLEMENT BATCH <token>". '
+          'Otherwise print the command for the owner to run.')
 STEPS = ('Normal validator', 'Approval receipt', 'Staging import', 'Java compatibility')
 
 
@@ -131,11 +132,33 @@ def approve_batch(rid, reviewer, token, work_dir=None, restaurants=None, today=N
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog=SAFETY)
-    parser.add_argument('restaurantId')
+    parser.add_argument('restaurantId', nargs='?')
+    parser.add_argument('--collective-manifest', type=Path)
+    parser.add_argument('--supplement-manifest', type=Path)
     parser.add_argument('--reviewer', required=True)
     parser.add_argument('--confirm', required=True)
     parser.add_argument('--work-dir', type=Path)
     args = parser.parse_args()
+    if sum(map(bool, (args.restaurantId, args.collective_manifest, args.supplement_manifest))) != 1:
+        parser.error('Choose restaurantId, --collective-manifest or --supplement-manifest')
+    if args.supplement_manifest:
+        try:
+            print(approve_supplements(args.supplement_manifest, args.confirm, args.reviewer,
+                                      ROOT / 'data/restaurants.txt'))
+            return 0
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            parser.exit(1, f'Supplement batch stopped: {error}\n')
+    if args.collective_manifest:
+        try:
+            entries = verify_collective(args.collective_manifest, args.confirm, args.work_dir)
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            parser.exit(1, f'Collective batch stopped: {error}\n')
+        for rid, entry in entries.items():
+            print(rid)
+            result = approve_batch(rid, args.reviewer, entry['token'], args.work_dir)
+            if 'FAIL' in result.values():
+                return 1
+        return 0
     return int('FAIL' in approve_batch(args.restaurantId, args.reviewer, args.confirm, args.work_dir).values())
 
 

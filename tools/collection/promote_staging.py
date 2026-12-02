@@ -22,7 +22,10 @@ from promote_integration import (BRANCH, MANIFEST, PLAN, RECEIPT, RUN_STATUS, SA
                                  git, layout, mark_rollback, put, read_regular, require, snapshot,
                                  suite_results, token_for)
 from run_geo_pipeline import tool
-from batch_common import METHOD
+from batch_common import ATTESTATION as BATCH_ATTESTATION
+from batch_common import METHOD, SUPPLEMENT_FIELDS, csv_rows, json_bytes, supplement_body
+from automation_common import restaurants
+from make_review_page import safe_path
 from record_approval import record_approval
 from stage_approved import approval_paths, stage_approved
 
@@ -393,18 +396,204 @@ def apply(reviewer, token, work, root=ROOT):
         lock.unlink()
 
 
+
+WAVE_FIELDS = {b'address', b'website', b'openingHoursRaw'}
+
+
+def append_wave_table(name, live, staged, known_ids, key):
+    old_header, old_rows = split_table(live, name)
+    new_header, additions = split_table(staged, name)
+    verify_headers(old_header, new_header, name)
+    ids = [row[key] for row in (*old_rows, *additions)]
+    require(all(ids) and len(ids) == len(set(ids)), f'Duplicate or empty {key.decode()} in {name}')
+    require(all(row[b'restaurantId'] in known_ids for row in additions), f'Unknown restaurant in {name}')
+    if not additions:
+        return live
+    terminator = b'\r\n' if live.splitlines(keepends=True)[0].endswith(b'\r\n') else b'\n'
+    joined = live if live.endswith(b'\n') else live + terminator
+    return joined + b''.join(line + terminator for line in staged.splitlines()[2:]
+                             if line.strip() and not line.startswith(b'#'))
+
+
+def patch_wave_fields(live, rows, known):
+    """Alter only the named cells, preserving all other original bytes and line endings."""
+    edits = {}
+    codec = str.maketrans({'\\':'\\\\','|':'\\p',';':'\\s','\n':'\\n','\r':'\\r'})
+    for row in rows:
+        column = row['field'].encode()
+        if column == b'phone':
+            continue
+        rid = row['restaurantId']
+        value = row['proposedValue']
+        current = row['currentValue']
+        require(column in WAVE_FIELDS and rid in known and known[rid][row['field']] == current
+                and row['qc'] == 'PASS' and value and value != current
+                and ((row['action'] == 'FILL_EMPTY' and not current)
+                     or (row['action'] == 'UPGRADE' and column == b'address' and bool(current))),
+                f'Ineligible field update for {rid} {row["field"]}')
+        fields = edits.setdefault(rid.encode(), {})
+        require(column not in fields, 'Duplicate staged field update')
+        fields[column] = value.translate(codec).encode()
+    if not edits:
+        return live
+    lines = live.splitlines(keepends=True)
+    header, index = None, None
+    for i, line in enumerate(lines):
+        if not line.strip() or line.startswith(b'#'):
+            continue
+        value = line.rstrip(b'\r\n')
+        cells = value.split(b'|')
+        if header is None:
+            header = cells
+            require(len(cells) == len(set(cells)) and WAVE_FIELDS.issubset(cells), 'Unexpected restaurant columns')
+            index = cells.index(b'restaurantId')
+            continue
+        require(len(cells) == len(header), 'Invalid restaurant row width')
+        if cells[index] in edits:
+            for name, replacement in edits.pop(cells[index]).items():
+                cells[header.index(name)] = replacement
+            lines[i] = b'|'.join(cells) + line[len(value):]
+    require(not edits, 'A reviewed outlet was absent from the restaurant table')
+    return b''.join(lines)
+
+
+def wave_inputs(root, stage):
+    require(git(root,'branch','--show-current') == BRANCH, 'Unexpected working branch')
+    before = snapshot(root)
+    baseline = root/'data/restaurants.txt'
+    receipt = stage/'supplement_approval.json'
+    evidence = supplement_body(stage,baseline)
+    manifest = read_regular(stage/'supplement_batch_manifest.json')
+    review_token = token_for(evidence)
+    require(manifest == json_bytes(dict(evidence, confirmationToken=review_token)), 'Stale supplement review manifest')
+    receipt_sha = None
+    if receipt.exists():
+        raw = read_regular(receipt)
+        approval = json.loads(raw)
+        require(approval['approvalMethod'] == METHOD and approval['evidence'] == evidence
+                and approval['token'] == review_token and approval['reviewer'].strip()
+                and approval['attestation'] == BATCH_ATTESTATION
+                and approval['manifestSha256'] == price_hash(manifest), 'Invalid owner supplement approval')
+        receipt_sha = price_hash(raw)
+    known = restaurants(baseline)
+    old_contacts = read_regular(root/'data/restaurant_contacts.txt')
+    _, existing = split_table(old_contacts, 'restaurant_contacts.txt')
+    rows = csv_rows(stage/'field_supplements.csv', SUPPLEMENT_FIELDS)
+    phone_ids = {row['restaurantId'].encode() for row in rows if row['field'] == 'phone'}
+    require(not any(row[b'restaurantId'] in phone_ids and row[b'contactType'] == b'PHONE' for row in existing),
+            'A staged outlet already has a published phone')
+    old_restaurants = read_regular(baseline)
+    contacts = append_wave_table('restaurant_contacts.txt', old_contacts,
+                                 read_regular(stage/'restaurant_contacts.txt'),
+                                 {rid.encode() for rid in known}, b'contactId')
+    restaurant_text = patch_wave_fields(old_restaurants, rows, known)
+    changes = {name: payload for name, payload, old in [('restaurant_contacts.txt', contacts, old_contacts),
+               ('restaurants.txt', restaurant_text, old_restaurants)] if payload != old}
+    require(changes and snapshot(root) == before, 'No eligible files or dataset changed during validation')
+    return dict(before=before, evidence=evidence, approvalSha256=receipt_sha,
+                after={**before, **{f'data/{name}':price_hash(blob) for name,blob in changes.items()}}), changes
+
+
+def smoke_wave(root, state, changes=None):
+    with tempfile.TemporaryDirectory(prefix='wave-supplement-check-', dir=outside_temp(root)) as directory:
+        copy = Path(directory).resolve()
+        shutil.copytree(root/'data',copy/'data')
+        for name, blob in (changes or {}).items():
+            put(copy/'data',name,blob,allowed=changes)
+        require(snapshot(copy)==state['after'], 'Wave temporary data input did not match the reviewed hashes')
+        run = subprocess.run([tool('mvn'),'-o','-q','-Dtest=WaveSupplementCompatibilityTest','-Dwave.supplements=true',
+                              f'-Dapp.data-dir={copy/"data"}','test'],
+                             cwd=root/'backend', stdout=subprocess.PIPE, stderr=subprocess.STDOUT,timeout=300)
+        require(snapshot(copy)==state['after'], 'Wave temporary data changed during verification')
+        return run.returncode, run.stdout
+
+
+def wave_plan(root, stage, batch):
+    body, changes = wave_inputs(root,stage)
+    code, log = smoke_wave(root,body,changes)
+    output = stage/'promotion'
+    atomic(output/'java.log',log)
+    require(code == 0 and snapshot(root) == body['before'], 'Wave smoke failed or production data changed')
+    body['batch'] = batch
+    body['java'] = dict(test='WaveSupplementCompatibilityTest',code=code)
+    approved = bool(body['approvalSha256'])
+    plan = dict(state='READY' if approved else 'SIMULATION',body=body)
+    if approved:
+        plan['token'] = token_for(body)
+    atomic(output/('wave_promotion_plan.json' if approved else 'wave_simulation.json'), canonical(plan))
+    print(plan['state'], 'tables', ', '.join(changes))
+    if approved:
+        print('Owner promotion token',plan['token'])
+
+
+def apply_wave(root, stage, batch, token, reviewer):
+    require(reviewer.strip() and not any(ord(c)<32 for c in reviewer), 'Type a reviewer name')
+    output = stage/'promotion'
+    saved = read_json(output/'wave_promotion_plan.json')
+    require(saved['state']=='READY' and token==saved['token']==token_for(saved['body']), 'Wrong token or missing reviewed plan')
+    lock = output/'apply.lock'
+    with lock.open('xb'):
+        pass
+    try:
+        body, changes = wave_inputs(root,stage)
+        body.update(batch=batch, java=saved['body']['java'])
+        require(body==saved['body'] and body['approvalSha256'], 'Owner approval or staged hashes changed')
+        backup = output/'backup'
+        receipt = output/'wave_promotion_receipt.json'
+        require(not backup.exists() and not receipt.exists(), 'Wave backup or receipt already exists')
+        tag = f'pre-wave1-promotion-{batch}'
+        backup.mkdir()
+        for name in changes:
+            atomic(backup/name,read_regular(root/'data'/name))
+            require(digest(backup/name)==body['before'][f'data/{name}'], 'Wave backup hash mismatch')
+        head = mark_rollback(root,tag=tag)
+        require(snapshot(root)==body['before'], 'Production changed since the dry run')
+        try:
+            for name, blob in changes.items():
+                put(root/'data',name,blob,allowed=changes)
+            require(snapshot(root)==body['after'], 'Wave publish hash mismatch')
+            code, log = smoke_wave(root,body)
+            atomic(output/'apply_java.log',log)
+            require(code==0 and snapshot(root)==body['after'], 'Wave post-publication verification failed')
+            atomic(receipt,canonical(dict(method='OWNER_PROMOTION_CONFIRMATION', reviewer=reviewer.strip(),
+                token=token, appliedAtUtc=now(), head=head, rollbackTag=tag, reviewed=body)))
+        except BaseException:
+            failures = []
+            for name in changes:
+                try:
+                    put(root/'data',name,read_regular(backup/name),allowed=changes)
+                except ERRORS as error:
+                    failures.append(f'{name}: {error}')
+            require(not failures and snapshot(root)==body['before'], f'Wave rollback incomplete. See {backup}: {failures}')
+            raise
+        return receipt
+    finally:
+        lock.unlink()
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, epilog='An AI agent requires owner confirmation '
-                                     'I CONFIRM PROMOTION R01148 <token> before applying.')
-    parser.add_argument('restaurantId', choices=(RID,))
+                                     'I CONFIRM PROMOTION R01148 <token> or I CONFIRM WAVE PROMOTION <token> before applying.')
+    parser.add_argument('restaurantId', nargs='?', choices=(RID,))
+    parser.add_argument('--wave-stage', type=Path)
+    parser.add_argument('--batch', type=int, default=1)
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--reviewer')
     parser.add_argument('--confirm')
     args = parser.parse_args()
     if args.apply != bool(args.reviewer and args.confirm) or (not args.apply and (args.reviewer or args.confirm)):
         parser.error('--apply requires both --reviewer and --confirm')
-    work = ROOT/'collection_work'/args.restaurantId
+    if bool(args.restaurantId) == bool(args.wave_stage) or args.batch < 1:
+        parser.error('Choose the pilot restaurant or --wave-stage with a positive batch')
     try:
+        if args.wave_stage:
+            stage = safe_path(args.wave_stage)
+            require(stage.is_relative_to(ROOT/'collection_work/wave1') and stage.is_dir(), 'Invalid Wave 1 stage')
+            if args.apply:
+                print(apply_wave(ROOT,stage,args.batch,args.confirm,args.reviewer))
+            else:
+                wave_plan(ROOT,stage,args.batch)
+            return 0
+        work = ROOT/'collection_work'/args.restaurantId
         if args.apply:
             print(apply(args.reviewer,args.confirm,work))
         elif dry_run(work) is None:

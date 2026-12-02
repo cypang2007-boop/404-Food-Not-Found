@@ -1,0 +1,3 @@
+AS-366f299c294c4ffc|guest|thai food under rm15|home|2026-12-03T04:59:36|2026-12-03T04:59:37
+AS-42ed17ae83a38527|guest|ride to ss2 tomorrow 7pm|rides|2026-12-03T04:59:37|2026-12-03T04:59:37
+AS-72c4e0084a56d741|guest:u1|thai under rm15|home|2026-12-03T05:05:16|2026-12-03T05:05:16

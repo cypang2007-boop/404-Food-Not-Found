@@ -303,6 +303,54 @@ async function performAction(a) {
 }
 
 // ---------- sending ----------
+// ---------- conversation history (spec v3: ChatGPT-style sidebar; new chat destroys nothing) ----------
+const ORIGIN_LABELS = { home: "Home", rides: "Rides", plan: "Plan", tastes: "Tastes", assistant: "Chat" };
+function assistantOrigin() {
+  const v = typeof currentView === "function" ? currentView() : null;
+  return ORIGIN_LABELS[v] ? v : "assistant";
+}
+let historyTimer = null;
+function renderHistorySidebar() {
+  const list = $("assistant-history");
+  if (!list) return;
+  const uid = currentUser() || null;
+  const qs = uid ? `?userId=${encodeURIComponent(uid)}` : "";
+  api(`/assistant/conversations${qs}`).then(items => {
+    list.replaceChildren();
+    if (!Array.isArray(items) || items.length === 0) {
+      list.append(el("p", "a-history-empty", uid ? "No conversations yet — your chats from every page appear here." : "Sign in to keep your chat history across visits."));
+      return;
+    }
+    items.slice(0, 30).forEach(c => {
+      const item = el("button", "a-history-item" + (c.sessionId === assistant.data.sessionId ? " current" : ""));
+      item.type = "button";
+      const title = el("span", "a-history-title", c.title || "New conversation");
+      const meta = el("span", "a-history-meta", `${ORIGIN_LABELS[c.origin] || "Chat"} · ${shortTime(c.lastAt)}`);
+      item.append(title, meta);
+      item.addEventListener("click", () => loadConversation(c.sessionId));
+      list.append(item);
+    });
+  }).catch(() => { /* history is optional; silent */ });
+}
+async function loadConversation(sessionId) {
+  const uid = currentUser() || null;
+  const qs = uid ? `?userId=${encodeURIComponent(uid)}` : "";
+  try {
+    const msgs = await api(`/assistant/conversations/${encodeURIComponent(sessionId)}/messages${qs}`);
+    assistant.data = { sessionId, entries: (Array.isArray(msgs) ? msgs : []).map(m => ({ role: m.role === "user" ? "user" : "ai", text: m.text || "", at: m.at })) };
+    saveAssistantStore();
+    renderAssistantLog();
+    renderHistorySidebar();
+    assistantToggle(true);
+  } catch (err) { addEntry({ role: "system", text: `Couldn't open that conversation: ${err.message}` }); }
+}
+// refresh the sidebar (debounced) when the panel opens
+const histObserver = new MutationObserver(() => {
+  if (historyTimer) clearTimeout(historyTimer);
+  historyTimer = setTimeout(renderHistorySidebar, 600);
+});
+if ($("assistant-panel")) histObserver.observe($("assistant-panel"), { attributes: true, attributeFilter: ["hidden"] });
+
 $("assistant-form").addEventListener("submit", e => { e.preventDefault(); sendToAssistant(); });
 
 /** Send the input box, or `preset` (starter / suggestion chips send exactly their text). */
@@ -325,7 +373,7 @@ async function sendToAssistant(preset) {
  log.scrollTop = log.scrollHeight;
  await withBusy(btn, "…", async () => {
   try {
-   const body = { text };
+   const body = { text, origin: assistantOrigin() };
    if (assistant.data.sessionId) body.sessionId = assistant.data.sessionId;
    const r = await api("/assistant/chat", { method: "POST", body }) || {};
    typing.remove();
@@ -334,6 +382,7 @@ async function sendToAssistant(preset) {
    addEntry({ role: "ai", text: r.reply || "(no reply)", actions: cleanActions(r.actions), suggestions: strList(r.suggestions), usedNotes: strList(r.usedNotes) });
    if (cleanActions(r.actions).some(a => a.type === "undo_pref") && typeof refreshPrefs === "function") refreshPrefs();
    if ($("assistant-panel").hidden) setAssistantDot(true);
+   renderHistorySidebar(); // new conversation or new title may have appeared
   } catch (err) {
    typing.remove();
    if (err.status === 401) { addEntry({ role: "system", text: "Your session expired — sign in again. You can keep chatting as a guest." }); return; }

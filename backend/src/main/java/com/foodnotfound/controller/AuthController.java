@@ -1,19 +1,22 @@
 package com.foodnotfound.controller;
 import com.foodnotfound.service.AuthManager;
+import com.foodnotfound.service.ProfileStore;
 import org.springframework.web.bind.annotation.*;
 
 /**
  * #1 student ID + PIN sign-in (contract §1).
  * #18 accounts are created / PINs reset only with a 6-digit code emailed to <studentId>@siswa.um.edu.my:
  *   POST /request-code {studentId, purpose:"register"|"reset"} → {sentTo (masked), expiresInMinutes, delivery}
- *   POST /register     {studentId, code, pin}                 → {studentId, token, created:true}
+ *   POST /register     {studentId, code, pin, displayName}     → {studentId, token, created:true}
  *   POST /reset-pin    {studentId, code, pin}                 → {studentId, token, created:false} (old tokens revoked)
+ * Settings (spec v3): GET /settings returns the owner's full profile; PUT /settings saves any subset.
  * Errors come out of ApiExceptionHandler as {"error","code"}.
  */
 @RestController @RequestMapping("/api/auth")
 public class AuthController {
  private final AuthManager auth;
- public AuthController(AuthManager auth) { this.auth = auth; }
+ private final ProfileStore profiles;
+ public AuthController(AuthManager auth, ProfileStore profiles) { this.auth=auth; this.profiles=profiles; }
 
  public record LoginBody(String studentId, String pin) {}
  public record CodeRequestBody(String studentId, String purpose) {}
@@ -55,6 +58,24 @@ public class AuthController {
   String user = auth.requireUser(authHeader);
   return new Me(user, auth.displayNameOf(user));
  }
+
+ // ---- settings (spec v3): full owner profile; IC/contact owner-only ----
+ @GetMapping("/settings")
+ public SettingsView settings(@RequestHeader(value="Authorization", required=false) String authHeader) {
+  String user = auth.requireUser(authHeader);
+  return new SettingsView(user, auth.displayNameOf(user), profiles.getAll(user));
+ }
+ public record SettingsView(String studentId, String displayName, java.util.Map<String,String> settings) {}
+
+ @PutMapping("/settings")
+ public SettingsView saveSettings(@RequestHeader(value="Authorization", required=false) String authHeader,
+                                  @RequestBody SettingsBody body) {
+  String user = auth.requireUser(authHeader);
+  if(body==null || body.settings()==null) throw new IllegalArgumentException("settings map is required");
+  profiles.save(user, body.settings());
+  return new SettingsView(user, auth.displayNameOf(user), profiles.getAll(user));
+ }
+ public record SettingsBody(java.util.Map<String,String> settings) {}
 
  // ---- profile: display name is voluntary, changeable right after signup, no email round-trip ----
  @PutMapping("/profile")

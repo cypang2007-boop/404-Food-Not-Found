@@ -129,11 +129,6 @@
       </div>
       <button id="start-ride-btn" class="button" type="button">Start a ride</button>
      </div>
-     <div id="welcome-strip" class="welcome">
-      <span><strong>Everyone here signs in with a UM student ID</strong>, checked by a code sent to their siswamail.</span>
-      <button id="welcome-signin" class="button small outline" type="button">Sign in to join</button>
-     </div>
-
      <div class="filters">
       <div class="filter-bar">
        <button id="when-btn" class="chip when-btn" type="button" aria-expanded="false" aria-controls="when-panel"><span id="when-label">Any day</span><svg aria-hidden="true" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -199,17 +194,36 @@
    </div>
   </section>
 
-  <!-- ===================== FOOD (Members 2 & 3) ===================== -->
+  <!-- ===================== HOME (spec v3: craving search absorbs Explore) ===================== -->
   <section id="food" data-view-panel="food" aria-labelledby="food-title">
+   <div class="craving-hero">
+    <div class="craving-star" aria-hidden="true">★</div>
+    <h2 id="food-title">What are you craving?</h2>
+    <p class="craving-sub">Discover great food beyond campus. Find someone to go with.</p>
+    <form id="craving-form" class="craving-form">
+     <label for="craving-input" class="sr-only">Search by name, cuisine, or area</label>
+     <input id="craving-input" placeholder="Try Japanese or SS2" maxlength="120" autocomplete="off"
+       aria-describedby="craving-hint">
+     <button class="button" type="submit">Search →</button>
+    </form>
+    <p id="craving-hint" class="sr-only">Type a cuisine, area or budget — the assistant can also fill the filters for you.</p>
+    <div class="craving-chips" role="toolbar" aria-label="Quick searches">
+     <button type="button" class="chip" data-craving="Japanese food under RM25">Japanese food under RM25</button>
+     <button type="button" class="chip" data-craving="Affordable lunch">Affordable lunch</button>
+     <button type="button" class="chip" data-craving="Cafés">Cafés</button>
+     <button type="button" class="chip" data-craving="Rated 4.0 and above">Rated 4.0 and above</button>
+    </div>
+   </div>
    <div class="view-head" id="food-head" tabindex="-1">
-    <div><h2 id="food-title">Find your next makan spot</h2><p>Search restaurants around UM by cuisine, budget and rating.</p></div>
+    <div><h2 id="food-filters-title" class="t-sm">Filters</h2></div>
    </div>
    <div class="food-grid">
     <div id="discover">
      <form id="search-form" class="search-form panel">
-
+      <label>Min budget (RM)<input id="budget-min" type="number" min="0" inputmode="numeric" placeholder="e.g. 5"></label>
       <label>Cuisine<input id="cuisine" placeholder="e.g. Japanese" list="cuisine-list"></label>
       <label>Max budget (RM)<input id="budget" type="number" min="0" inputmode="numeric" placeholder="e.g. 15"></label>
+      <label>Radius (km)<input id="radius" type="number" min="1" max="10" value="10" inputmode="numeric"></label>
       <label>Minimum rating<select id="rating"><option value="">Any</option><option>3</option><option>4</option><option>4.5</option></select></label>
       <button class="button" type="submit">Search</button>
      </form>
@@ -385,22 +399,28 @@
   </div>
  </dialog>
 
- <!-- ===================== Assistant ===================== -->
+ <!-- ===================== Assistant (spec v3: history sidebar + chat) ===================== -->
  <aside id="assistant-panel" class="assistant-panel" aria-labelledby="assistant-heading" hidden>
-  <div class="assistant-head">
-   <h2 id="assistant-heading">Assistant</h2>
-   <span class="spacer"></span>
-   <button id="assistant-reset" class="button small quiet" type="button">New chat</button>
-   <button id="assistant-close" class="icon-btn" type="button" aria-label="Close the assistant">✕</button>
+  <nav class="a-history" aria-label="Chat history">
+   <button id="assistant-reset" class="button small outline a-new-chat" type="button">＋ New chat</button>
+   <div id="assistant-history" class="a-history-list" role="list"></div>
+   <p class="a-history-note muted">Every AI chat — from Home, Rides or Plan too — is kept here. New chat never deletes anything.</p>
+  </nav>
+  <div class="a-main">
+   <div class="assistant-head">
+    <h2 id="assistant-heading">Assistant</h2>
+    <span class="spacer"></span>
+    <button id="assistant-close" class="icon-btn" type="button" aria-label="Close the assistant">✕</button>
+   </div>
+   <p id="assistant-who" class="assistant-who"></p>
+   <div id="assistant-log" class="assistant-log" role="log" aria-live="polite" aria-labelledby="assistant-heading"></div>
+   <form id="assistant-form" class="assistant-form">
+    <label for="assistant-input" class="sr-only">Message to the assistant</label>
+    <input id="assistant-input" placeholder="Ask about food or rides…" autocomplete="off" maxlength="500">
+    <button id="assistant-send" class="button" type="submit">Send</button>
+   </form>
+   <p class="assistant-note">The AI suggests; every ride, time and fare is checked against the live board; you decide. Fares are estimates.</p>
   </div>
-  <p id="assistant-who" class="assistant-who"></p>
-  <div id="assistant-log" class="assistant-log" role="log" aria-live="polite" aria-labelledby="assistant-heading"></div>
-  <form id="assistant-form" class="assistant-form">
-   <label for="assistant-input" class="sr-only">Message to the assistant</label>
-   <input id="assistant-input" placeholder="Ask about food or rides…" autocomplete="off" maxlength="500">
-   <button id="assistant-send" class="button" type="submit">Send</button>
-  </form>
-  <p class="assistant-note">The AI suggests; every ride, time and fare is checked against the live board; you decide. Fares are estimates.</p>
  </aside>
 
  <!-- phones: bottom tab bar -->

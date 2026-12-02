@@ -392,7 +392,21 @@ form.taste-edit{display:grid;gap:var(--s2)}
 #pref-signed-out{margin:0 0 var(--s3);padding:var(--s3) var(--s4);border-radius:var(--r-card);background:var(--teal-soft);color:var(--teal-ink)}
 
 /* ---------- Assistant (right panel on desktop, bottom sheet on phones) ---------- */
-.assistant-panel{position:fixed;z-index:55;top:var(--topbar);right:0;bottom:0;width:var(--assistant-w);display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line)}
+/* spec v3: ChatGPT-style — history sidebar (wide screens) + chat main */
+.assistant-panel{position:fixed;z-index:55;top:var(--topbar);right:0;bottom:0;width:var(--assistant-w);display:flex;flex-direction:row;background:var(--surface);border-left:1px solid var(--line)}
+.a-history{display:none;flex-direction:column;width:216px;border-right:1px solid var(--line);background:var(--paper);padding:10px 8px;gap:8px;overflow:hidden}
+.a-main{display:flex;flex-direction:column;flex:1;min-width:0}
+.a-new-chat{width:100%}
+.a-history-list{flex:1;overflow-y:auto;display:grid;gap:2px;align-content:start}
+.a-history-item{display:grid;gap:1px;text-align:left;background:none;border:0;border-radius:8px;padding:7px 10px;cursor:pointer;font:inherit}
+.a-history-item:hover{background:var(--soft)}
+.a-history-item.current{background:var(--soft);outline:1.5px solid var(--teal)}
+.a-history-title{font-size:.85rem;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a-history-meta{font-size:.7rem;color:var(--muted)}
+.a-history-empty{font-size:.8rem;color:var(--muted);padding:8px 6px}
+.a-history-note{font-size:.68rem;line-height:1.35;padding:4px 6px}
+@media(min-width:961px){.a-history{display:flex}}
+@media(max-width:960px){.assistant-panel{flex-direction:column}}
 .assistant-head{display:flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s3) var(--s3) var(--s4);border-bottom:1px solid var(--line)}
 .assistant-head h2{font-size:var(--t-md)}
 .assistant-head .spacer{flex:1}
@@ -656,3 +670,14 @@ html.is-signed-in #welcome-strip{display:none}
  .skip-link{min-height:44px;display:inline-flex;align-items:center}
  .chip::after,.button.small::after,.link-btn::after,.link::after,.trip-members summary::after,.chat-back::after,.icon-btn::after,.me-btn::after,.brand::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
 }
+
+
+/* ---------- spec v3: Home craving hero ---------- */
+.craving-hero{display:grid;justify-items:center;gap:var(--s2);padding:var(--s6) var(--s4) var(--s4);text-align:center}
+.craving-star{font-size:1.6rem;color:var(--teal);line-height:1}
+.craving-hero h2{font-size:clamp(1.7rem,3.5vw,2.4rem);margin:0;letter-spacing:-.02em}
+.craving-sub{margin:0;color:var(--muted)}
+.craving-form{display:flex;gap:var(--s2);width:min(560px,100%)}
+.craving-form input{flex:1;min-width:0}
+.craving-chips{display:flex;flex-wrap:wrap;gap:var(--s2);justify-content:center}
+.craving-chips .chip{background:var(--surface);border:1px solid var(--line)}

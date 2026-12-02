@@ -1,15 +1,14 @@
 package com.foodnotfound.service;
 import com.foodnotfound.model.Restaurant;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import jakarta.annotation.PostConstruct;
 
 /**
  * Demo restaurant seed data so the app has something to show while Member 2's real
- * OpenStreetMap pipeline is still in progress (their RestaurantManager loader is a TODO).
- * Off by default; enabled with demo.restaurants=true in config so the team can turn it
- * off the moment real data lands. Every record is clearly labelled DEMO.
+ * OpenStreetMap pipeline is still being built. Off by default; enabled with
+ * demo.restaurants=true in config so the team can turn it off the moment real data
+ * lands. Every record is clearly labelled DEMO.
  *
  * Distances are honest for the real Kuala Lumpur spots (roughly 3–9 km from UM),
  * prices are typical mains, ratings are illustrative and labelled as DEMO.

@@ -1,0 +1,6 @@
+CM-1|AS-366f299c294c4ffc|user|thai food under rm15|2026-12-03T04:59:36
+CM-2|AS-366f299c294c4ffc|assistant|Your top pick is Thai Thara (DEMO) — Thai matches your cuisine, and RM15 fits your RM15 budget.  Alternatives within budget: - Nasi Lemak Wanja (DEMO), RM8 — fits your budget, but it's Malaysian, not Thai. - SS2 Mee Jawa (DEMO), RM7 — also fits your budget, but it's Malaysian too.  Note: Somtam Bangsar (DEMO) is Thai, but RM18 is above your RM15 budget, so it's not listed as a pick.|2026-12-03T04:59:37
+CM-3|AS-42ed17ae83a38527|user|ride to ss2 tomorrow 7pm|2026-12-03T04:59:37
+CM-4|AS-42ed17ae83a38527|assistant|Looking for: SS2 · Fri 4 Dec, 7:00 pm  No open group to SS2 leaves around 7:00 pm. You could create your own group — tap “Create my own group” to prefill the form (nothing is created until you press Create).|2026-12-03T04:59:37
+CM-5|AS-72c4e0084a56d741|user|thai under rm15|2026-12-03T05:05:16
+CM-6|AS-72c4e0084a56d741|assistant|Your best Thai option in budget: Thai Thara (DEMO) — Thai matches your cuisine and RM15 fits your budget.  If you'd like alternatives: Nasi Lemak Wanja (DEMO) at RM8 and SS2 Mee Jawa (DEMO) at RM7 fit your budget, but note their cuisine is Malaysian, not the Thai you asked for.  Somtam Bangsar (DEMO) is Thai, but RM18 is above your RM15 budget.|2026-12-03T05:05:16

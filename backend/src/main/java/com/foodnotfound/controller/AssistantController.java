@@ -2,6 +2,7 @@ package com.foodnotfound.controller;
 
 import com.foodnotfound.service.AssistantOrchestrator;
 import com.foodnotfound.service.AuthManager;
+import com.foodnotfound.service.ConversationStore;
 import com.foodnotfound.service.assistant.TurnResult;
 import org.springframework.web.bind.annotation.*;
 
@@ -9,28 +10,75 @@ import org.springframework.web.bind.annotation.*;
  * The unified assistant chat (contract §5). Sign-in is optional: with a valid token the student is the
  * token's studentId; without one the chat is a guest chat (food/general help works, joins and saved
  * preferences say "sign in first"). A body userId that differs from the token → 403 NOT_YOU.
+ * Conversations (spec v3): every turn is recorded; GET /conversations lists a student's threads
+ * (newest first), GET /conversations/{id}/messages replays one. New chat destroys nothing.
  * Errors use the global {"error","code"} shape.
  */
 @RestController @RequestMapping("/api/assistant")
 public class AssistantController {
  private final AssistantOrchestrator orchestrator;
  private final AuthManager auth;
- public AssistantController(AssistantOrchestrator orchestrator, AuthManager auth) { this.orchestrator = orchestrator; this.auth = auth; }
+ private final ConversationStore conversations;
+ public AssistantController(AssistantOrchestrator orchestrator, AuthManager auth, ConversationStore conversations) {
+  this.orchestrator = orchestrator; this.auth = auth; this.conversations = conversations;
+ }
 
- public record ChatRequest(String sessionId, String text, String userId) {}
+ public record ChatRequest(String sessionId, String text, String userId, String origin) {}
  public record ResetRequest(String sessionId, String userId) {}
 
  @PostMapping("/chat")
  public TurnResult chat(@RequestBody ChatRequest body, @RequestHeader(value="Authorization", required=false) String authorization) {
   if(body==null || body.text()==null || body.text().isBlank()) throw new IllegalArgumentException("Text is required");
   String user = actingUser(authorization, body.userId());
-  return orchestrator.chat(user, body.sessionId(), body.text());
+  TurnResult r = orchestrator.chat(user, body.sessionId(), body.text());
+  // record both sides of the turn (title = first user message; history forever accessible).
+  // privacy: guest conversations are namespaced "guest:<id>" — an unverified userId can
+  // never read or write a real student's history (signed-in users are the token's studentId).
+  String uid = user!=null ? user : guestKey(body.userId());
+  conversations.recordTurn(r.sessionId, uid, originOf(body.origin()), "user", body.text());
+  conversations.recordTurn(r.sessionId, uid, originOf(body.origin()), "assistant", r.reply);
+  return r;
  }
 
  /** {} → a brand-new session id (plain string). */
  @PostMapping("/reset")
  public String reset(@RequestBody(required=false) ResetRequest body, @RequestHeader(value="Authorization", required=false) String authorization) {
   return orchestrator.reset(actingUser(authorization, body==null ? null : body.userId()));
+ }
+
+ /** The student's conversation list, newest first (spec v3: chat history sidebar). */
+ @GetMapping("/conversations")
+ public java.util.List<ConversationStore.ConversationSummary> listConversations(
+   @RequestHeader(value="Authorization", required=false) String authorization,
+   @RequestParam(required=false) String userId) {
+  String user = auth.optionalUser(authorization);
+  if(user!=null) AuthManager.requireSameUser(user, userId);
+  String uid = user!=null ? user : guestKey(userId);
+  if(uid==null) return java.util.List.of();
+  return conversations.listFor(uid);
+ }
+
+ /** Replay one conversation's messages (owner only; others get an empty list, never an error leak). */
+ @GetMapping("/conversations/{sessionId}/messages")
+ public java.util.List<ConversationStore.MessageView> conversationMessages(@PathVariable String sessionId,
+   @RequestHeader(value="Authorization", required=false) String authorization,
+   @RequestParam(required=false) String userId) {
+  String user = auth.optionalUser(authorization);
+  if(user!=null) AuthManager.requireSameUser(user, userId);
+  String uid = user!=null ? user : guestKey(userId);
+  if(uid==null) return java.util.List.of();
+  return conversations.messagesOf(sessionId, uid);
+ }
+
+ /** Guest conversations live under "guest:<id>"; a bare student ID is never accepted without a token. */
+ private static String guestKey(String claimedUserId) {
+  if(claimedUserId==null || claimedUserId.isBlank()) return null;
+  return "guest:"+claimedUserId.trim();
+ }
+
+ private static String originOf(String origin) {
+  if(origin==null) return "assistant";
+  return java.util.Arrays.asList("home","rides","plan","tastes","assistant").contains(origin) ? origin : "assistant";
  }
 
  private String actingUser(String authorization, String claimedUserId) {

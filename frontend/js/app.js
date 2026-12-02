@@ -117,3 +117,22 @@ $("transport-form").addEventListener("submit", async e => {
   } catch (err) { box.textContent = err.message; }
  });
 });
+
+
+// ---------- spec v3: Home craving hero (AI fills filters + records to home conversation) ----------
+document.getElementById("craving-form").addEventListener("submit", e => {
+ e.preventDefault();
+ const v = document.getElementById("craving-input").value.trim();
+ if(v) runCraving(v);
+});
+document.querySelectorAll(".craving-chips [data-craving]").forEach(b => b.addEventListener("click", () => runCraving(b.dataset.craving)));
+function runCraving(text){
+ // AI interprets the craving into filters (fast path: also fire the manual search so results show <10s)
+ if(typeof sendToAssistant === "function"){
+  assistantToggle(true, {noFocus:true});
+  sendToAssistant(text);
+ } else {
+  document.getElementById("cuisine").value = text;
+  document.getElementById("search-form").requestSubmit();
+ }
+}

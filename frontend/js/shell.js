@@ -49,19 +49,19 @@ function closeAuthPanel(restoreFocus) {
 }
 $("auth-open").addEventListener("click", () => authPanelOpen() ? closeAuthPanel(true) : openAuthPanel());
 $("auth-close").addEventListener("click", () => closeAuthPanel(true));
-$("welcome-signin").addEventListener("click", openAuthPanel);
+const welcomeBtn = $("welcome-signin"); if (welcomeBtn) welcomeBtn.addEventListener("click", openAuthPanel);
 $("auth-pop").addEventListener("keydown", e => {
  // auth.js uses Esc inside the code form to go back to sign-in (it calls preventDefault)
  if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); closeAuthPanel(true); }
 });
 document.addEventListener("pointerdown", e => {
- if (authPanelOpen() && !e.target.closest("#auth-pop, #auth-open, #welcome-signin, .status")) closeAuthPanel(false);
+ if (authPanelOpen() && !e.target.closest("#auth-pop, #auth-open, .status")) closeAuthPanel(false);
 });
 
 function renderShellAuth() {
  const user = currentUser();
  $("auth-open").hidden = !!user;
- $("welcome-strip").hidden = !!user;
+ const welcomeStrip = $("welcome-strip"); if (welcomeStrip) welcomeStrip.hidden = !!user;
  const av = $("me-avatar");
  if (user) { av.textContent = initialsFor(user); av.style.background = avatarColour(user); }
  $("me-menu-id").textContent = user || "";

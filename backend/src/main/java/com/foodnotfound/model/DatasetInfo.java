@@ -96,4 +96,14 @@ public class DatasetInfo {
     public void setAttribution(String v) { this.attribution = v; }
     public String getGeometryStatus() { return geometryStatus; }
     public void setGeometryStatus(String v) { this.geometryStatus = v; }
+
+    private int clusterCount;
+    public int getClusterCount() { return clusterCount; }
+    public void setClusterCount(int value) { clusterCount = value; }
+    private int clusterAssignedCount;
+    public int getClusterAssignedCount() { return clusterAssignedCount; }
+    public void setClusterAssignedCount(int value) { clusterAssignedCount = value; }
+    private String clusterDatasetVersion = "";
+    public String getClusterDatasetVersion() { return clusterDatasetVersion; }
+    public void setClusterDatasetVersion(String value) { clusterDatasetVersion = value; }
 }

@@ -58,6 +58,11 @@ public class RestaurantMatch {
         this.restaurantId = other.restaurantId;
         this.name = other.name;
         this.zoneId = other.zoneId;
+        this.clusterId = other.clusterId;
+        this.lat = other.lat;
+        this.lon = other.lon;
+        this.coordBasis = other.coordBasis;
+        this.address = other.address;
         this.zoneName = other.zoneName;
         this.distanceKm = other.distanceKm;
         this.distanceBasis = other.distanceBasis;
@@ -204,4 +209,20 @@ public class RestaurantMatch {
     public void setRating(Double v) { this.rating = v; }
     public String getRatingSource() { return ratingSource; }
     public void setRatingSource(String v) { this.ratingSource = v; }
+
+    private String clusterId = "";
+    public String getClusterId() { return clusterId; }
+    public void setClusterId(String value) { clusterId = value; }
+    private double lat;
+    public double getLat() { return lat; }
+    public void setLat(double value) { lat = value; }
+    private double lon;
+    public double getLon() { return lon; }
+    public void setLon(double value) { lon = value; }
+    private String coordBasis = "";
+    public String getCoordBasis() { return coordBasis; }
+    public void setCoordBasis(String value) { coordBasis = value; }
+    private String address = "";
+    public String getAddress() { return address; }
+    public void setAddress(String value) { address = value; }
 }

@@ -24,6 +24,7 @@ import com.foodnotfound.model.RestaurantMatch;
 import com.foodnotfound.model.SearchCriteria;
 import com.foodnotfound.model.SearchResult;
 import com.foodnotfound.service.RestaurantManager;
+import com.foodnotfound.service.ClusterLookup;
 import com.foodnotfound.io.RestaurantFileManager;
 import com.foodnotfound.model.DatasetInfo;
 import com.foodnotfound.model.ErrorResponse;
@@ -85,7 +86,8 @@ public class RestaurantController {
     public RestaurantDetailResponse getById(@PathVariable String id) {
         Restaurant restaurant = manager.getById(id);
         EnrichmentSummary enrichment = enrichmentService.enrichmentFor(id);
-        return new RestaurantDetailResponse(restaurant, enrichment, manager.detailDisplay(restaurant, enrichment));
+        return new RestaurantDetailResponse(restaurant, enrichment, manager.detailDisplay(restaurant, enrichment),
+                manager.getClusters());
     }
 
     /** Detail response with the stored row, joined enrichment and display fields. */
@@ -93,12 +95,14 @@ public class RestaurantController {
         private final Restaurant restaurant;
         private final EnrichmentSummary enrichment;
         private final RestaurantMatch display;
+        private final ClusterLookup clusters;
 
         RestaurantDetailResponse(Restaurant restaurant,
-                                 EnrichmentSummary enrichment, RestaurantMatch display) {
+                                 EnrichmentSummary enrichment, RestaurantMatch display, ClusterLookup clusters) {
             this.restaurant = restaurant;
             this.enrichment = enrichment;
             this.display = display;
+            this.clusters = clusters;
         }
 
         @com.fasterxml.jackson.annotation.JsonUnwrapped
@@ -107,6 +111,14 @@ public class RestaurantController {
         public String getZoneName() { return display.getZoneName(); }
         public String getPriceLabel() { return display.getPriceLabel(); }
         public boolean isPriceIsReference() { return display.isPriceIsReference(); }
+        public String getClusterId() { return clusters.getClusterId(restaurant.getRestaurantId()); }
+        public String getClusterStatus() { return clusters.getClusterStatus(restaurant.getRestaurantId()); }
+        public String getClusterDatasetVersion() { return clusters.datasetVersion(); }
+        public EnrichmentSummary.ContactBlock[] getContacts() { return enrichment.getContacts(); }
+        public String getStorefrontPhoto() {
+            EnrichmentSummary.StorefrontBlock photo = enrichment.getStorefront();
+            return photo == null ? null : photo.url;
+        }
     }
 
     /** The price-band table so the frontend never hard-codes boundaries. */
@@ -155,6 +167,10 @@ public class RestaurantController {
         DatasetInfo info = new DatasetInfo();
         info.setSchema("restaurants.v2");
         info.setRowCount(manager.getRestaurantCount());
+        ClusterLookup clusters = manager.getClusters();
+        info.setClusterCount(clusters.clusterCount());
+        info.setClusterAssignedCount(clusters.assignedCount());
+        info.setClusterDatasetVersion(clusters.datasetVersion());
         info.setSkippedCount(stats.skippedRows);
         String[] reasons = new String[stats.skipReasonCount];
         System.arraycopy(stats.skipReasons, 0, reasons, 0, stats.skipReasonCount);

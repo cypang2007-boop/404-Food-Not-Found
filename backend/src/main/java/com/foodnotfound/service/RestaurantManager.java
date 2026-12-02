@@ -2,6 +2,7 @@ package com.foodnotfound.service;
 
 import java.io.File;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
 import com.foodnotfound.exception.InvalidPreferenceException;
 import com.foodnotfound.exception.RestaurantNotFoundException;
 import com.foodnotfound.io.RestaurantFileManager;
+import com.foodnotfound.io.ClusterFileManager;
 import com.foodnotfound.model.DestinationZone;
 import com.foodnotfound.model.EnrichmentSummary;
 import com.foodnotfound.model.Restaurant;
@@ -48,6 +50,11 @@ public class RestaurantManager {
     private String[] originIds = new String[0];
     private String[] zoneIds = new String[0];
     private String[] zoneNames = new String[0];
+    private ClusterLookup clusters = ClusterLookup.empty();
+
+    /** Membership in the loaded cluster snapshot, independently of zone assignment. */
+    public ClusterLookup getClusters() { return clusters; }
+
 
     private final RestaurantFileManager fileManager = new RestaurantFileManager();
     private RestaurantFileManager.LoadStats loadStats = new RestaurantFileManager.LoadStats();
@@ -147,6 +154,7 @@ public class RestaurantManager {
             buildIdIndex();
             computeDistances();
             loadZoneNames();
+            clusters = new ClusterFileManager().load(Path.of(dataDir, "cluster_assignments.txt"), seenIds, seen);
             datasetAvailable = true;
         } catch (Exception e) {
             datasetAvailable = false;
@@ -691,6 +699,11 @@ public class RestaurantManager {
         m.setRestaurantId(r.getRestaurantId());
         m.setName(r.getName());
         m.setZoneId(r.getZoneId());
+        m.setClusterId(clusters.getClusterId(r.getRestaurantId()));
+        m.setLat(r.getLat());
+        m.setLon(r.getLon());
+        m.setCoordBasis(r.getCoordBasis());
+        m.setAddress(r.getAddress());
         String zoneName = findZoneName(r.getZoneId());
         m.setZoneName(zoneName == null ? r.getZoneId() : zoneName);
         m.setDistanceKm(Math.round(distance * 100.0) / 100.0);

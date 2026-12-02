@@ -1,12 +1,19 @@
 package com.foodnotfound;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -23,6 +30,9 @@ class RestaurantControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Value("${app.data-dir}")
+    private String dataDir;
 
     @Test
     void datasetInfoReturnsOk() throws Exception {
@@ -74,11 +84,28 @@ class RestaurantControllerTest {
 
     @Test
     void knownRestaurantIs200() throws Exception {
-        // R00001 exists in the real dataset (read-only check).
-        mockMvc.perform(get("/api/restaurants/R00001"))
+        String restaurantId = "R00001";
+        String expectedZoneId = readZoneId(restaurantId);
+        mockMvc.perform(get("/api/restaurants/" + restaurantId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.restaurantId").value("R00001"))
-                .andExpect(jsonPath("$.zoneId").value("Z99"));
+                .andExpect(jsonPath("$.restaurantId").value(restaurantId))
+                .andExpect(jsonPath("$.zoneId").value(expectedZoneId));
+    }
+
+    /**
+     * Precondition: the configured data directory contains restaurants.v2.
+     * Postcondition: returns the restaurant's stored zone ID or fails if it is missing.
+     */
+    private String readZoneId(String restaurantId) throws IOException {
+        try (BufferedReader reader = Files.newBufferedReader(Path.of(dataDir, "restaurants.txt"))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith(restaurantId + "|")) {
+                    return line.split("\\|", -1)[11];
+                }
+            }
+        }
+        return fail(restaurantId + " is missing from restaurants.txt");
     }
 
     @Test

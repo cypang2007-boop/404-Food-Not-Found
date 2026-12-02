@@ -286,3 +286,29 @@ After each ILMUCode run: set the phase row, paste the real test count and exit c
 On feature/restaurant at 14ac0ad, search cards now resolve zone names from the loaded destination zones. Z99 has a blank display name and an unrecognized zone ID displays as written. Search results label stored reference prices as approximations and expose priceIsReference for the frontend. Existing enrichment pricing, price bands, strict budget evaluation and ranking keep their previous behavior. The frontend currently uses priceRange and destinationArea in food.js and does not yet consume the new display fields.
 
 One offline Maven suite with reference.staging enabled passed 308 tests with three other opt-in tests skipped (exit 0). The real staged run loaded 2,248 restaurants with zero skips and checked all 997 reference labels and PX bands. All 55 data paths and hashes matched before and after. restaurants.txt SHA-256 remained b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00.
+
+
+### Integration promotion rehearsal checkpoint — 2 Dec 2026
+
+On feature/restaurant at 2a7a10e, the dry run verified both owner receipts and both staged bundles. It rehearsed only restaurants.txt and destination_zones.txt in a disposable copy outside the checkout. The real Java loader and zone checks found 2,248 loaded, zero skipped and 112 destinations excluding Z99. All 997 reference prices returned UNKNOWN for bands and strict budget.
+
+The full copied-data Maven run had 306 passes, three baseline-only failures, two opt-in skips and zero errors. The failures were ClassifyExportTest.restaurantsTxtWellFormed, RestaurantControllerTest.knownRestaurantIs200 and ZoneAssignerTest.realZonesFileLoads. All three passed when the original files were restored inside the disposable copy. The Java tests were left as written. Python passed 168 tests (137 collection and 31 integration, including seven promotion fixtures), and Node passed three. Synthetic apply covered a two-file round trip and rollback on replacement or loader failure.
+
+All 55 protected paths and hashes matched, and the disposable copy was removed. Review the [promotion guide](../integration/PROMOTION.md) and the local promotion plan for both old and new SHA-256 values and the rollback instructions. Owner token 99120a23e315 is for a separate apply decision. This checkpoint performed no live apply, tag, commit or push.
+
+
+### Promotion regression tests checkpoint — 2 Dec 2026
+
+Verified on `feature/restaurant` at `2a7a10e`. The three dataset-dependent Java tests now accept the current and rehearsed datasets. The export test checks the zone ID format, the required price fields for each price-known value and the PX band. The controller test checks HTTP 200 and compares R00001's returned zone to the value in the configured restaurant file. The zone test verifies that the real file's zones and vertices load, a point far outside the study area falls back to Z99, and a point inside a polygon resolves to its zone when polygons are present.
+
+Offline `mvn -o test` from `backend/` exited 0 with 307 passed, 4 opt-in skips, 0 failures and 0 errors (311 total). The default `py -3.11 -B tools/integration/promote_integration.py` dry run exited 0. Its copied-data Maven suite passed 309, with 2 opt-in skips, 0 failures and 0 errors (311 total). The loaders confirmed 2,248 restaurants with zero skipped, 112 destination zones, and 997 reference prices that all returned UNKNOWN for band and strict budget evaluation.
+
+All 55 protected paths and SHA-256 values matched before and after. The restaurants file retained `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`. The regenerated plan and confirmation manifest are in `collection_work/teamlead/2026-12-02/promotion/`. The plan's static test descriptions still describe the earlier assertions. The recorded simulation result has zero baseline-only failures.
+
+The new owner token is `f681a99ba12c`. For a separate owner apply decision, the generated command is:
+
+~~~powershell
+py -3.11 -B tools/integration/promote_integration.py --apply --reviewer "<name>" --confirm f681a99ba12c
+~~~
+
+This checkpoint performed only the dry run and offline tests. No production data, production Java or promotion tooling was edited. No staging, tag, commit or push was performed.

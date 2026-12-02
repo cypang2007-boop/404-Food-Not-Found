@@ -1,5 +1,6 @@
 package com.foodnotfound;
 
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -9,6 +10,7 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.foodnotfound.model.DestinationZone;
 import com.foodnotfound.pipeline.ZoneAssigner;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -88,15 +90,86 @@ class ZoneAssignerTest {
     }
 
     @Test
-    void realZonesFileLoads(@TempDir Path unused) {
-        // Integration: the real data/destination_zones.txt (placeholder only).
+    void realZonesFileLoads() throws IOException {
         Path real = Path.of("..", "data", "destination_zones.txt");
         if (!Files.exists(real)) {
             real = Path.of("data", "destination_zones.txt");
         }
-        org.junit.jupiter.api.Assumptions.assumeTrue(Files.exists(real), "zones file present");
+        assertTrue(Files.isRegularFile(real), "zones file present");
         ZoneAssigner za = new ZoneAssigner(real.toString());
-        assertEquals("Z99", za.assign(3.1188943, 101.6389443), "no polygons defined yet");
-        assertTrue(za.getZones().length >= 1, "the Z99 placeholder row is loaded");
+        assertEquals("Z99", za.assign(0.0, 0.0), "far outside the study area falls back to Z99");
+
+        int expectedZones = 0;
+        int expectedVertices = 0;
+        try (BufferedReader reader = Files.newBufferedReader(real)) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("ZONE|")) {
+                    expectedZones++;
+                } else if (line.startsWith("P|")) {
+                    expectedVertices++;
+                }
+            }
+        }
+        DestinationZone[] zones = za.getZones();
+        assertTrue(zones.length >= 1, "at least one zone is loaded");
+        assertEquals(expectedZones, zones.length, "all zone headers are loaded");
+
+        int loadedVertices = 0;
+        DestinationZone firstInPrecedence = null;
+        for (DestinationZone zone : zones) {
+            loadedVertices += zone.getPointCount();
+            // Choose the polygon that wins even if the test point is in an overlap.
+            if (zone.hasPolygon() && (firstInPrecedence == null
+                    || zone.getPrecedence() < firstInPrecedence.getPrecedence())) {
+                firstInPrecedence = zone;
+            }
+        }
+        assertEquals(expectedVertices, loadedVertices, "all polygon vertices are loaded");
+        if (firstInPrecedence != null) {
+            double[] point = interiorPoint(firstInPrecedence);
+            assertEquals(firstInPrecedence.getZoneId(), za.assign(point[0], point[1]),
+                    "point inside a polygon from the file resolves to that zone");
+        } else {
+            assertEquals(0, expectedVertices, "the placeholder dataset has no polygon to test");
+            assertEquals("Z99", zones[0].getZoneId(), "the fallback row is loaded");
+        }
+    }
+
+    /**
+     * Precondition: the zone has a nondegenerate polygon.
+     * Postcondition: returns a point between the first two crossings of a horizontal line.
+     */
+    private static double[] interiorPoint(DestinationZone zone) {
+        double[] lat = zone.getPolyLat();
+        double[] lon = zone.getPolyLon();
+        int count = zone.getPointCount();
+        double lowest = lat[0];
+        for (int i = 1; i < count; i++) {
+            lowest = Math.min(lowest, lat[i]);
+        }
+        double next = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < count; i++) {
+            if (lat[i] > lowest) {
+                next = Math.min(next, lat[i]);
+            }
+        }
+        double probeLat = (lowest + next) / 2;
+        // Between vertex latitudes, the first pair of crossings bounds an interior segment.
+        double left = Double.POSITIVE_INFINITY;
+        double right = Double.POSITIVE_INFINITY;
+        for (int i = 0, j = count - 1; i < count; j = i++) {
+            if ((lat[i] > probeLat) != (lat[j] > probeLat)) {
+                double crossing = lon[i] + (probeLat - lat[i]) * (lon[j] - lon[i]) / (lat[j] - lat[i]);
+                if (crossing < left) {
+                    right = left;
+                    left = crossing;
+                } else {
+                    right = Math.min(right, crossing);
+                }
+            }
+        }
+        assertTrue(left < right && Double.isFinite(right), "polygon has an interior segment");
+        return new double[] {probeLat, (left + right) / 2};
     }
 }

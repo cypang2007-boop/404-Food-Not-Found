@@ -5,6 +5,7 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -99,8 +100,20 @@ class ClassifyExportTest {
             assertEquals(headerCols, f.length, "row matches the header column count");
             assertFalse(f[0].isEmpty(), "restaurantId never empty");
             assertFalse(f[3].isEmpty(), "name never empty");
-            assertEquals("Z99", f[11], "zoneId column is Z99");
-            assertEquals("false", f[19], "priceKnown=false");
+            assertTrue("Z99".equals(f[11]) || f[11].matches("^Z\\d{2,3}$"),
+                    "zoneId is Z99 or a two- or three-digit zone ID");
+            assertTrue("true".equals(f[19]) || "false".equals(f[19]),
+                    "priceKnown is a literal boolean");
+            if ("true".equals(f[19])) {
+                assertTrue(new BigDecimal(f[20]).compareTo(new BigDecimal(f[21])) <= 0,
+                        "minimum price does not exceed maximum price");
+                assertFalse(f[22].isBlank(), "known price has a basis");
+                assertFalse(f[24].isBlank(), "known price has a source");
+            } else {
+                assertTrue(f[20].isEmpty() && f[21].isEmpty() && f[22].isEmpty()
+                        && f[24].isEmpty() && f[25].isEmpty(),
+                        "unknown price has empty bounds, basis, source and check date");
+            }
             assertEquals("PX", f[23], "priceBandIds=PX");
             assertEquals("ACTIVE", f[28], "status ACTIVE");
         }

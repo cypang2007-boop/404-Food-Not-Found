@@ -1,0 +1,27 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+:root {
+  --paper:#F5F1E8;
+  --surface:#FFFFFF;
+  --sunken:#eee5d6;
+  --line:#D9D5CC;
+  --line-strong:#c9bfb0;
+  --ink:#222222;
+  --ink-2:#423c34;
+  --muted:#625c53;
+  --teal:#222222;
+  --teal-ink:#664d2c;
+  --teal-soft:#eee5d6;
+  --teal-line:#B79B72;
+  --sambal:#8d3a34;
+  --sambal-soft:#f8e9e4;
+  --focus:#664d2c;
+  --font-ui:"Plus Jakarta Sans",system-ui,sans-serif;
+  --font-board:var(--font-ui);
+  --r-input:10px;
+  --r-card:15px;
+}
+html[data-embedded] .topbar > .brand,
+html[data-embedded] .topbar > .tabs {display:none}
+html[data-embedded] .topbar {justify-content:flex-end}
+html[data-embedded] .app-main {max-width:none}

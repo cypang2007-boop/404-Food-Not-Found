@@ -1,35 +1,119 @@
-const API = window.APP_CONFIG.API_BASE_URL;
-async function api(url, options={}) {
- const response = await fetch(url,{headers:{"Content-Type":"application/json",...(options.headers||{})},...options});
- if(!response.ok) throw new Error(await response.text() || `HTTP ${response.status}`);
- return response.json();
+// app.js — Discover (restaurant search, Members 1–3) and public-transport sections.
+// Same endpoints as before; the old User ID boxes are gone (shared sign-in lives in auth.js).
+"use strict";
+
+window.addEventListener("load", () => {
+ const embedded = document.documentElement.dataset.embedded;
+ if (embedded === "account" && !currentUser() && !authPanelOpen()) openAuthPanel();
+ if (embedded === "assistant" && document.getElementById("assistant-toggle").getAttribute("aria-expanded") !== "true") document.getElementById("assistant-toggle").click();
+});
+
+$("search-form").addEventListener("submit", async e => {
+ e.preventDefault();
+ const btn = e.target.querySelector("button");
+ await withBusy(btn, "Searching…", async () => {
+  say($("search-status"), "Searching...");
+  const q = new URLSearchParams();
+  if ($("cuisine").value) q.set("cuisine", $("cuisine").value);
+  if ($("budget").value) q.set("maxBudget", $("budget").value);
+  if ($("rating").value) q.set("minimumRating", $("rating").value);
+  try {
+   const items = await api(`/restaurants?${q}`);
+   const list = Array.isArray(items) ? items : [];
+   const box = $("restaurant-results");
+   box.replaceChildren();
+   if (list.length === 0) box.append(el("p", "", "No restaurants matched. Try relaxing your filters."));
+   list.forEach(r => { rememberRestaurant(r); box.append(restaurantCard(r)); });
+   say($("search-status"), `Loaded ${list.length} restaurant(s). Exact matches first; check each card for what matched.`);
+  } catch (err) { say($("search-status"), `Restaurant search is not fully implemented yet: ${err.message}`); }
+ });
+});
+
+function restaurantCard(r) {
+ const card = el("article", "card");
+ card.append(el("h3", null, r.name || "Unnamed"), el("p", null, [r.cuisine, r.address].filter(Boolean).join(" · ")));
+ const details = el("button", "button", "Details"); details.type = "button";
+ details.addEventListener("click", () => openDetail(r));
+ // Module 3: review intelligence summary button on each restaurant
+ const rev = el("button", "button outline", "AI review summary"); rev.type = "button";
+ rev.addEventListener("click", () => withBusy(rev, "Summarising…", () => loadReviewSummary(r, card)));
+ card.append(details, rev);
+ card.addEventListener("click", e => { if (!e.target.closest("button, a")) openDetail(r); });
+ return card;
 }
-function status(id,msg){document.getElementById(id).textContent=msg;}
 
-document.getElementById("search-form").addEventListener("submit",async e=>{
- e.preventDefault();status("search-status","Searching...");
- const q=new URLSearchParams();
- if(document.getElementById("cuisine").value)q.set("cuisine",document.getElementById("cuisine").value);
- if(document.getElementById("budget").value)q.set("maxBudget",document.getElementById("budget").value);
- if(document.getElementById("rating").value)q.set("minimumRating",document.getElementById("rating").value);
- try{
-  const items=await api(`${API}/restaurants?${q}`);
-  const box=document.getElementById("restaurant-results");box.replaceChildren();
-  items.forEach(r=>{const card=document.createElement("article");card.className="card";const h=document.createElement("h3");h.textContent=r.name||"Unnamed";const p=document.createElement("p");p.textContent=[r.cuisine,r.address].filter(Boolean).join(" · ");card.append(h,p);box.append(card);});
-  status("search-status",`Loaded ${items.length} restaurant(s).`);
- }catch(err){status("search-status",`Restaurant search is not fully implemented yet: ${err.message}`);}
-});
+// ---------- Module 3: Review Intelligence (P1) ----------
+async function loadReviewSummary(r, card) {
+ let box = card.querySelector(".review-summary");
+ if (box) { box.remove(); return; }
+ box = el("div", "review-summary");
+ box.setAttribute("aria-live", "polite");
+ box.append(el("p", "ai-note", "Summarising written reviews..."));
+ card.append(box);
+ try {
+  const res = await api(`/ai/restaurant/${encodeURIComponent(r.id || r.name)}/review-summary`) || {};
+  box.replaceChildren(el("strong", null, res.message || "Review summary"));
+  if (res.ok && Array.isArray(res.aspects) && res.aspects.length) {
+   res.aspects.forEach(a => {
+    const line = el("p", "review-aspect");
+    line.append(el("span", "sentiment " + (a.sentiment || ""), String(a.sentiment || "").toUpperCase()), el("span", null, ` ${a.aspect}: ${a.finding}`));
+    box.append(line);
+   });
+  } else if (res.ok) {
+   box.append(el("p", "ai-note", "Nothing to summarise yet — write the first review!"));
+  }
+ } catch (err) {
+  box.replaceChildren(el("p", "ai-note", `Summary unavailable (${err.message}).`));
+ }
+}
 
-document.getElementById("carpool-form").addEventListener("submit",async e=>{
- e.preventDefault();status("carpool-status","Creating request...");
- const body={userId:document.getElementById("user-id").value,destinationArea:document.getElementById("destination-area").value,departureDateTime:document.getElementById("departure-time").value,preferredGroupSize:Number(document.getElementById("group-size").value)};
- try{const r=await api(`${API}/carpools`,{method:"POST",body:JSON.stringify(body)});status("carpool-status",`Request created: ${r.requestId||"success"}`);}
- catch(err){status("carpool-status",`Could not create request: ${err.message}`);}
-});
+function openDetail(r) {
+ $("search-detail").hidden = false;
+ const body = $("restaurant-detail-body");
+ const st = statusLine();
+ const plan = el("button", "button", "Plan a trip to this restaurant"); plan.type = "button";
+ plan.addEventListener("click", () => prefillPlanFromRestaurant(r));
+ // module 5: saves a taste note "Favourite restaurant: <name>" carrying the restaurant id (fav tag)
+ const fav = el("button", "button outline", "★ Save as favourite"); fav.type = "button";
+ fav.disabled = !r.id;
+ fav.addEventListener("click", () => {
+  if (!requireSignIn(st, "save a favourite")) return;
+  withBusy(fav, "Saving…", async () => {
+   try {
+    const res = await saveFavourite(r);
+    say(st, res && res.duplicate ? `${r.name || r.id} is already one of your favourites.` : `Saved ${r.name || r.id} as a favourite — it's in My tastes.`, "ok");
+   }
+   catch (err) { say(st, err.message, "error"); }
+  });
+ });
+ const actions = el("div", "form-actions");
+ actions.append(plan, fav);
+ body.replaceChildren(
+  el("h4", null, r.name || "Unnamed"),
+  el("p", null, [r.cuisine, r.address].filter(Boolean).join(" · ") || "No details available."),
+  el("p", "ai-note", "Reviews, menus and photos are shown here by Members 2 and 3's endpoints when available."),
+  actions, st);
+ $("search-detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+$("search-detail-close").addEventListener("click", () => { $("search-detail").hidden = true; });
 
-document.getElementById("transport-form").addEventListener("submit",async e=>{
- e.preventDefault();const origin=document.getElementById("transport-origin").value;const destination=document.getElementById("transport-destination").value;
- const q=new URLSearchParams({origin,destination});const box=document.getElementById("transport-result");box.textContent="Loading directions...";
- try{const r=await api(`${API}/transport/directions?${q}`);box.replaceChildren();const p=document.createElement("p");p.textContent=r.summary;const a=document.createElement("a");a.href=r.directionsUrl;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Open Google Maps directions";box.append(p,a);}
- catch(err){box.textContent=err.message;}
+// ---------- public transport directions ----------
+$("transport-form").addEventListener("submit", async e => {
+ e.preventDefault();
+ const btn = e.target.querySelector("button");
+ const q = new URLSearchParams({ origin: $("transport-origin").value, destination: $("transport-destination").value });
+ const box = $("transport-result");
+ await withBusy(btn, "Loading…", async () => {
+  box.textContent = "Loading directions...";
+  try {
+   const r = await api(`/transport/directions?${q}`) || {};
+   box.replaceChildren(el("p", null, r.summary || ""));
+   const url = safeUrl(r.directionsUrl);
+   if (url) {
+    const a = el("a", null, "Open Google Maps directions");
+    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    box.append(a);
+   }
+  } catch (err) { box.textContent = err.message; }
+ });
 });

@@ -10,6 +10,7 @@ import com.foodnotfound.exception.InvalidPreferenceException;
 import com.foodnotfound.exception.RestaurantNotFoundException;
 import com.foodnotfound.io.RestaurantFileManager;
 import com.foodnotfound.model.DestinationZone;
+import com.foodnotfound.model.EnrichmentSummary;
 import com.foodnotfound.model.Restaurant;
 import com.foodnotfound.model.RestaurantMatch;
 import com.foodnotfound.model.SearchCriteria;
@@ -512,11 +513,10 @@ public class RestaurantManager {
                 candidate.setPayableLabel(price.payableLabel);
                 candidate.setFinalBillMayBeHigher(price.finalBillMayBeHigher);
                 candidate.setChargeNote(price.chargeNote);
-                if (enrichmentService.getStats().hasPriceConflict(r.getRestaurantId())) {
+                boolean priceConflict = enrichmentService.getStats().hasPriceConflict(r.getRestaurantId());
+                if (priceConflict) {
                     candidate.setPriceKnown(false);
                     candidate.setPriceBandIds(new String[] {"PX"});
-                    candidate.setPriceLabel("Price evidence needs review");
-                    candidate.setPriceIsReference(false);
                 }
                 candidate.setHalalStatus(detail.getHalal().status);
                 candidate.setHalalEvidenceStatus(detail.getHalal().evidenceStatus);
@@ -528,9 +528,8 @@ public class RestaurantManager {
                     candidate.setPriceKnown(true);
                     candidate.setMinPriceRM(price.minRM);
                     candidate.setMaxPriceRM(price.maxRM);
-                    candidate.setPriceLabel("RM " + price.minRM + "–" + price.maxRM);
-                    candidate.setPriceIsReference(false);
                 }
+                applyEnrichmentPriceDisplay(candidate, price, priceConflict);
             }
             com.foodnotfound.search.BudgetResult budget = context.getLastBudget();
             context.setLastBudget(null);
@@ -692,17 +691,8 @@ public class RestaurantManager {
         m.setRestaurantId(r.getRestaurantId());
         m.setName(r.getName());
         m.setZoneId(r.getZoneId());
-        String zoneId = r.getZoneId();
-        String zoneName = DestinationZone.FALLBACK_ZONE_ID.equals(zoneId) ? "" : zoneId;
-        if (!DestinationZone.FALLBACK_ZONE_ID.equals(zoneId)) {
-            for (int i = 0; i < zoneIds.length; i++) {
-                if (zoneIds[i].equals(zoneId)) {
-                    zoneName = zoneNames[i];
-                    break;
-                }
-            }
-        }
-        m.setZoneName(zoneName);
+        String zoneName = findZoneName(r.getZoneId());
+        m.setZoneName(zoneName == null ? r.getZoneId() : zoneName);
         m.setDistanceKm(Math.round(distance * 100.0) / 100.0);
         m.setDistanceBasis(basis);
         m.setCategoryIds(r.getCategoryIds());
@@ -711,6 +701,42 @@ public class RestaurantManager {
         m.setMinPriceRM(r.isPriceKnown() ? r.getMinPriceRM() : null);
         m.setMaxPriceRM(r.isPriceKnown() ? r.getMaxPriceRM() : null);
         m.setPriceBandIds(r.getPriceBandIds());
+        applyStoredPriceDisplay(m, r);
+        m.setFactualTags(r.getFactualTags());
+        m.setNameHints(r.getNameHints());
+        m.setDescription(buildDescription(r));
+        // Labels derived once at load (R2 rule); requests just copy them.
+        m.setCardLabels(r.getCardLabels());
+        return m;
+    }
+
+    /**
+     * Derive only the display fields for an already loaded outlet.
+     * Precondition: enrichment is the summary joined for this outlet.
+     * Postcondition: the original restaurant and enrichment fields are unchanged.
+     */
+    public RestaurantMatch detailDisplay(Restaurant r, EnrichmentSummary enrichment) {
+        RestaurantMatch display = new RestaurantMatch();
+        String zoneName = findZoneName(r.getZoneId());
+        display.setZoneName(zoneName == null ? "" : zoneName);
+        applyStoredPriceDisplay(display, r);
+        boolean conflict = enrichmentService != null
+                && enrichmentService.getStats().hasPriceConflict(r.getRestaurantId());
+        applyEnrichmentPriceDisplay(display, enrichment.getPrice(), conflict);
+        return display;
+    }
+
+    /** Look up a loaded zone name, returning null for an unrecognized ID. */
+    private String findZoneName(String zoneId) {
+        if (DestinationZone.FALLBACK_ZONE_ID.equals(zoneId)) return "";
+        for (int i = 0; i < zoneIds.length; i++) {
+            if (zoneIds[i].equals(zoneId)) return zoneNames[i];
+        }
+        return null;
+    }
+
+    /** Start with the stored price label before applying any joined evidence. */
+    private void applyStoredPriceDisplay(RestaurantMatch m, Restaurant r) {
         if (r.isPriceKnown()) {
             if (enrichmentService != null && enrichmentService.itemsFor(r.getRestaurantId()).length > 0) {
                 m.setPriceLabel("RM " + r.getMinPriceRM() + "–" + r.getMaxPriceRM());
@@ -719,12 +745,18 @@ public class RestaurantManager {
                 m.setPriceIsReference(true);
             }
         }
-        m.setFactualTags(r.getFactualTags());
-        m.setNameHints(r.getNameHints());
-        m.setDescription(buildDescription(r));
-        // Labels derived once at load (R2 rule); requests just copy them.
-        m.setCardLabels(r.getCardLabels());
-        return m;
+    }
+
+    /** Use the joined price label when enrichment supplies a range or a conflict. */
+    private static void applyEnrichmentPriceDisplay(RestaurantMatch display,
+                                                    EnrichmentSummary.PriceBlock price, boolean conflict) {
+        if (price.minRM != null) {
+            display.setPriceLabel("RM " + price.minRM + "–" + price.maxRM);
+            display.setPriceIsReference(false);
+        } else if (conflict) {
+            display.setPriceLabel("Price evidence needs review");
+            display.setPriceIsReference(false);
+        }
     }
 
     /**

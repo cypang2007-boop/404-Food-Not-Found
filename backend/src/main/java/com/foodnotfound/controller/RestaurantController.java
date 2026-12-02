@@ -18,7 +18,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.foodnotfound.exception.InvalidPreferenceException;
 import com.foodnotfound.exception.RestaurantNotFoundException;
+import com.foodnotfound.model.EnrichmentSummary;
 import com.foodnotfound.model.Restaurant;
+import com.foodnotfound.model.RestaurantMatch;
 import com.foodnotfound.model.SearchCriteria;
 import com.foodnotfound.model.SearchResult;
 import com.foodnotfound.service.RestaurantManager;
@@ -82,24 +84,29 @@ public class RestaurantController {
     @GetMapping("/api/restaurants/{id}")
     public RestaurantDetailResponse getById(@PathVariable String id) {
         Restaurant restaurant = manager.getById(id);
-        return new RestaurantDetailResponse(restaurant,
-                enrichmentService.enrichmentFor(id));
+        EnrichmentSummary enrichment = enrichmentService.enrichmentFor(id);
+        return new RestaurantDetailResponse(restaurant, enrichment, manager.detailDisplay(restaurant, enrichment));
     }
 
-    /** Detail response: the stored row plus the joined enrichment block. */
+    /** Detail response with the stored row, joined enrichment and display fields. */
     public static class RestaurantDetailResponse {
         private final Restaurant restaurant;
-        private final com.foodnotfound.model.EnrichmentSummary enrichment;
+        private final EnrichmentSummary enrichment;
+        private final RestaurantMatch display;
 
         RestaurantDetailResponse(Restaurant restaurant,
-                                 com.foodnotfound.model.EnrichmentSummary enrichment) {
+                                 EnrichmentSummary enrichment, RestaurantMatch display) {
             this.restaurant = restaurant;
             this.enrichment = enrichment;
+            this.display = display;
         }
 
         @com.fasterxml.jackson.annotation.JsonUnwrapped
         public Restaurant getRestaurant() { return restaurant; }
-        public com.foodnotfound.model.EnrichmentSummary getEnrichment() { return enrichment; }
+        public EnrichmentSummary getEnrichment() { return enrichment; }
+        public String getZoneName() { return display.getZoneName(); }
+        public String getPriceLabel() { return display.getPriceLabel(); }
+        public boolean isPriceIsReference() { return display.isPriceIsReference(); }
     }
 
     /** The price-band table so the frontend never hard-codes boundaries. */

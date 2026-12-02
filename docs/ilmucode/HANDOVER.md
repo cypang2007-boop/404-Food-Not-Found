@@ -333,3 +333,10 @@ The copied-data Maven suite ran 312 tests (307 passed, one failed, four opt-in s
 The R01148 dry run passed all required gates on feature/restaurant at 41871fc. Promotion compares schema name/version and columns, ignores the source value and preserves both live schema lines. The dataset coverage test now derives item and profile counts from the configured files. Maven passed 307 tests against current data (311 total, four skips) and 308 against the simulated append (312 total, four skips), with zero failures in either run. All eight promotion fixtures passed.
 
 The pilot still loaded 154 items and one profile, with 26 eligible MAIN dishes, listed RM36–258, P4/P5 and payable RM39.60–283.80 with partial charge certainty. RM40/RM60/RM100/RM200 yielded 1/8/12/21 of 26 as unconfirmed alternatives. All 997 reference-only rows remained UNKNOWN. All 55 data paths and hashes matched before and after. The dry run issued token 54be90ae6f89. No live apply, tag, commit or push occurred.
+
+
+### Restaurant detail display checkpoint — 2 Dec 2026
+
+On feature/restaurant at 63c3b74, GET /api/restaurants/{id} gained zoneName, priceLabel and priceIsReference using the search display helpers. The unwrapped stored row and enrichment block retain their existing fields. Detail uses a blank zone name for Z99 or an unrecognized zone ID. R00649 displays its approximate reported spend, while R01148 displays the promoted RM36–258 menu range and keeps the stored reference price in the original raw fields.
+
+Offline Maven passed 311 tests (315 total, four opt-in skips, zero failures), including all four new detail display tests and all 11 unchanged RestaurantControllerTest tests. The before/after SHA-256 of restaurants.txt was a297c542965e2ae9b5b4de5c4c5c3f2298e290397a7cc3692dadbf273e607ea0, and all 55 data paths and hashes matched.

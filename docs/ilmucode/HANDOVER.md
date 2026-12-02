@@ -146,6 +146,14 @@ R01148 draft check passed with 163 rows. Preparation with tier A and add-on clea
 
 Python: 137 passed offline. Maven: 302 passed with one default skip. The opt-in R01148 preview used unverified projected rows in a throwaway directory. It found 26 eligible mains, listed RM36–258, payable RM39.60–283.80 including known charges, P4/P5 and PARTIAL charge certainty. RM40/60/100/200 returned 1/8/12/21 affordable dishes respectively. The preview created no approval receipt or real staging import. All 55 protected data files matched before and after. restaurants.txt SHA-256: `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`.
 
+### Team-lead geography snapshots — 2 Dec 2026 (live execution, staging blocked)
+
+Walking access is not verified. Road checks use mapped centre-lines. The finalized preview hash is `8baf70384ce5a2f59730d4268d37b10b971239449fff7e23754a3c6dff16cc0f`. Checked 2,248 restaurant IDs and names, 112 zones and 367 clusters, with an in-memory 112-entry registry matching the proposed allocation. The bbox matched the three supplied query blocks. All original assignments and input bytes were preserved.
+
+The status probe returned HTTP 502. The primary interpreter later returned all three live responses. The original HTML replay ran against the converted boundary and locality files and the raw road snapshot. The finalized clusters had maximum diameter 299.201 m, maximum size 52, 0 diameter violations and 0 mapped major-road crossings. Replay preserved all 367 cluster partitions and differed for 17 zone assignments and 20 near-edge flags, affecting 31 restaurants. There were 30 cross-zone clusters and 13 same-name pairs. Query 1 returned 94 of 95 relations and omitted used Pantai Hillpark `relation/14659148`. The approved secondary interpreter timed out, then returned HTTP 504. The used-feature gate is HARD FAIL. No real staging bundle, approval token or receipt was produced. Use `docs/integration/GEO_STAGING.md` for recovery and the work directory's validation and snapshot manifests for evidence.
+
+The Java controller now handles all 112 zone headers without a response schema change. The synthetic 112-zone endpoint test passed. The opt-in real staging smoke remains NOT_RUN. Python 137 collection and 11 geography tests passed, Node 3 passed, Maven 303 passed and 2 opt-in tests skipped. All 55 `data/` paths and hashes matched before and after. `restaurants.txt` SHA-256 remained `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`.
+
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 ### Official menu source discovery sample (verified)
 
@@ -211,7 +219,19 @@ Source: `docs/M2_ENRICHMENT_AND_PRICE_PLAN.md` rev 4. All approved unless noted.
 - **Serving and intent (D-20..D-25):** `budgetIntent` default MAIN_MEAL (also LIGHT_MEAL, SNACK, DESSERT, DRINK); six logical serving classes mapped onto existing fields (no new columns; only a `SIDE` mealType value); explicit individual sets eligible; sharing dishes and group sets kept but excluded from individual affordability; eligible 0 = NO_RECORDED_MATCH only on a verified complete menu, else UNKNOWN; group budgets deferred; pilot swaps in Lucky Seafood and Warung Kerinchi; AI drafts need human price checks.
 - **Roles:** Chihyang = zones + range rows (min/max item names); owner = menus, photos, halal, contacts, item rows, price bands, Food Discovery Engine.
 
+
+### Geography staging checkpoint — 2 Dec 2026
+
+On \`feature/restaurant\` at \`c8762eb\`, explicit \`--resume\` reused preflight, preparation, fetch, conversion and replay. Preview integrity, the 300 m diameter check, mapped major-road crossings and replay passed. The maximum diameter was 299.201001 m, with zero diameter violations and zero mapped major-road crossings. All 367 replay memberships matched.
+
+Used features: WAIVABLE_FAIL, source relation absent from live OSM (evidence level: HISTORICAL_EMPTY_CURRENT_UNAVAILABLE). The intact explicit Q1 response returned 94 of 95 requested relations. Pantai Hillpark relation/14659148 was absent and remains assigned to R01272 under Z007. The historical query returned a valid empty response at 10:25:15 UTC, SHA-256 e22058cce1fe824221bd359d674900985f34de55975791c45beb518e091b7461. The confirmation manifest contains all eight timestamped current-date probe failures available in the index and all three historical probe attempts. The run brief reported nine current attempts. No separate endpoint, UTC timestamp or error could be verified for a ninth direct relation probe. The fetch-status record separately lists two Q1 fallback failures.
+
+Staging wrote 112 registry and destination zone rows, 2,248 assignments and 2,248 cluster rows across 367 clusters, plus one boundary exception. The candidate changes only zoneId for all 2,248 restaurants. The real Java smoke loaded 2,248 restaurants and 112 unique destination zones with Z99 excluded. The isolated copy was removed. Python passed 152 tests (137 collection, 15 geography), Node passed 3 and Maven passed 303 with 2 opt-in skips. The pipeline exited 0. All 55 data paths and 20 snapshot, preview and replay paths matched before and after. restaurants.txt retained SHA-256 b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00.
+
+Owner review is pending for token \`c00b92a573e3\` and waiver \`MISSING_USED_RELATION:relation/14659148\`. The evidence level is bound to the token. Walking access is not verified. Road checks use mapped centre-lines.
+
 ## 3. Known issues
+
 
 | ID | Issue | Impact | Owner / next step |
 |---|---|---|---|

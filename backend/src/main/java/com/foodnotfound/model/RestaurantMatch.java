@@ -39,6 +39,7 @@ public class RestaurantMatch {
     private String halalStatus = "UNKNOWN";
     private String halalEvidenceStatus = "UNKNOWN";
     private String priceLabel = "Price unknown";
+    private boolean priceIsReference;
     private String budgetMatch = "UNKNOWN";
     private String rangeStatus = "UNKNOWN";
     private String budgetEvidence = "NONE";
@@ -86,6 +87,7 @@ public class RestaurantMatch {
         this.halalStatus = other.halalStatus;
         this.halalEvidenceStatus = other.halalEvidenceStatus;
         this.priceLabel = other.priceLabel;
+        this.priceIsReference = other.priceIsReference;
         this.budgetMatch = other.budgetMatch;
         this.rangeStatus = other.rangeStatus;
         this.budgetEvidence = other.budgetEvidence;
@@ -176,6 +178,8 @@ public class RestaurantMatch {
     public void setHalalEvidenceStatus(String v) { this.halalEvidenceStatus = v; }
     public String getPriceLabel() { return priceLabel; }
     public void setPriceLabel(String v) { this.priceLabel = v; }
+    public boolean isPriceIsReference() { return priceIsReference; }
+    public void setPriceIsReference(boolean v) { this.priceIsReference = v; }
     public String getBudgetMatch() { return budgetMatch; }
     public void setBudgetMatch(String v) { this.budgetMatch = v; }
     public String getRangeStatus() { return rangeStatus; }

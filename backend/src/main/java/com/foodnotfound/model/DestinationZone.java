@@ -2,7 +2,7 @@ package com.foodnotfound.model;
 
 /**
  * One destination zone from data/destination_zones.txt (plan Section 13): a
- * hand-drawn simple polygon (6-12 points) with a stable ID shared with
+ * simple polygon with any number of points in a single ring, with a stable ID shared with
  * Member 4's carpool feature. Z99 = Other / Unclassified Area is NOT a carpool
  * destination and is never assigned by proximity snapping.
  *

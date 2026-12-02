@@ -1,6 +1,7 @@
 package com.foodnotfound.service;
 
 import java.io.File;
+import java.math.BigDecimal;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -8,11 +9,14 @@ import org.springframework.stereotype.Service;
 import com.foodnotfound.exception.InvalidPreferenceException;
 import com.foodnotfound.exception.RestaurantNotFoundException;
 import com.foodnotfound.io.RestaurantFileManager;
+import com.foodnotfound.model.DestinationZone;
 import com.foodnotfound.model.Restaurant;
 import com.foodnotfound.model.RestaurantMatch;
 import com.foodnotfound.model.SearchCriteria;
 import com.foodnotfound.model.SearchResult;
+import com.foodnotfound.pipeline.ZoneAssigner;
 import com.foodnotfound.util.GeographyUtils;
+import com.foodnotfound.util.TxtCodec;
 
 /**
  * Holds the loaded restaurant dataset and answers V1 searches.
@@ -41,6 +45,8 @@ public class RestaurantManager {
     /** Distances per origin, aligned with the coverage origins array. */
     private double[][] distanceByOriginKm = new double[0][0];
     private String[] originIds = new String[0];
+    private String[] zoneIds = new String[0];
+    private String[] zoneNames = new String[0];
 
     private final RestaurantFileManager fileManager = new RestaurantFileManager();
     private RestaurantFileManager.LoadStats loadStats = new RestaurantFileManager.LoadStats();
@@ -139,11 +145,27 @@ public class RestaurantManager {
             this.loadStats = stats;
             buildIdIndex();
             computeDistances();
+            loadZoneNames();
             datasetAvailable = true;
         } catch (Exception e) {
             datasetAvailable = false;
             loadStats = new RestaurantFileManager.LoadStats();
             loadStats.addSkipReason("load failed: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Cache the display names parsed by the existing zone loader.
+     * Precondition: dataDir points to the configured dataset directory.
+     * Postcondition: the parallel arrays hold the current zone IDs and names.
+     */
+    private void loadZoneNames() {
+        DestinationZone[] zones = new ZoneAssigner(new File(dataDir, "destination_zones.txt").getPath()).getZones();
+        zoneIds = new String[zones.length];
+        zoneNames = new String[zones.length];
+        for (int i = 0; i < zones.length; i++) {
+            zoneIds[i] = zones[i].getZoneId();
+            zoneNames[i] = TxtCodec.unescape(zones[i].getName());
         }
     }
 
@@ -494,6 +516,7 @@ public class RestaurantManager {
                     candidate.setPriceKnown(false);
                     candidate.setPriceBandIds(new String[] {"PX"});
                     candidate.setPriceLabel("Price evidence needs review");
+                    candidate.setPriceIsReference(false);
                 }
                 candidate.setHalalStatus(detail.getHalal().status);
                 candidate.setHalalEvidenceStatus(detail.getHalal().evidenceStatus);
@@ -506,6 +529,7 @@ public class RestaurantManager {
                     candidate.setMinPriceRM(price.minRM);
                     candidate.setMaxPriceRM(price.maxRM);
                     candidate.setPriceLabel("RM " + price.minRM + "–" + price.maxRM);
+                    candidate.setPriceIsReference(false);
                 }
             }
             com.foodnotfound.search.BudgetResult budget = context.getLastBudget();
@@ -658,13 +682,27 @@ public class RestaurantManager {
         return "No outlet matched your criteria.";
     }
 
-    /** Build one result item from a stored row (labels come from the data). */
-    private static RestaurantMatch toMatch(Restaurant r, double distance, String basis) {
+    /**
+     * Build a result from the stored outlet. Enrichment can replace the price in the search result.
+     * Precondition: the outlet and zone display names have been loaded.
+     * Postcondition: the result has a display zone and a labelled price when available.
+     */
+    private RestaurantMatch toMatch(Restaurant r, double distance, String basis) {
         RestaurantMatch m = new RestaurantMatch();
         m.setRestaurantId(r.getRestaurantId());
         m.setName(r.getName());
         m.setZoneId(r.getZoneId());
-        m.setZoneName("Z99".equals(r.getZoneId()) ? "" : r.getZoneId());
+        String zoneId = r.getZoneId();
+        String zoneName = DestinationZone.FALLBACK_ZONE_ID.equals(zoneId) ? "" : zoneId;
+        if (!DestinationZone.FALLBACK_ZONE_ID.equals(zoneId)) {
+            for (int i = 0; i < zoneIds.length; i++) {
+                if (zoneIds[i].equals(zoneId)) {
+                    zoneName = zoneNames[i];
+                    break;
+                }
+            }
+        }
+        m.setZoneName(zoneName);
         m.setDistanceKm(Math.round(distance * 100.0) / 100.0);
         m.setDistanceBasis(basis);
         m.setCategoryIds(r.getCategoryIds());
@@ -673,14 +711,49 @@ public class RestaurantManager {
         m.setMinPriceRM(r.isPriceKnown() ? r.getMinPriceRM() : null);
         m.setMaxPriceRM(r.isPriceKnown() ? r.getMaxPriceRM() : null);
         m.setPriceBandIds(r.getPriceBandIds());
-        if (r.isPriceKnown())
-            m.setPriceLabel("RM " + r.getMinPriceRM() + "–" + r.getMaxPriceRM());
+        if (r.isPriceKnown()) {
+            if (enrichmentService != null && enrichmentService.itemsFor(r.getRestaurantId()).length > 0) {
+                m.setPriceLabel("RM " + r.getMinPriceRM() + "–" + r.getMaxPriceRM());
+            } else {
+                m.setPriceLabel(referencePriceLabel(r));
+                m.setPriceIsReference(true);
+            }
+        }
         m.setFactualTags(r.getFactualTags());
         m.setNameHints(r.getNameHints());
         m.setDescription(buildDescription(r));
         // Labels derived once at load (R2 rule); requests just copy them.
         m.setCardLabels(r.getCardLabels());
         return m;
+    }
+
+    /**
+     * Format an unverified range without rounding the stored endpoints.
+     * Precondition: the outlet has a known stored price.
+     * Postcondition: the label marks the amount as approximate and explains its basis.
+     */
+    private static String referencePriceLabel(Restaurant r) {
+        String max = formatReferenceAmount(r.getMaxPriceRM());
+        String basis = r.getPriceBasis() == null ? "" : r.getPriceBasis();
+        if ("REF_DIRECTORY_BRACKET".equals(basis) && r.getMinPriceRM() <= 2) {
+            return "≈ under RM" + max + " per person (directory estimate)";
+        }
+        String qualifier = switch (basis) {
+            case "REF_SPEND_PER_PERSON" -> "per person (reported spend, not verified)";
+            case "REF_DIRECTORY_BRACKET" -> "per person (directory estimate)";
+            case "REF_DELIVERY_MENU" -> "(delivery prices, not dine-in)";
+            case "REF_DINE_IN_MENU_SAMPLE" -> "(sampled menu items, not verified)";
+            case "REF_BRAND_MENU" -> "(chain reference)";
+            case "REF_DRINK_DESSERT_BAKERY" -> "(drinks/desserts/bakery items)";
+            default -> "(unverified estimate)";
+        };
+        return "≈ RM" + formatReferenceAmount(r.getMinPriceRM()) + "–" + max + " " + qualifier;
+    }
+
+    /** Render a reference amount with digits after the decimal only when needed. */
+    private static String formatReferenceAmount(double amount) {
+        return Double.isFinite(amount) ? BigDecimal.valueOf(amount).stripTrailingZeros().toPlainString()
+                : Double.toString(amount);
     }
 
     /** Factual one-line description from stored values only. */

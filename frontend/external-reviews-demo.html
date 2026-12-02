@@ -14,7 +14,7 @@
  .internal .stars{color:#f5a623;letter-spacing:2px}
  .internal .meta{color:#777;font-size:12px;margin-top:6px}
  .ext-label{font-size:12px;color:#999;margin:14px 0 6px}
- gmp-place-details-compact{width:360px}
+ gmp-place-details{width:420px}
  input,button{padding:8px 10px;border-radius:6px;border:1px solid #ccd0d6;font-size:14px}
  button{background:#2b6cf5;color:#fff;border:none;cursor:pointer}
  .err{color:#c0392b;font-size:14px}
@@ -94,8 +94,14 @@ Google renders the rating/review card client-side via the official UI Kit compon
    const label = document.createElement("div");
    label.className = "ext-label";
    label.textContent = "(external review - via Google) · " + j.restaurantName;
-   const el = document.createElement("gmp-place-details-compact");
-   el.setAttribute("place", "places/" + j.placeId);
+   const el = document.createElement("gmp-place-details");
+   el.style.width = "420px";
+   el.style.colorScheme = "light";
+   // place request child + content children (official docs pattern). This FULL variant
+   // includes reviews; the compact one does not (UI Kit limitation, team decision noted in contract).
+   el.innerHTML =
+    '<gmp-place-details-place-request place="' + j.placeId + '"></gmp-place-details-place-request>'
+    + '<gmp-place-all-content></gmp-place-all-content>';
    mount.appendChild(label); mount.appendChild(el);
   } catch (e) { status.textContent = "Cannot reach backend for placeId: " + e.message; }
  };

@@ -1,2 +1,3 @@
 26005281|N1|Thai food|[{"kind":"like","value":"cuisine:Thai","label":"🍜 likes Thai","source":"rule"}]|2026-11-29T03:56:25
 26005281|N2|Usually under RM15|[{"kind":"budget","value":"max:15","label":"💰 up to RM15","source":"rule"}]|2026-11-29T03:56:25
+26005281|N3|Favourite restaurant: Nasi Lemak Wanja (DEMO)|[{"kind":"fav","value":"restaurant:D01","label":"★ favourite: Nasi Lemak Wanja (DEMO)","source":"rule"}]|2026-12-03T07:33:55

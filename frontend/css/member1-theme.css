@@ -1,9 +1,13 @@
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 
-:root {
+/* Member 1's light palette (beige paper, ink buttons) — the app's DEFAULT look.
+   Scoped to :root:not([data-theme="dark"]) so the dark theme in styles.css wins
+   cleanly instead of fighting over which :root lands last. */
+:root:not([data-theme="dark"]) {
   --paper:#F5F1E8;
   --surface:#FFFFFF;
   --sunken:#eee5d6;
+  --soft:#F1ECE0;
   --line:#D9D5CC;
   --line-strong:#c9bfb0;
   --ink:#222222;
@@ -15,6 +19,10 @@
   --teal-line:#B79B72;
   --sambal:#8d3a34;
   --sambal-soft:#f8e9e4;
+  --ok:#1d6a3b; --ok-soft:#e5f3ea;
+  --warn:#80590f; --warn-soft:#fbf1dc;
+  --bad:#a12a2a; --bad-soft:#fbe8e6;
+  --info:#24507d; --info-soft:#e6eef8;
   --focus:#664d2c;
   --font-ui:"Plus Jakarta Sans",system-ui,sans-serif;
   --font-board:var(--font-ui);

@@ -6,7 +6,7 @@
 
 :root{
  /* colour roles */
- --paper:#f3f6f7; --surface:#ffffff; --sunken:#e8edef; --line:#dbe2e5; --line-strong:#bfc9ce;
+ --paper:#f3f6f7; --surface:#ffffff; --sunken:#e8edef; --soft:#f0f4f5; --line:#dbe2e5; --line-strong:#bfc9ce;
  --ink:#18324b; --ink-2:#34495d; --muted:#5b6876;
  --teal:#167c80; --teal-ink:#0e5f63; --teal-soft:#e2efee; --teal-line:#a9cfcd;
  --sambal:#b93e0c; --sambal-soft:#fbeadf;
@@ -692,12 +692,29 @@ html.is-signed-in #welcome-strip{display:none}
 .changepin-form .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
 .changepin-form h3{margin:0 0 var(--s2)}
 
-/* dark theme tokens — one attribute flips the palette */
+/* ---------- dark theme (rev): the COMPLETE token set, one attribute flips the palette ---------- */
 [data-theme="dark"]{
- --surface:#1c2228; --paper:#232a31; --line:#39434c; --ink:#e8ecef; --muted:#9aa7b1;
- --soft:#2a323a; --teal:#3fb6ba; --warn:#e0b34a; --warn-soft:#3a3220;
+ --paper:#141a1f;            /* page background */
+ --soft:#232b32;             /* hover fills, current items */
+ --surface:#1d242b;          /* cards, panels, dialogs */
+ --sunken:#161c22;           /* wells, chat input strips */
+ --line:#323c44; --line-strong:#46525c;
+ --ink:#e7edf1; --ink-2:#c3ccd4; --muted:#93a1ac;
+ --teal:#4cc7cb; --teal-ink:#7ddadd; --teal-soft:#173b3d; --teal-line:#2f6a6d;
+ --ok:#57c07c; --ok-soft:#17301f;
+ --warn:#d9ae55; --warn-soft:#332a17;
+ --bad:#e88585; --bad-soft:#3a2222;
 }
-[data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] textarea{background:#1a2026;color:var(--ink);border-color:var(--line)}
-[data-theme="dark"] .button{background:var(--teal);color:#08292b}
-[data-theme="dark"] .button.outline,[data-theme="dark"] .button.quiet{background:transparent;color:var(--teal)}
-[data-theme="dark"] .panel,[data-theme="dark"] .chip{background:var(--paper)}
+[data-theme="dark"] body{background:var(--paper);color:var(--ink)}
+[data-theme="dark"] .button{color:#0b2c2e}                          /* teal stays readable: dark text on bright teal */
+[data-theme="dark"] .button.quiet{color:var(--ink-2)}
+[data-theme="dark"] .button.danger{background:var(--surface);border-color:#5d3636}
+[data-theme="dark"] a{color:var(--teal-ink)}
+[data-theme="dark"] .chip{background:var(--surface);border:1px solid var(--line)}
+[data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] textarea{
+ background:var(--sunken);color:var(--ink);border-color:var(--line-strong)}
+[data-theme="dark"] input::placeholder{color:#7e8a94}
+[data-theme="dark"] dialog.sheet{background:var(--surface);color:var(--ink)}
+[data-theme="dark"] .a-user .a-bubble{background:var(--teal);color:#0b2c2e}
+[data-theme="dark"] .skeleton{background:linear-gradient(90deg,var(--sunken),var(--surface),var(--sunken))}
+[data-theme="dark"] .status{color:var(--muted)}

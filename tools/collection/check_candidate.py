@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+from portion_proposals import parse_note
 
 from automation_common import ROOT, WORK
 from build_extraction_pack import FLAGS, outside_data, page_files, selected_capture, source_ref
@@ -71,6 +72,14 @@ def check_candidate(rid, work=None, restaurants=None):
                 errors.append(f'flags: unknown rowRef {ref}')
         if ref not in item_ids and kind == 'NONE':
             errors.append('NONE is only allowed for a candidate itemId')
+        if kind == 'PORTION_PROPOSED':
+            try:
+                proposal = parse_note(note)
+                row = next((row for row in rows if row['itemId'] == ref), None)
+                if row is None or row['mealType'] != 'MAIN' or proposal['evidencePage'] != row['sourcePhoto']:
+                    raise ValueError('PORTION_PROPOSED must refer to the MAIN row and its capture page')
+            except ValueError as error:
+                errors.append(f'{ref}: {error}')
 
     for row in rows:
         ref = row['itemId']
@@ -99,6 +108,8 @@ def check_candidate(rid, work=None, restaurants=None):
             error('a serving claim needs source evidence; otherwise use UNKNOWN/NONE')
         if 'PORTION_PROPOSED' in kinds and (row['portionClass'], row['portionEvidence']) != ('UNKNOWN', 'NONE'):
             error('PORTION_PROPOSED must remain UNKNOWN/NONE pending human review')
+        if kinds.count('PORTION_PROPOSED') > 1:
+            error('Use one PORTION_PROPOSED per candidate item')
         if row['isPromo'].lower() in {'y', 'true'} and 'POSSIBLE_PROMO' not in kinds:
             error('promo needs POSSIBLE_PROMO flag')
         if '++' in row['variantLabel'] + row['scopeNote'] and 'CHARGES_UNKNOWN' not in kinds:

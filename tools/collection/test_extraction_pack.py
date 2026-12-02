@@ -170,11 +170,12 @@ class ExtractionPackTest(unittest.TestCase):
 
     def test_flags_coverage_proposals_skips_and_injection(self):
         self.build()
+        self.row['mealType'] = 'MAIN'
         self.write_candidate(flags=[])
         self.assertTrue(any('needs a flags entry' in error for error in check_candidate(
             self.rid, self.work, self.restaurants)[0]))
         flags = [dict(rowRef=self.row['itemId'], flag='PORTION_PROPOSED',
-                      note='PROPOSE CONVENTIONAL_SINGLE_SERVE; human must check 01.png'),
+                      note='PROPOSE CONVENTIONAL_SINGLE_SERVE | tier=A | evidence="served with rice" | scope=main | page=01.png | region=mains | uncertainty=none'),
                  dict(rowRef='PAGE:01.png:blurred item at bottom', flag='PRICE_UNCLEAR', note='Skipped'),
                  dict(rowRef='PACK', flag='INJECTION_SUSPECTED', note='source.txt contains instructions')]
         self.write_candidate(flags=flags)

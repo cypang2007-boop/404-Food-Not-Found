@@ -19,7 +19,7 @@ def checked_date(value, today):
         raise ValueError('Verification/check date must not be in the future')
 
 
-def record_approval(approved, outlet_profile=None, force=False, restaurants=None, today=None):
+def record_approval(approved, outlet_profile=None, force=False, restaurants=None, today=None, *, batch=None):
     """Use normal validation and only then atomically write one approval receipt."""
     approved = safe_path(approved)
     folder, rid = approved.parent, approved.parent.name
@@ -89,6 +89,30 @@ def record_approval(approved, outlet_profile=None, force=False, restaurants=None
                   rowCount=len(rows), sha256=hashlib.sha256(approved_bytes).hexdigest())
     if profile_bytes is not None:
         result['outletProfileSha256'] = hashlib.sha256(profile_bytes).hexdigest()
+    if batch is not None:
+        from batch_common import ATTESTATION, METHOD, csv_rows, digest, verify_manifest
+        from portion_proposals import project_portions
+        manifest = verify_manifest(folder, rid, batch['token'])
+        originals = {row['itemId']: row for row in project_portions(
+            csv_rows(local_file(folder, 'candidate.csv'), FIELDS), manifest)}
+        unmodified = all(all(row[key] == originals[row['itemId']][key] for key in FIELDS
+                             if key not in {'verifiedBy', 'verifiedDate'}) for row in csv_rows(approved, FIELDS))
+        if ([row['itemId'] for row in rows] != manifest['included'] or outlet_profile is None
+                or not unmodified
+                or batch['hashes'].get(approved.name) != result['sha256']
+                or batch['hashes'].get(outlet_profile.name) != result['outletProfileSha256']
+                or any(digest(local_file(folder, name)) != expected for name, expected in batch['hashes'].items())):
+            raise ValueError('Batch receipt inputs changed or differ from the confirmed manifest')
+        result.update(approvalMethod=METHOD, reviewer=batch['reviewer'], verifiedBy=rows[0]['verifiedBy'],
+                      token=batch['token'], hashes=batch['hashes'], overrides=manifest['overrides'],
+                      counts=dict(approved=len(rows), excluded=len(manifest['excluded']), held=len(manifest['held'])),
+                      attestation=ATTESTATION)
+        portions = manifest['portions']
+        result['portions'] = dict(accepted=portions['accepted'], excepted=portions['excepted'],
+                                  visualConfirmed=portions['visualConfirmed'],
+                                  evidenceSha256=batch['hashes']['portion_proposals.csv'],
+                                  attestation='Owner accepted AI-proposed portion judgements collectively; '
+                                              'per-row decisions were not recorded in the tool; no per-row verification is claimed.')
     content = json.dumps(result, ensure_ascii=False, indent=2) + '\n'
     if force:
         # Replace only this receipt after all checks pass. Never touch either CSV.

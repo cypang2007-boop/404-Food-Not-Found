@@ -153,6 +153,25 @@ The recorder infers the restaurant from the approved CSV's parent folder, requir
 **Excel fallback:** instead of using the page, copy candidate.csv to a separate `<id>_approved.csv`, edit it in Excel, remove rejected/unchecked rows, preserve the exact column order, keep priceSen as integer sen, and fill verifiedBy/verifiedDate only after checking every price and serving claim. Save UTF-8 CSV. The optional profile must retain its exact template columns and evidence rules. Run `record_approval.py` in the same way; Excel editing does not bypass it. Any subsequent CSV edit requires revalidation and an explicit `--force` to replace an existing receipt. UNKNOWN completeness can be recorded for review, but the later staging item importer still requires supported COMPLETE_MENU/PARTIAL_MENU profiles and verified item evidence. Import/promotion remains a separate step.
 
 
+### Batch approval
+
+Use the CLI after reviewing the candidate, pack images, skipped prices and charge evidence outside the tool. The HTML page remains available for optional visual review. Preparation writes `quality_flags.csv` and `batch_manifest.json` beside the draft. It prints the proposed rows, exceptions, draft outlet profile and an exact confirmation token.
+
+```sh
+python tools/collection/prepare_batch.py R00377
+python tools/collection/approve_batch.py R00377 --reviewer "Your name" --confirm <token>
+```
+
+Blocking exceptions are excluded from the fixed-price batch. Review items are held unless the owner reruns preparation with `--include ITEM_ID`. `--exclude ITEM_ID` holds an otherwise eligible row. The token binds those choices to the exact draft, preparation outputs and pack evidence. PDF text cross-checks compare available text with the draft. A missing text layer, tool or match provides no corroboration. The outlet profile quotes the charge notes and uses explicit rates only. Batch rows keep UNKNOWN/NONE portion evidence and the original prices and promotion terms.
+
+Approval records `OWNER_BATCH_CONFIRMATION` and the owner's attestation of prior review. It records the chosen batch and exact hashes. It makes no claim of recorded per-row verification. The command runs normal validation, writes the existing approval receipt with batch details, stages an isolated import, and then checks the real Java loader if Maven is available. Each step must pass before the next starts. `stage_approved.py R00377` rechecks the receipt and creates a fresh staging directory. Existing originals and `data/` are read only. With all portions UNKNOWN, the current pricing rules produce PX and no listed or payable range.
+
+For a MAIN with an unmistakably individual plate, the drafter can add a structured `PORTION_PROPOSED` flag with the exact menu words, scope, page, region and uncertainty. Use tier A for clear evidence and tier B for ambiguous scope or unstated quantity. Dish names, prices, S/M/L and gram weights alone provide no evidence. Sharing, children's meals, sets, combos, conditional prices, per-weight and conflicting prices are ineligible. Preparation writes `portion_proposals.csv`. Default tier A selection applies only to text-verified proposals. Use `--portion-tiers A,B` to consider tier B, `--portion-except ITEM_ID` to leave portions UNKNOWN/NONE, or `--portion-confirm-visual ITEM_ID` after inspecting an image-only source. The current token binds these choices. Only the owner's approved export gets STANDARD_SINGLE / CONVENTIONAL_SINGLE_SERVE for selected rows. The receipt records collective assent with no per-row verification claim.
+
+Use `--clear-addons` to release a matching fixed-price row with separate page- or section-level surcharge wording. The note is retained verbatim. An item-line surcharge or any other review check keeps the row held. Price conflicts remain unresolved in one exception per group with both source references. Other eligible items can proceed. Staged outlets with qualifying portions can display listed and payable estimates using the existing pricing rules.
+
+An AI agent may run `approve_batch.py` only if the owner’s own message contains the exact phrase `I CONFIRM BATCH <restaurantId> <token>`. Otherwise the agent prints the command for the owner to run.
+
 ### Compressed copies and staging manifest
 
 Photo preparation needs Pillow (`python -m pip install Pillow` if unavailable). U-8 remains pending, so the default output is **`media_staging/`**, not the application media folder. Only local JPEG, PNG, WebP and TIFF files are processed. Originals are read only; filenames are sorted to give stable page numbering. Use a fresh output directory for each batch; existing outputs/manifests are never overwritten. A failed batch may leave partial staging copies: inspect them and choose a fresh output folder for retry.

@@ -47,3 +47,15 @@ Owner approval permits collecting officially linked menu files through a reviewe
 8. Successful captures retain SHA-256 deduplication and the append-only index. Each file records its original and final URLs, redirect chain, UTC time, origin/CDN robots results, CDN host, approval reference, SHA-256 and capture method.
 
 The redirect policy grants no host-wide crawling permission. Authentication, CAPTCHAs, access restrictions and provider terms apply throughout. Existing exact file references in reviewed pages still use their original robots checks. Failures are logged in `<work-dir>/fallback_queue.csv` with `restaurantId,sourceUrl,reasonCode,suggestedAction,queuedAt`. The queue keeps one row per restaurant, source URL and reason. `OWNER_BROWSER_SAVE` applies only where the owner’s review permits it. `OWNER_ENQUIRY` covers other review and access outcomes. `AUTOMATION_PROHIBITED` always uses `NONE_PROHIBITED`.
+
+## Batch approval
+
+`prepare_batch.py` writes a hashed proposal from the draft. Blocking items are excluded from fixed prices. Review items are held unless the owner explicitly includes them during preparation. Review the pack images, exceptions and charge evidence before confirming the printed token. The HTML review page remains an optional visual tool.
+
+`approve_batch.py` requires a typed reviewer and the current token. Its receipt records `OWNER_BATCH_CONFIRMATION` and the owner’s attestation of prior review outside the tool. It makes no claim of recorded per-row verification. Validation, receipt recording, isolated staging and Java compatibility run in order. A failure stops the sequence. No production promotion is available.
+
+An AI agent may run `approve_batch.py` only if the owner’s own message contains the exact phrase `I CONFIRM BATCH <restaurantId> <token>`. Otherwise the agent prints the command for the owner to run.
+
+Portion proposals quote the exact serving wording and name the section, image and region. Tier A is for clear evidence in scope. Tier B covers ambiguity and requires explicit tier selection. `VISUAL_ONLY` proposals require `--portion-confirm-visual` after the owner views the image. `--portion-except` keeps a row UNKNOWN/NONE. Batch confirmation applies selected proposals only to the generated approved copy and records collective acceptance. Price, cuisine, dish or restaurant names, sizes and gram weights alone provide no evidence. Per-weight, conditional, promotional, children's, sharing and conflicting-price rows never qualify for portion proposals.
+
+`--clear-addons` can release a row when its PDF base price matches and the surcharge appears separately on the page. The base price and note are preserved. A conflicting price produces one unresolved exception per group with both observations and source references. Other eligible rows continue through the batch.

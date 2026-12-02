@@ -130,6 +130,22 @@ On `feature/restaurant` at `238d17d`, added a single HTTPS CDN redirect for an e
 
 Python 3.11 baseline was 95 tests. The full suite passed 122 tests with socket connections and DNS disabled. The 27 new tests cover approval, redirects, robots, visible login content, matching, the shared clock, immutable duplicate handling, and continuation after one outlet fails. The `LIVE_TEST.md` commands passed Git Bash syntax validation, and both pilot decisions passed with fake fetches. The live R01148 run remains the owner’s step. No evidence was imported or promoted.
 
+### Owner-confirmed CLI batch approval — 2 Dec 2026 (verified offline)
+
+Implemented on `feature/restaurant` at `b028bbb`. `prepare_batch.py` records a token-bound draft proposal with price and evidence checks, reasons for held and excluded rows, unresolved source flags and an evidenced charge profile. `approve_batch.py` requires the owner's decision and uses the normal validator and the existing approval recorder. `stage_approved.py` rechecks the receipt and runs the existing importer in a fresh outlet staging directory. The HTML review remains available. An agent may run approval only when the owner’s own message contains `I CONFIRM BATCH <restaurantId> <token>`.
+
+The real R01148 preparation included 130 itemIds, excluded 4 per-weight rates, held 29 for owner review and logged 6 unresolved page observations. Decaffeinated Coffee is RM10 on page 2 and RM14 on page 3 under HOT BEVERAGES. The draft profile is PARTIAL_MENU, service EXCLUDED at 10%, tax UNKNOWN. R01148 has no approval receipt or staging import from this run. Review the current `batch_manifest.json` and `quality_flags.csv` before using the printed owner command.
+
+Offline Python collection suite: 134 passed (122 baseline and 12 new checks). Offline Maven suite: 302 passed and the opt-in test skipped, for 303 total. Explicit staging compatibility passed on two fictional imports. The fixture with eligible mains yielded listed RM10–20 and payable RM11–22. The UNKNOWN/NONE fixture yielded PX and null listed/payable endpoints because the existing classifier needs an evidenced STANDARD_SINGLE main. That same limit applies to R01148. No production pricing logic was changed. All 55 protected data files matched before and after. The restaurants.txt SHA-256 was `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00` in both checks.
+
+### Collective portion proposals — 2 Dec 2026 (verified offline)
+
+Extended the existing batch proposal and receipt to bind structured MAIN evidence, tier selection, exclusions and explicit visual confirmations. Price rows keep their original bytes and draft portion fields. Only a confirmed owner export projects selected portions as STANDARD_SINGLE / CONVENTIONAL_SINGLE_SERVE. Scoped add-on wording can be cleared after a PDF base-price match. Conflicts are consolidated with both source observations and references.
+
+R01148 draft check passed with 163 rows. Preparation with tier A and add-on clearing proposed 26 portions and left three tier B rows UNKNOWN/NONE. Price selection was 154 included, four per-weight exclusions and five holds. The 24 cleared add-on rows retained their notes and prices. The five unresolved source entries include one HOT BEVERAGES conflict with Decaffeinated Coffee at RM10 on page 2 and RM14 on page 3. R01148 approval was not run. Use the token from the current manifest for the owner's review.
+
+Python: 137 passed offline. Maven: 302 passed with one default skip. The opt-in R01148 preview used unverified projected rows in a throwaway directory. It found 26 eligible mains, listed RM36–258, payable RM39.60–283.80 including known charges, P4/P5 and PARTIAL charge certainty. RM40/60/100/200 returned 1/8/12/21 affordable dishes respectively. The preview created no approval receipt or real staging import. All 55 protected data files matched before and after. restaurants.txt SHA-256: `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`.
+
 ## 2. R2 dry-run statistics (Read from the report; dry run, not production)
 ### Official menu source discovery sample (verified)
 

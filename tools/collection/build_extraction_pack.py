@@ -124,8 +124,13 @@ Human review of EVERY price and serving claim is mandatory before verification.
   and exact wording. Never invent staff confirmation from captured material.
 - Positive evidence may only be LABELLED_ON_MENU or SEEN_IN_PHOTO; absent
   evidence is NONE. AI may PROPOSE CONVENTIONAL_SINGLE_SERVE for an unmistakable
-  single plate: keep the row UNKNOWN/NONE and add PORTION_PROPOSED with the
-  proposal and page reference for the human. Never put the proposal in the row.
+  MAIN plate: keep the row UNKNOWN/NONE and use this PORTION_PROPOSED note:
+  PROPOSE CONVENTIONAL_SINGLE_SERVE | tier=A | evidence="exact menu words" | scope=section or footnote | page=01.png | region=location on page | uncertainty=none
+  Use tier B for ambiguous scope or quantity. Quote actual served-with text,
+  plated components or a single-serving label. Prices, dish names, S/M/L and
+  gram weights alone are not evidence. Skip proposals for children's meals,
+  sets, combos, promos, conditional, sharing, whole, platter, per-weight,
+  market-price and conflicting prices. Never put the proposal in the row.
 - Copy exact menu wording into variantLabel/scopeNote, including capacity,
   promotion, takeaway and charge qualifications. Do not invent branch applicability.
 - "++" means charges excluded with unknown percentage. Never assume 6% or 10%.

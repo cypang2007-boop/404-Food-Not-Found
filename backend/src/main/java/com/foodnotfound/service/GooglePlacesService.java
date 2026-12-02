@@ -57,6 +57,20 @@ public class GooglePlacesService {
 
  public boolean isConfigured() { return configured; }
 
+ // Team decision (UI Kit route): the backend only resolves the Google Place ID;
+ // the frontend renders rating+reviews itself via <gmp-place-details-compact> (Places UI Kit,
+ // Essentials tier, no credit card needed with a demo key). Text Search here requests only
+ // places.id,places.displayName, so this stays in the low-cost Pro tier.
+ public String findPlaceIdOnly(String restaurantName, double lat, double lon) {
+  if (!configured || restaurantName == null || restaurantName.isBlank()) return null;
+  try {
+   return findPlaceId(restaurantName, lat, lon);
+  } catch (Exception e) {
+   System.err.println("Google Places lookup failed: " + e.getMessage());
+   return null;
+  }
+ }
+
  // Returns null when not configured / not found; never throws for business-flow failures.
  public ExternalRating fetchRatingAndReviews(String restaurantName, double lat, double lon) {
   if (!configured || restaurantName == null || restaurantName.isBlank()) return null;
@@ -114,13 +128,26 @@ public class GooglePlacesService {
   String slice = json.substring(i);
   int pos = 0;
   while (out.size() < 5) {
-   int author = slice.indexOf("\"displayName\":\"", pos);
+   int author = findKey(slice, pos, "displayName", null);
    if (author < 0) break;
-   String authorName = slice.substring(author + 15, Math.min(slice.length(), slice.indexOf('"', author + 15) > 0 ? slice.indexOf('"', author + 15) : slice.length()));
-   int textKey = slice.indexOf("\"text\":{\"text\":\"", pos);
-   String reviewText = textKey >= 0 ? unescape(slice.substring(textKey + 16, slice.indexOf('"', textKey + 16) > 0 ? slice.indexOf('"', textKey + 16) : slice.length())) : "";
-   int timeKey = slice.indexOf("\"relativePublishTimeDescription\":\"", pos);
-   String relTime = timeKey >= 0 ? slice.substring(timeKey + 34, slice.indexOf('"', timeKey + 34)) : "";
+   String authorName = "";
+   int aStart = slice.indexOf('"', author + 4);
+   int aEnd = aStart >= 0 ? slice.indexOf('"', aStart + 1) : -1;
+   if (aStart >= 0 && aEnd > aStart) authorName = slice.substring(aStart + 1, aEnd);
+   int textKey = findKey(slice, pos, "text", "{");
+   String reviewText = "";
+   if (textKey >= 0) {
+    int tStart = slice.indexOf('"', textKey + 4); // opening quote of the text value
+    int tEnd = tStart >= 0 ? slice.indexOf('"', tStart + 1) : -1;
+    if (tStart >= 0 && tEnd > tStart) reviewText = unescape(slice.substring(tStart + 1, tEnd));
+   }
+   int timeKey = findKey(slice, pos, "relativePublishTimeDescription", null);
+   String relTime = "";
+   if (timeKey >= 0) {
+    int rStart = slice.indexOf('"', timeKey + 4);
+    int rEnd = rStart >= 0 ? slice.indexOf('"', rStart + 1) : -1;
+    if (rStart >= 0 && rEnd > rStart) relTime = slice.substring(rStart + 1, rEnd);
+   }
    ExternalRating.ExternalReview r = new ExternalRating.ExternalReview();
    r.author = authorName; r.text = reviewText; r.relativeTime = relTime;
    out.add(r);
@@ -129,18 +156,43 @@ public class GooglePlacesService {
   return out;
  }
 
+ // Finds the index of "key" (tolerating whitespace after the colon) at or after pos; when nested is "{", requires the value to start with '{'.
+ private int findKey(String json, int pos, String key, String nested) {
+  int i = pos;
+  while (true) {
+   i = json.indexOf("\"" + key + "\"", i);
+   if (i < 0) return -1;
+   int colon = json.indexOf(':', i + key.length() + 2);
+   int next = colon >= 0 ? colon + 1 : -1;
+   while (next >= 0 && next < json.length() && json.charAt(next) == ' ') next++;
+   if (colon < 0) return -1;
+   if (nested == null || (next < json.length() && json.charAt(next) == '{')) return i;
+   i = i + key.length() + 2;
+  }
+ }
+
  private String extractJsonString(String json, String key) {
-  int i = json.indexOf("\"" + key + "\":\"");
+  int i = json.indexOf("\"" + key + "\"");
   if (i < 0) return null;
-  int start = i + key.length() + 4;
+  int colon = json.indexOf(':', i + key.length() + 2);
+  if (colon < 0) return null;
+  int q = json.indexOf('"', colon);
+  if (q < 0 || json.charAt(q - 1) == '{' || json.charAt(q - 1) == ',') { /* ok */ }
+  if (q < 0) return null;
+  int start = q + 1;
   int end = json.indexOf('"', start);
+  // handle escaped quotes inside value
+  while (end > 0 && json.charAt(end - 1) == '\\') end = json.indexOf('"', end + 1);
   return end > start ? unescape(json.substring(start, end)) : null;
  }
 
  private double extractJsonNumber(String json, String key) {
-  int i = json.indexOf("\"" + key + "\":");
+  int i = json.indexOf("\"" + key + "\"");
   if (i < 0) return 0;
-  int start = i + key.length() + 3;
+  int colon = json.indexOf(':', i + key.length() + 2);
+  if (colon < 0) return 0;
+  int start = colon + 1;
+  while (start < json.length() && json.charAt(start) == ' ') start++;
   int end = start;
   while (end < json.length() && (Character.isDigit(json.charAt(end)) || json.charAt(end) == '.' || json.charAt(end) == '-')) end++;
   try { return Double.parseDouble(json.substring(start, end)); } catch (NumberFormatException e) { return 0; }

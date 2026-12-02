@@ -114,13 +114,22 @@ Format agreed below so frontend and Member 3's internal review module stay consi
 4. If the Places API returns no reviews or errors, the external section is simply omitted — internal reviews always work independently.
 5. Internal star ratings and external ratings are never averaged or merged; each section shows its own numbers with its own labels.
 
-### Implemented status (team decision 2 Dec: option A)
+### Implemented status (team decision 2 Dec: option A) — UPDATED: UI Kit route (team decision, Dec)
 
-Endpoint: `GET /api/restaurants/{restaurantId}/external-reviews`
-Response: `{"available":bool, "reason"?, "restaurantName"?, "externalRatings"?:{provider, rating, count, externalReviews:[...]}}`
+**Architecture change (UI Kit)**: the backend no longer fetches rating/review data. It resolves
+only the Google **Place ID** (low-tier Text Search), and the FRONTEND renders the external
+rating/review card itself with the official **Places UI Kit** component:
 
-- **rating + userRatingCount: WORKING** (live-tested with a real key, e.g. R01262 → 4.1 / 746).
-- **Review text (`reviews` field) is NOT available on the team's key**: Google Places API (New) serves review text only on the Enterprise+Atmosphere SKU; on the free tier Google returns an empty object for that field (verified). Legacy Places API cannot be enabled on new projects, and scraping/third-party resellers are out of scope per team rules.
-- Therefore the frontend renders the external RATING + COUNT section (labelled with provider), and instead of individual review texts shows a "See all reviews on Google Maps" link (the directionsUrl / googleMapsUri pattern).
-- `externalReviews` stays in the response shape for forward compatibility — if the team later enables the higher SKU, review texts flow through without any frontend change.
-- All failure paths return `available:false` with a reason; the internal review module is fully independent of Google availability.
+```html
+<gmp-place-details-compact place="places/PLACE_ID"></gmp-place-details-compact>
+```
+
+- Endpoint: `GET /api/restaurants/{restaurantId}/external-reviews`
+- Response: `{"available":bool, "reason"?, "restaurantName"?, "placeId"?, "uiKitUsage"?}`
+- Live-tested: R01262 → placeId `ChIJ____TydKzDERzk6XdVf9CYM` ✅
+- Why UI Kit: no credit card needed (Maps Demo Key), Essentials tier (~10,000 free loads/month),
+  review text rendered client-side by Google — no review content ever passes through or is stored
+  by our backend (Google ToS compliant by design).
+- Frontend rules (binding): the UI Kit card carries Google's attribution automatically (do not hide it);
+  place the card in a SEPARATE section from internal reviews; UI Kit usage stays within free tier limits.
+- All failure paths return `available:false` with a reason; the internal review module is fully independent.

@@ -19,6 +19,8 @@ public class ConversationSession {
  String pendingSlot;      // the slot the assistant last asked for (destination | time | cuisine)
  String pendingPrefConfirm; // "cuisine=Japanese" offered as a save_pref button
  boolean prefDeclined;    // "no" to the offer → don't ask again this session
+ boolean prefTrusted;      // spec v3 7e: the student already confirmed one taste this session →
+                           // later consistent signals save silently (with an undo action, never hidden)
  boolean askedFoodQuestion; // #77 never loop asking for cuisine
 
  // #61 the group IDs the last reply listed, in display order ("join the second one")

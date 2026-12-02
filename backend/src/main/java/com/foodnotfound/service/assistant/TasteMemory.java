@@ -107,6 +107,7 @@ public class TasteMemory {
  /** v3 explicit save: saved now, Undo button. Duplicates and the 30-note limit are answered honestly. */
  private Draft saveNow(TurnContext ctx, String note) {
   ctx.session.pendingPrefConfirm = null;
+  ctx.session.prefTrusted = true; // spec v3 7e: one explicit save → later consistent signals save silently
   String lang = lang(ctx.text);
   PreferenceManager.Saved saved;
   try { saved = preferences.add(ctx.userId(), note); }
@@ -174,12 +175,26 @@ public class TasteMemory {
   if(s.countSignal("cuisine", cuisine)<2) return;
   String note = "I like "+cuisine+" food";
   if(preferences.hasNote(ctx.userId(), note)) return;
-  s.pendingPrefConfirm = note;
   String lang = lang(ctx.text), label = rememberLabel(lang);
+  // spec v3 point 7e passive memory: once the student has confirmed one taste this
+  // session, a repeated consistent pattern saves silently — always disclosed, always undoable
+  if(s.prefTrusted) {
+   try { preferences.add(ctx.userId(), note); } catch(RuntimeException ignored) { return; }
+   d.suffix += "\n\n"+say(lang, "Remembered “"+note+"” — you ask for it often. Say “forget "+cuisine+"” any time.",
+    "Dah ingat “"+note+"” — awak kerap tanya. Cakap “lupakan "+cuisine+"” bila-bila masa.",
+    "已记住“"+note+"”——你经常提到。随时说“忘记"+cuisine+"”。");
+   d.action(new TurnResult.Action("undo_pref", undoLabel(lang), note));
+   return;
+  }
+  s.pendingPrefConfirm = note;
   d.suffix += "\n\n"+say(lang, "You've asked for "+cuisine+" more than once — want me to remember “"+note+"”? Tap “"+label+"” (or say no).",
    "Awak dah tanya pasal "+cuisine+" lebih dari sekali — nak saya ingat “"+note+"”? Tekan “"+label+"” (atau cakap tak nak).",
    "你不止一次问到 "+cuisine+"——要我记住“"+note+"”吗？点“"+label+"”（或者说不用）。");
   d.action(new TurnResult.Action("save_pref", label, note));
+ }
+
+ private static String undoLabel(String lang) {
+  return lang.startsWith("ms") ? "Batal" : lang.startsWith("zh") ? "撤销" : "Undo";
  }
 
  private void button(TurnContext ctx, Draft d, String note) {

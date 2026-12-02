@@ -168,12 +168,15 @@ $("code-form").addEventListener("submit", e => {
  const register = codeMode === "register";
  withBusy($("code-submit-btn"), register ? "Creating…" : "Saving…", async () => {
   try {
-   const r = await api(register ? "/auth/register" : "/auth/reset-pin", { method: "POST", body: { studentId, code, pin }, auth: false });
+   const r = await api(register ? "/auth/register" : "/auth/reset-pin", {
+    method: "POST", auth: false,
+    body: register ? { studentId, code, pin, displayName: $("code-name").value.trim() } : { studentId, code, pin },
+   });
    clearInterval(resendTimer); resendTimer = null;
    $("code-send-btn").disabled = false; $("code-send-btn").textContent = "Send code";
    $("signin-id").value = studentId;
    codeMode = null;
-   $("code-input").value = ""; $("code-pin").value = ""; $("code-pin2").value = "";
+   $("code-input").value = ""; $("code-pin").value = ""; $("code-pin2").value = ""; $("code-name").value = "";
    setAuth(r.studentId || studentId, r.token);
    sayBriefly(register ? "Account created — you're signed in. Next time just use your student ID and PIN."
                        : "New PIN saved — you're signed in. Any other devices were signed out.");

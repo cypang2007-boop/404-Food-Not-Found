@@ -3,7 +3,7 @@
 "use strict";
 
 const VIEWS = ["food", "rides", "plan", "tastes"];
-const VIEW_ALIASES = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes" };
+const VIEW_ALIASES = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", "ride-tools": "rides" };
 let currentView = null;
 
 /** Show one section. opts.focus moves keyboard focus to its heading (used for tab clicks). */

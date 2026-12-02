@@ -49,7 +49,21 @@ function renderPlan(r, req) {
  const box = $("plan-result");
  box.replaceChildren();
  const ai = r.aiResult || {};
- // 1. the facts Java checked, with the rides as real cards you can join from here
+ // spec v3 point 3: the AI journey summary comes FIRST — itinerary suggestions inline,
+ // not waiting for the Google Maps link. The facts follow as verification.
+ if (ai.ok && ai.narrative) {
+  const story = el("div", "plan-narrative");
+  story.append(el("h3", "plan-facts-title", "Your journey"), el("p", null, ai.narrative));
+  if (Array.isArray(ai.unresolvedItems) && ai.unresolvedItems.length) {
+   const ul = el("ul", "plan-unresolved");
+   ai.unresolvedItems.forEach(u => ul.append(el("li", null, String(u))));
+   story.append(el("p", "plan-todo", "Still for you to decide:"), ul);
+  }
+  box.append(story);
+ } else {
+  box.append(el("p", "ai-note", ai.message || "The written summary isn't available right now — the verified details below are complete."));
+ }
+ // 2. the facts Java checked, with the rides as real cards you can join from here
  const facts = el("div", "plan-facts");
  facts.append(el("h3", "plan-facts-title", "Checked against our data"));
  const dl = el("dl", "plan-dl");
@@ -90,20 +104,6 @@ function renderPlan(r, req) {
  }
  facts.append(actions);
  box.append(facts);
- // 2. the AI's words about the same facts (never new facts)
- if (mine) return; // the AI summary only knows about rides you could join — it would contradict the line above
- if (ai.ok && ai.narrative) {
-  const story = el("div", "plan-narrative");
-  story.append(el("h3", "plan-facts-title", "In a few words"), el("p", null, ai.narrative));
-  if (Array.isArray(ai.unresolvedItems) && ai.unresolvedItems.length) {
-   const ul = el("ul", "plan-unresolved");
-   ai.unresolvedItems.forEach(u => ul.append(el("li", null, String(u))));
-   story.append(el("p", "plan-todo", "Still for you to decide:"), ul);
-  }
-  box.append(story);
- } else {
-  box.append(el("p", "ai-note", ai.message || "The written summary isn't available right now — the details above are all checked."));
- }
 }
 
 /** One of my active trips to the same area within an hour of this time, or null. */

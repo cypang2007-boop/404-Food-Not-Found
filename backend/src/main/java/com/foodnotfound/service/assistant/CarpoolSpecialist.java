@@ -130,10 +130,19 @@ public class CarpoolSpecialist {
    for(MatchResult m:wider) { String line = line(numbered ? n+1 : 0, m, size, false); facts.append(line).append('\n'); text.append(line).append('\n'); listed[n++] = m.getGroupId(); }
    d.noPick = matches.length==0;
   }
-  if(n==0) text.append("You could create your own group — tap “Create my own group” to prefill the form (nothing is created until you press Create).\n");
+  if(n==0) {
+   // spec v3 point 7b: with no rides at all, proactively offer public transport with a prepared route
+   text.append("You could create your own group — tap “Create my own group” to prefill the form (nothing is created until you press Create).\n");
+   text.append("Or go by train or bus: I've prepared the transit route from campus — real times and fares on the map.\n");
+   String mapsUrl = "https://www.google.com/maps/dir/?api=1&origin="
+    + java.net.URLEncoder.encode("Universiti Malaya", java.nio.charset.StandardCharsets.UTF_8)
+    + "&destination=" + java.net.URLEncoder.encode(dest, java.nio.charset.StandardCharsets.UTF_8)
+    + "&travelmode=transit";
+   d.action(new TurnResult.Action("open_maps", "Transit route to "+dest, mapsUrl));
+  }
   d.fallback = text.toString().trim();
   d.compose(facts.toString(), n==0
-   ? "Say that no open group goes there around that time and that they can create their own group with the button."
+   ? "Say that no open group goes there around that time; they can create their own group with the button, or take public transport with the prepared transit route link."
    : "Tell the student what was found in a friendly way. Keep every ride's place, day, time and seats; refer to rides by place and time (or \"the first one\"), never by an ID. If MATCHES is not empty, say the first one is the best fit and why. "
     + "Mention OTHER TIMES groups only as other times outside their window. "+END_AFTER_LIST);
   d.maxWords = 120;
@@ -224,12 +233,18 @@ public class CarpoolSpecialist {
   String lang = langCode(ctx.text);
   String dayL = WhenParser.dayLabel(dep.toLocalDate());
   if(n==0) {
-   d.fallback = pick(lang, "No open groups to areas next to "+dest+names+" on "+dayL+" either. You could start your own ride — others going your way can join it.",
-    "Tiada juga kumpulan ke kawasan berdekatan "+dest+names+" pada "+dayL+". Awak boleh mulakan perjalanan sendiri — orang lain yang sehala boleh join.",
-    dayL+"去 "+dest+" 附近地区"+names+"的行程也没有。你可以自己发起，同路的人可以加入。");
+   // spec v3 point 7b: proactively offer public transport with a route link, not just "start your own"
+   String mapsUrl = "https://www.google.com/maps/dir/?api=1&origin="
+    + java.net.URLEncoder.encode("Universiti Malaya", java.nio.charset.StandardCharsets.UTF_8)
+    + "&destination=" + java.net.URLEncoder.encode(dest, java.nio.charset.StandardCharsets.UTF_8)
+    + "&travelmode=transit";
+   d.fallback = pick(lang, "No open groups to "+dest+names+" on "+dayL+" yet. Two ways forward: start your own ride (others going your way can join), or take public transport — I've prepared the route from campus, with real times and fares on the map.",
+    "Tiada kumpulan ke "+dest+names+" pada "+dayL+" lagi. Dua pilihan: mulakan perjalanan sendiri (orang lain boleh join), atau naik pengangkutan awam — saya dah sediakan laluan dari kampus; masa dan tambang sebenar ada di peta.",
+    dayL+"去 "+dest+names+" 的行程还没有。两个选择：自己发起行程（同路的人可以加入），或者搭公共交通——我已经准备好从校园出发的路线；实际时间和车费在地图上。");
    d.listed = new String[0];
    d.suggestions = new String[]{"Start my own ride", "Who's going out tonight?"};
    d.action(new TurnResult.Action("fill_carpool", "Create my own group", fillValue(dest, TimeUtil.minutes(dep), ctx.slots())));
+   d.action(new TurnResult.Action("open_maps", "Transit route to "+dest, mapsUrl));
    return d;
   }
   StringBuilder b = new StringBuilder(pick(lang,

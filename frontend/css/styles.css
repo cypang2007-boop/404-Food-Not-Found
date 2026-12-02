@@ -681,3 +681,23 @@ html.is-signed-in #welcome-strip{display:none}
 .craving-form input{flex:1;min-width:0}
 .craving-chips{display:flex;flex-wrap:wrap;gap:var(--s2);justify-content:center}
 .craving-chips .chip{background:var(--surface);border:1px solid var(--line)}
+
+
+/* ---------- spec v3: settings dialog + dark theme ---------- */
+.settings-inner{max-width:560px}
+.settings-form .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+.check-label{display:flex;gap:8px;align-items:center;font-size:.85rem;font-weight:500}
+.check-label input{width:auto;min-height:0}
+.me-menu-links{display:grid;gap:6px;margin:8px 0}
+.changepin-form .grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+.changepin-form h3{margin:0 0 var(--s2)}
+
+/* dark theme tokens — one attribute flips the palette */
+[data-theme="dark"]{
+ --surface:#1c2228; --paper:#232a31; --line:#39434c; --ink:#e8ecef; --muted:#9aa7b1;
+ --soft:#2a323a; --teal:#3fb6ba; --warn:#e0b34a; --warn-soft:#3a3220;
+}
+[data-theme="dark"] input,[data-theme="dark"] select,[data-theme="dark"] textarea{background:#1a2026;color:var(--ink);border-color:var(--line)}
+[data-theme="dark"] .button{background:var(--teal);color:#08292b}
+[data-theme="dark"] .button.outline,[data-theme="dark"] .button.quiet{background:transparent;color:var(--teal)}
+[data-theme="dark"] .panel,[data-theme="dark"] .chip{background:var(--paper)}

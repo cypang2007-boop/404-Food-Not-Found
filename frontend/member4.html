@@ -9,7 +9,7 @@
  <script>
   /* first paint before the app scripts load: the right view, signed-in layout and last-known heights (no layout jump) */
   (function () {
-   var d = document.documentElement, views = /^(food|rides|plan|tastes)$/, alias = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes" };
+   var d = document.documentElement, views = /^(food|rides|plan|tastes)$/, alias = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", "ride-tools": "rides", account: "food" };
    function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
    var v = location.hash.slice(1); v = alias[v] || v;
    if (!views.test(v)) v = get("fnf_view");
@@ -61,6 +61,10 @@
     <div id="me-menu" class="me-menu" role="group" aria-label="Your account" hidden>
      <p class="me-menu-who">Signed in as <strong id="me-menu-id" class="board-font"></strong></p>
      <p class="me-menu-note">UM student ID, checked with a code sent to your siswamail.</p>
+     <div class="me-menu-links">
+      <button id="settings-btn" class="button small outline" type="button">⚙ Settings</button>
+      <button id="change-pin-btn" class="button small outline" type="button">Change PIN</button>
+     </div>
      <button id="signout-btn" class="button outline" type="button">Sign out</button>
     </div>
    </div>
@@ -94,6 +98,9 @@
     <div id="code-step2" class="code-step2" hidden>
      <label for="code-input">Code from email
       <input id="code-input" name="one-time-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="6 digits">
+     </label>
+     <label for="code-name">Your name <span class="muted">(what others see)</span>
+      <input id="code-name" maxlength="30" autocomplete="name" placeholder="e.g. Wei Bin">
      </label>
      <label for="code-pin"><span id="code-pin-label">Choose a 6-digit PIN</span>
       <input id="code-pin" name="new-password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" placeholder="6 digits">
@@ -432,6 +439,77 @@
   <button id="tabbar-ask" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="tabbar-dot" class="assistant-dot" hidden></span></button>
  </nav>
 
+ <!-- ===================== Settings (spec v3 points 5/6/9) ===================== -->
+ <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-title">
+  <div class="sheet-inner settings-inner">
+   <div class="sheet-head">
+    <div>
+     <h2 id="settings-title">Settings</h2>
+     <p>Your details, who can see them, and how the app looks. IC and contact stay private to you.</p>
+    </div>
+    <button id="settings-close" class="icon-btn" type="button" aria-label="Close settings">✕</button>
+   </div>
+   <form id="settings-form" class="settings-form" novalidate>
+    <fieldset class="plain-fieldset">
+     <legend class="sr-only">Your details</legend>
+     <div class="grid2">
+      <label>Display name<input id="st-name" maxlength="30" placeholder="e.g. Wei Bin"></label>
+      <label>Student ID<input id="st-id" disabled></label>
+     </div>
+     <div class="grid2">
+      <label>Faculty<input id="st-faculty" maxlength="120" placeholder="e.g. Engineering"></label>
+      <label>Course<input id="st-course" maxlength="120" placeholder="e.g. Computer Science"></label>
+     </div>
+     <div class="grid2">
+      <label>Residence
+       <select id="st-residence">
+        <option value="">Choose…</option>
+        <option>KK1</option><option>KK2</option><option>KK3</option><option>KK4</option>
+        <option>KK5</option><option>KK6</option><option>KK7</option><option>KK8</option>
+        <option>KK9</option><option>KK10</option><option>KK11</option><option>KK12</option>
+        <option>Live outside campus</option>
+       </select>
+      </label>
+      <label>Do you have a car?
+       <select id="st-hasCar"><option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option></select>
+      </label>
+     </div>
+     <div class="grid2" id="st-car-block" hidden>
+      <label>Car model<input id="st-carModel" maxlength="120" placeholder="e.g. Myvi"></label>
+      <label>Car plate<input id="st-carPlate" maxlength="120" placeholder="e.g. WXY 1234"></label>
+     </div>
+     <label class="check-label"><input id="st-carShare" type="checkbox"> Share my car plate with groups I join (off = nobody sees it)</label>
+     <div class="grid2">
+      <label>Contact number <span class="muted">(private)</span><input id="st-contact" maxlength="120" inputmode="tel" placeholder="e.g. 012-3456789"></label>
+      <label>IC number <span class="muted">(private)</span><input id="st-ic" maxlength="120" placeholder="e.g. 123456-78-9012"></label>
+     </div>
+     <label>Siswa email<input id="st-email" maxlength="120" placeholder="auto from student ID, editable"></label>
+     <label>Avatar <input id="st-avatar" maxlength="120" placeholder="an emoji or short text, e.g. 🌶️"></label>
+     <label>Theme
+      <select id="st-theme"><option value="light">Light</option><option value="dark">Dark</option></select>
+     </label>
+    </fieldset>
+    <p id="settings-status" class="status" role="status" aria-live="polite"></p>
+    <div class="sheet-actions">
+     <button id="settings-cancel" class="button quiet" type="button">Cancel</button>
+     <button id="settings-save" class="button" type="submit">Save settings</button>
+    </div>
+   </form>
+   <form id="changepin-form" class="changepin-form" novalidate hidden>
+    <h3>Change your PIN</h3>
+    <div class="grid2">
+     <label>Current PIN<input id="cp-old" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required></label>
+     <label>New PIN<input id="cp-new" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required></label>
+    </div>
+    <p id="changepin-status" class="status" role="status" aria-live="polite"></p>
+    <div class="sheet-actions">
+     <button id="changepin-back" class="button quiet" type="button">← Back</button>
+     <button id="changepin-save" class="button" type="submit">Change PIN</button>
+    </div>
+   </form>
+  </div>
+ </dialog>
+
  <datalist id="area-list"></datalist>
  <datalist id="pickup-list"></datalist>
  <datalist id="cuisine-list">
@@ -450,5 +528,6 @@
  <script src="js/plan.js" defer></script>
  <script src="js/prefs.js" defer></script>
  <script src="js/assistant.js" defer></script>
+ <script src="js/settings.js" defer></script>
  <script src="js/app.js" defer></script>
 </body></html>

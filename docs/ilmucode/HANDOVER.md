@@ -230,6 +230,26 @@ Staging wrote 112 registry and destination zone rows, 2,248 assignments and 2,24
 
 Owner review is pending for token \`c00b92a573e3\` and waiver \`MISSING_USED_RELATION:relation/14659148\`. The evidence level is bound to the token. Walking access is not verified. Road checks use mapped centre-lines.
 
+### Price reference overlay staging checkpoint — 2 Dec 2026
+
+On `feature/restaurant` at `14ac0ad`, the offline overlay verified the owner’s geo receipt `c00b92a573e3` and every approved geo staged hash. It checked all 1,034 draft records against the original team-lead files (925 merged and 109 update) and found zero mismatches. The input archive contains seven byte-identical copies with SHA-256 checksums.
+
+Staged 997 reference prices and held 37 rows (33 HOLD_DO_NOT_DISPLAY, one NO_URL, three OTHER_BRANCH). The remaining 1,214 restaurants had no classified price. Applied codes were REF_DIRECTORY_BRACKET 384, REF_DELIVERY_MENU 233, REF_SPEND_PER_PERSON 160, REF_DINE_IN_MENU_SAMPLE 157, REF_DRINK_DESSERT_BAKERY 50 and REF_BRAND_MENU 13. The candidate keeps the approved geo zones, original schema and PX on all 2,248 rows. Only six price columns differ from the geo candidate. priceCheckedAt records the research date.
+
+The real RestaurantFileManager loaded 2,248 rows with zero skipped and 997 priced from the isolated JUnit copy. Python passed 159 tests (137 collection, 22 integration), Node passed 3 and Maven passed 304 with two unrelated opt-in skips. All 55 data file paths and hashes matched before and after. restaurants.txt kept SHA-256 b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00. The nine geo bundle files and the receipt were also unchanged.
+
+See [Price reference overlay](../integration/PRICE_OVERLAY.md) for the command and review artifacts. The price candidate in `collection_work/teamlead/2026-12-02/staging/price/` has SHA-256 a297c542965e2ae9b5b4de5c4c5c3f2298e290397a7cc3692dadbf273e607ea0. It remains staged for review.
+
+### Integration bundle validation checkpoint — 2 Dec 2026
+
+On feature/restaurant at 14ac0ad, all nine staging gates passed. The final candidate keeps the 2,248 baseline IDs in order and retains 112 approved destination zones, with zero Z99 outlets. It includes 997 reference prices and 1,251 unpriced rows, of which 37 were held and 1,214 had no classification. The owner-approved Z007 waiver agrees with the boundary exception and is preserved in the confirmation manifest.
+
+The isolated Java smoke loaded 2,248 restaurants with zero skips and 112 destinations excluding Z99. All 997 reference rows gave UNKNOWN for P1–P5 band matching and strict budget evaluation. The full rerun reproduced the validation, diff and confirmation manifest hashes. Validation report SHA-256 is 232d8dea646675cd67d4aad98fa3a9e6c9e2d04272baa3c7b79432a13da2d090.
+
+Python passed 161 tests (137 collection and 24 integration), Node passed 3, and offline Maven passed 304 with two opt-in skips. All 55 protected paths and hashes matched before and after. restaurants.txt SHA-256 remained b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00.
+
+The [integration bundle guide](../integration/INTEGRATION_BUNDLE.md) describes owner review. Token 322ba5468a03 is pending owner approval. The bundle remains in staging.
+
 ## 3. Known issues
 
 
@@ -259,3 +279,10 @@ Owner review is pending for token \`c00b92a573e3\` and waiver \`MISSING_USED_REL
 ## 5. How to update this file
 
 After each ILMUCode run: set the phase row, paste the real test count and exit code, the acceptance results, the SHA-256 table result, and any new known issue. Keep only current numbers here; do not copy them into the framework or `AGENTS.md`.
+
+
+### Search display checkpoint — 2 Dec 2026
+
+On feature/restaurant at 14ac0ad, search cards now resolve zone names from the loaded destination zones. Z99 has a blank display name and an unrecognized zone ID displays as written. Search results label stored reference prices as approximations and expose priceIsReference for the frontend. Existing enrichment pricing, price bands, strict budget evaluation and ranking keep their previous behavior. The frontend currently uses priceRange and destinationArea in food.js and does not yet consume the new display fields.
+
+One offline Maven suite with reference.staging enabled passed 308 tests with three other opt-in tests skipped (exit 0). The real staged run loaded 2,248 restaurants with zero skips and checked all 997 reference labels and PX bands. All 55 data paths and hashes matched before and after. restaurants.txt SHA-256 remained b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00.

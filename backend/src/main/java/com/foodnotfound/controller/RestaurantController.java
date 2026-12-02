@@ -228,11 +228,16 @@ public class RestaurantController {
         if (file.exists() && file.canRead()) {
             try (BufferedReader r = new BufferedReader(new FileReader(file))) {
                 String line;
-                while ((line = r.readLine()) != null && n < found.length) {
+                while ((line = r.readLine()) != null) {
                     line = line.trim();
                     if (line.startsWith("ZONE|")) {
                         String[] f = line.split("\\|", -1);
                         if (f.length >= 3) {
+                            if (n == found.length) {
+                                String[][] larger = new String[found.length * 2][];
+                                System.arraycopy(found, 0, larger, 0, n);
+                                found = larger;
+                            }
                             found[n++] = f;
                         }
                     }

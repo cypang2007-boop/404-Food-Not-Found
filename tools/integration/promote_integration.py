@@ -191,9 +191,9 @@ def checked_sources(work, inputs):
     return payload
 
 
-def put(dataset, name, body):
+def put(dataset, name, body, *, allowed=TARGETS):
     """Atomically replace one existing, allowlisted data file on the same volume."""
-    require(name in TARGETS and dataset.name == 'data' and dataset.resolve() == dataset, 'Invalid promotion target')
+    require(name in allowed and Path(name).name == name and dataset.name == 'data' and dataset.resolve() == dataset, 'Invalid promotion target')
     path = dataset / name
     integration.safe_file(path)
     mode = stat.S_IMODE(path.stat().st_mode)
@@ -402,12 +402,12 @@ def dry_run(work=WORK, root=ROOT):
         require(after == before, 'Protected dataset changed during dry run')
 
 
-def mark_rollback(root):
+def mark_rollback(root, *, tag=TAG):
     head = git(root, 'rev-parse', 'HEAD')
-    if git(root, 'tag', '--list', TAG):
-        require(git(root, 'rev-list', '-n', '1', TAG) == head, f'Existing {TAG} tag points to another commit')
+    if git(root, 'tag', '--list', tag):
+        require(git(root, 'rev-list', '-n', '1', tag) == head, f'Existing {tag} tag points to another commit')
     else:
-        git(root, 'tag', TAG, head)
+        git(root, 'tag', tag, head)
     return head
 
 

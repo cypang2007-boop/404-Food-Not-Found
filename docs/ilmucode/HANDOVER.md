@@ -312,3 +312,24 @@ py -3.11 -B tools/integration/promote_integration.py --apply --reviewer "<name>"
 ~~~
 
 This checkpoint performed only the dry run and offline tests. No production data, production Java or promotion tooling was edited. No staging, tag, commit or push was performed.
+
+
+### Post-promotion verification — 2 Dec 2026
+
+Promotion commit `41871fc` set the protected `data/restaurants.txt` SHA-256 to `a297c542965e2ae9b5b4de5c4c5c3f2298e290397a7cc3692dadbf273e607ea0`. The pre-integration baseline is `b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00`, with Git tag `pre-integration-promotion` and backups in `collection_work/teamlead/2026-12-02/promotion/backup/`. The promotion copied zone IDs for 2,248 restaurants, 997 `REF_*` price estimates, and 112 destination zones. Cluster assignments, the zone registry, zone assignments, and boundaries remain in staging. The geo, price, and promotion tools are one-shot against the pre-integration baseline and refuse to rerun against the promoted data. Reference prices are unverified and supply no evidence for price bands or strict budget. Walking access is unverified.
+
+
+### R01148 enrichment promotion rehearsal — 2 Dec 2026
+
+On feature/restaurant at 41871fc, the read-only rehearsal revalidated owner batch cd9fa7e6bb56 and reproduced the six staging artifacts byte for byte. Both append targets failed the exact-header requirement. Their schema versions and column headers match, but staging uses source=working_sheet_import and live data uses source=Member 2 enrichment. No owner token was issued. The diagnostic appends ran only in an external, disposable copy.
+
+Java loaded 2,248 restaurants with zero skipped, 154 approved items and one profile. R01148 had 26 eligible MAIN rows, listed RM36–258, P4/P5 and a payable estimate of RM39.60–283.80 with PARTIAL charge certainty and payableFormulaVerified=false. RM40, RM60, RM100 and RM200 yielded 1, 8, 12 and 21 affordable MAIN rows out of 26. The first three were LIMITED_MATCH and RM200 was STRONG_MATCH. Strict search returned these as unconfirmed alternatives because taxes remain unconfirmed. The stored R01148 reference of RM80–160 supplied no evidence. All 997 reference-only evaluations returned UNKNOWN, as did the other 996 REF outlets with the menu joined.
+
+The copied-data Maven suite ran 312 tests (307 passed, one failed, four opt-in skips). EnrichmentEndpointTest.datasetInfoCarriesEnrichmentCoverage expects zero price items and observed 154. No existing Java tests were edited. Python passed 174 tests (143 collection, 31 integration), including six synthetic promotion tests, and Node passed three. All 55 protected paths and hashes matched the before/after audit. No live apply, tag, commit or push occurred. See the [promotion guide](../collection/PROMOTION.md) and local R01148 plan for the blocked gates and proposed hashes.
+
+
+### R01148 promotion rehearsal cleared — 2 Dec 2026
+
+The R01148 dry run passed all required gates on feature/restaurant at 41871fc. Promotion compares schema name/version and columns, ignores the source value and preserves both live schema lines. The dataset coverage test now derives item and profile counts from the configured files. Maven passed 307 tests against current data (311 total, four skips) and 308 against the simulated append (312 total, four skips), with zero failures in either run. All eight promotion fixtures passed.
+
+The pilot still loaded 154 items and one profile, with 26 eligible MAIN dishes, listed RM36–258, P4/P5 and payable RM39.60–283.80 with partial charge certainty. RM40/RM60/RM100/RM200 yielded 1/8/12/21 of 26 as unconfirmed alternatives. All 997 reference-only rows remained UNKNOWN. All 55 data paths and hashes matched before and after. The dry run issued token 54be90ae6f89. No live apply, tag, commit or push occurred.

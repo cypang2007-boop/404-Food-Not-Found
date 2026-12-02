@@ -2,10 +2,14 @@ package com.foodnotfound;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 import org.junit.jupiter.api.io.TempDir;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -31,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Enrichment foundation endpoint tests: the detail endpoint returns an
  * enrichment block (UNKNOWN everywhere for an outlet with no rows),
  * /api/price-bands returns 6 rows, and /api/dataset/info carries the
- * enrichment coverage counts (all 0 with empty files).
+ * enrichment coverage counts from the configured data files.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -39,6 +43,9 @@ class EnrichmentEndpointTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Value("${app.data-dir:../data}")
+    private String dataDir;
 
     @Test
     void detailReturnsEnrichmentBlockAllUnknown() throws Exception {
@@ -69,10 +76,12 @@ class EnrichmentEndpointTest {
 
     @Test
     void datasetInfoCarriesEnrichmentCoverage() throws Exception {
+        int expectedItems = countDataRows("price_items.txt");
+        int expectedProfiles = countDataRows("price_profile.txt");
         mockMvc.perform(get("/api/dataset/info"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.enrichmentPriceItems").value(0))
-                .andExpect(jsonPath("$.enrichmentPriceProfiles").value(0))
+                .andExpect(jsonPath("$.enrichmentPriceItems").value(expectedItems))
+                .andExpect(jsonPath("$.enrichmentPriceProfiles").value(expectedProfiles))
                 .andExpect(jsonPath("$.enrichmentHalalRows").value(0))
                 .andExpect(jsonPath("$.enrichmentMenuAssets").value(0))
                 .andExpect(jsonPath("$.enrichmentStorefrontPhotos").value(0))
@@ -80,6 +89,23 @@ class EnrichmentEndpointTest {
                 .andExpect(jsonPath("$.enrichmentMenuRanges").value(0))
                 .andExpect(jsonPath("$.enrichmentOrphans").value(0))
                 .andExpect(jsonPath("$.enrichmentPriceConflicts").value(0));
+    }
+
+    /**
+     * Precondition: the configured file has a schema and a column header.
+     * Postcondition: returns the number of rows after the two headers.
+     */
+    private int countDataRows(String name) throws IOException {
+        try (BufferedReader reader = Files.newBufferedReader(Path.of(dataDir, name))) {
+            assertNotNull(reader.readLine(), name + " schema");
+            assertNotNull(reader.readLine(), name + " column header");
+            int count = 0;
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.isBlank() && !line.startsWith("#")) count++;
+            }
+            return count;
+        }
     }
 
     @Test

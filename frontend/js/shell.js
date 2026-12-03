@@ -76,15 +76,22 @@ async function fetchMyProfile() {
   const name = me.displayName || "";
   $("signed-in-id").textContent = name || me.studentId || "";
   $("me-menu-id").textContent = name ? name + " (" + me.studentId + ")" : (me.studentId || "");
-  if (name) $("me-avatar").textContent = name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
-  const s = await api("/auth/settings", {}) || {};
-  const file = (s.settings || {}).avatar || "";
-  const m = file.match(/^(\d{8})\.(jpg|png|webp|gif)$/);
-  if (m && m[1] === me.studentId) {
-   const img = document.createElement("img");
-   img.src = API + "/avatars/" + file; img.alt = ""; img.className = "avatar-img";
-   const holder = $("me-avatar");
-   holder.replaceChildren(img); holder.style.background = "none";
+  // image FIRST (when uploaded it wins), initials only as the fallback
+  let placed = false;
+  try {
+   const s = await api("/auth/settings", {}) || {};
+   const file = (s.settings || {}).avatar || "";
+   const m = file.match(/^(\d{8})\.(jpg|png|webp|gif)$/);
+   if (m && m[1] === me.studentId) {
+    const img = document.createElement("img");
+    img.src = API + "/avatars/" + file + "?v=" + Date.now(); img.alt = ""; img.className = "avatar-img";
+    const holder = $("me-avatar");
+    holder.replaceChildren(img); holder.style.background = "none";
+    placed = true;
+   }
+  } catch (e) { /* settings need auth; fall back to initials */ }
+  if (!placed && name) {
+   $("me-avatar").textContent = name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
   }
  } catch (err) { /* signed out mid-flight; ignore */ }
 }

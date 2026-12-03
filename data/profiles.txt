@@ -1,1 +1,1 @@
-26005281|faculty=FSKTM;course=Artificial Intelligence;residence=KK8;hasCar=no;carModel=;carPlate=;carShare=yes;contact=0138919131;ic=070412011149;email=26005281@siswa.um.edu.my;avatar=;theme=light;
+26005281|faculty=FSKTM;course=Artificial Intelligence;residence=KK8;hasCar=no;carModel=;carPlate=;carShare=yes;contact=0138919131;ic=070412011149;email=26005281@siswa.um.edu.my;avatar=;theme=dark;

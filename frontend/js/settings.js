@@ -22,6 +22,12 @@ function openSettings() {
   $("settings-form").hidden = false;
   dlg.showModal();
   loadSettings();
+  // token might still be warming up right after sign-in (the 401 'Please sign in…' flash):
+  // one retry after the auth event settles
+  document.addEventListener("fnf:auth", function once() {
+    document.removeEventListener("fnf:auth", once);
+    if (currentUser() && !$("settings-dialog").hidden) loadSettings();
+  });
 }
 function closeSettings() { $("settings-dialog").close(); }
 
@@ -151,9 +157,13 @@ $("st-avatar-file").addEventListener("change", async e => {
       throw new Error(msg);
     }
     const r = await res.json();
-    // store the file name in the settings (saved with the form)
     $("st-avatar").value = r.avatar || "";
-    say(st, "Avatar uploaded — press Save settings to keep it.", "ok");
+    // persist immediately — the avatar shouldn't require a second Save press to show up
+    try {
+      await api("/auth/settings", { method: "PUT", body: { settings: { avatar: r.avatar || "" } } });
+      say(st, "Avatar saved.", "ok");
+      if (typeof renderShellAuth === "function") renderShellAuth();   // chip picks up the image now
+    } catch (e2) { say(st, "Uploaded, but saving failed: " + e2.message, "error"); }
   } catch (err) {
     say(st, err.message, "error");
     $("st-avatar-img").replaceChildren();

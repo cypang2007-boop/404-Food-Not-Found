@@ -478,7 +478,7 @@ form.taste-edit{display:grid;gap:var(--s2)}
  .trips-col{position:static}
 }
 @media (max-width:860px){
- .trips-col{order:-1}   /* board first on phones; on tablets/desktop the board already fills the row above */
+ /* phones: the board (main content) comes FIRST; your trips follow below it */
  .chat-panel{position:fixed;inset:0;z-index:90;height:auto;border-radius:0;border:0}
  .plan-layout,.tastes-layout{grid-template-columns:minmax(0,1fr)}
  .taste-profile{position:static;order:-1}

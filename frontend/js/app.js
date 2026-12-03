@@ -33,6 +33,7 @@ api("/restaurants/cuisines").then(cuisines => {
 
 function collectFoodFilters() {
  return {
+  keyword: $("name-search")?.value.trim() || null, // name search: matches name, address, cuisine and area
   cuisine: $("cuisine")?.value.trim() || null,
   area: $("area-filter")?.value.trim() || null,
   minBudget: $("budget-min")?.value ? Number($("budget-min").value) : null,
@@ -43,7 +44,9 @@ function collectFoodFilters() {
  };
 }
 
+let foodSearchSeq = 0;
 async function runRestaurantSearch(extraQuery) {
+ const seq = ++foodSearchSeq; // typing fires several searches: only the newest one may draw
  const btn = $("search-form")?.querySelector('button[type="submit"]');
  await withBusy(btn, "Searching…", async () => {
   say($("search-status"), "Searching off-campus spots within 10 km of UM…");
@@ -51,6 +54,7 @@ async function runRestaurantSearch(extraQuery) {
   if (extraQuery) body.query = extraQuery;
   try {
    const res = await api("/restaurants/search", { method: "POST", body }) || {};
+   if (seq !== foodSearchSeq) return;
    const exact = Array.isArray(res.exactMatches) ? res.exactMatches : [];
    const near = [].concat(Array.isArray(res.closeMatches) ? res.closeMatches : [],
     Array.isArray(res.alternatives) ? res.alternatives : []);
@@ -60,7 +64,8 @@ async function runRestaurantSearch(extraQuery) {
    box.replaceChildren();
    if (list.length === 0) {
     const empty = el("div", "list-empty");
-    empty.append(el("p", null, "No restaurants matched. Try a broader search or reset your filters."));
+    empty.append(el("p", null, body.keyword ? `No restaurant called "${body.keyword}" with these filters. Check the spelling, or reset the filters.`
+     : "No restaurants matched. Try a broader search or reset your filters."));
     const reset = el("button", "button small outline", "Reset filters");
     reset.type = "button";
     reset.addEventListener("click", resetFoodFilters);
@@ -95,7 +100,7 @@ async function runRestaurantSearch(extraQuery) {
    renderNext();
    say($("search-status"), relaxed
     ? `Showing ${list.length} alternative spot(s). Exact filters didn't match — check each card's price and rating.`
-    : `Found ${exact.length} off-campus restaurant(s) within ${body.radiusKm || 10} km of UM`
+    : `Found ${exact.length} off-campus restaurant(s)${body.keyword ? ` matching "${body.keyword}"` : ""} within ${body.radiusKm || 10} km of UM`
       + (list.length > exact.length ? `, plus ${list.length - exact.length} near miss(es).` : "."));
   } catch (err) {
    say($("search-status"), `Couldn't load restaurants: ${err.message}`, "error");
@@ -105,6 +110,7 @@ async function runRestaurantSearch(extraQuery) {
 
 function resetFoodFilters() {
  $("search-form").reset();
+ if ($("name-search")) $("name-search").value = "";
  if ($("craving-input")) $("craving-input").value = "";
  if ($("radius")) $("radius").value = "10";
  runRestaurantSearch();
@@ -115,6 +121,19 @@ $("search-form").addEventListener("submit", e => {
  foodAutoLoaded = true;
  runRestaurantSearch();
 });
+
+// search by name as you type (a short pause first), Enter searches at once, clearing shows everything again
+if ($("name-search")) {
+ let nameTimer = 0;
+ const nameSearchNow = () => { clearTimeout(nameTimer); foodAutoLoaded = true; runRestaurantSearch(); };
+ $("name-search").addEventListener("input", () => {
+  clearTimeout(nameTimer);
+  const v = $("name-search").value.trim();
+  if (v.length === 1) return; // one letter matches almost everything
+  nameTimer = setTimeout(nameSearchNow, 300);
+ });
+ $("name-search").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); nameSearchNow(); } });
+}
 
 if ($("search-reset-btn")) {
  $("search-reset-btn").addEventListener("click", resetFoodFilters);

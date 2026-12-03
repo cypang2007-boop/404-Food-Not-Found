@@ -949,3 +949,8 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .rf-around[hidden]{display:none}
 .plan-form .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
 @media (max-width:540px){.plan-form .grid3{grid-template-columns:1fr 1fr}.plan-form .grid3>label:last-child{grid-column:1/-1}}
+
+/* Food: search by name, a single strip above the results */
+.name-search{position:relative;margin:var(--s3) 0 var(--s2)}
+.name-search-icon{position:absolute;left:14px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--bronze-700);pointer-events:none}
+.name-search input{width:100%;min-height:48px;padding-left:42px;border-radius:var(--r-pill);font-size:var(--t-base)}

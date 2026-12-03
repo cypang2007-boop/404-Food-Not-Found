@@ -56,6 +56,12 @@ public class RoadRouteService {
   return r.length == 0 ? null : r[0];
  }
 
+ /** The cycling route (bike paths and quiet roads where OSM knows them), or null. */
+ public Route bike(double fromLat, double fromLon, double toLat, double toLon) {
+  Route[] r = routes("routed-bike/route/v1/bike", fromLat, fromLon, toLat, toLon, false);
+  return r.length == 0 ? null : r[0];
+ }
+
  private synchronized Route[] routes(String profile, double aLat, double aLon, double bLat, double bLon, boolean alternatives) {
   String key = profile + "|" + fmt(aLat) + "," + fmt(aLon) + "|" + fmt(bLat) + "," + fmt(bLon);
   for(int i = 0; i < CACHE_SIZE; i++) if(key.equals(cacheKeys[i])) return cacheValues[i];

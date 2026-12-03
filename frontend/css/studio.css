@@ -1061,7 +1061,7 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .way-pin-from{background:#1A1816}
 .way-pin-to{background:#A63A1F;font-size:15px}
 /* tabs: three ticket stubs with the headline number on each */
-.way-tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line);background:var(--soft)}
+.way-tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);background:var(--soft)}
 .way-tab{display:grid;gap:2px;justify-items:start;padding:12px 16px 11px;border:0;border-right:1px dashed var(--line-strong);background:none;cursor:pointer;text-align:left;color:var(--ink-2);min-height:56px;position:relative}
 .way-tab:last-child{border-right:0}
 .way-tab-label{font-size:var(--t-sm);font-weight:650}
@@ -1147,3 +1147,25 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 :root[data-theme="dark"] .way-route[aria-pressed="true"]::before{background:#8AB4F8}
 :root[data-theme="dark"] .way-route-facts strong{color:#7FD0A0}
 .way-map path.leaflet-interactive{cursor:pointer}
+
+/* Train timetable card (Rapid KL GTFS), traffic badges on drive routes */
+.way-train{border:1px solid var(--line);border-left:5px solid var(--leg,#3F5D78);border-radius:14px;padding:12px 14px;background:var(--surface);display:grid;gap:8px}
+.way-train-head{margin:0;font-size:var(--t-sm);color:var(--ink-2)}
+.way-train-head strong{color:var(--ink);font-weight:750}
+.way-train-facts{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:var(--t-sm);font-variant-numeric:tabular-nums}
+.way-train-facts dt{color:var(--muted)}
+.way-train-facts dd{margin:0;color:var(--ink);font-weight:600}
+.way-train-src{margin:0;font-size:var(--t-xs);color:var(--muted)}
+.way-train.is-off{border-left-color:var(--bad);background:var(--bad-soft)}
+.way-train.is-off .way-train-facts dd:first-of-type{color:var(--bad)}
+.way-route-tags{grid-column:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.way-route-tags .way-route-tag{grid-column:auto}
+.way-traffic{font-size:var(--t-2xs);font-weight:700;padding:2px 7px;border-radius:var(--r-pill);font-variant-numeric:tabular-nums}
+.way-traffic.is-clear{background:var(--ok-soft);color:var(--ok)}
+.way-traffic.is-slow{background:var(--warn-soft);color:var(--warn)}
+.way-traffic.is-heavy{background:var(--bad-soft);color:var(--bad)}
+@media(max-width:650px){
+ .way-tab{padding:10px 8px 9px}
+ .way-train-facts{grid-template-columns:minmax(0,1fr);gap:0}
+ .way-train-facts dd{margin-bottom:6px}
+}

@@ -1,5 +1,6 @@
-// travel.js — the Plan result: map + three ways there (Carpool · Public transport · Drive), Moovit-style.
-// The numbers are estimates from the server (TravelPlanner). Live times and tracking are handed to the app the
+// travel.js — the Plan result: map + four ways there (Carpool · Public transport · Drive · Bike), Moovit-style.
+// From the server (TravelPlanner): train frequencies from the Rapid KL timetable, drive times with TomTom traffic
+// when a key is set, otherwise estimates. Live times and tracking are handed to the app the
 // student prefers, in their order: UM bus (UM Touch) > Moovit > Lugo > Google Maps; Waze > Google Maps;
 // rides here > SAPU / Drive2U > Grab alone. No location is read or stored here.
 "use strict";
@@ -93,7 +94,7 @@ function pin(kind, text) {
  return L.divIcon({ className: "way-pin-wrap", html: `<span class="way-pin way-pin-${kind}"><b>${text}</b></span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
 }
 
-const ROUTE_BLUE = "#1A73E8", ROUTE_GREY = "#9AA0A6", BUS_GREEN = "#256A3E";
+const ROUTE_BLUE = "#1A73E8", ROUTE_GREY = "#9AA0A6", BUS_GREEN = "#256A3E", BIKE_TEAL = "#00838F";
 let routeLayer = null, mapTravel = null;
 
 function drawTripMap(box, travel) {
@@ -109,14 +110,22 @@ function drawTripMap(box, travel) {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
    + (roadData ? ' · Routes <a href="https://routing.openstreetmap.de/">FOSSGIS/OSRM</a>' : "")
+   + (travel.drive && travel.drive.traffic ? ' · Traffic <a href="https://www.tomtom.com/">TomTom</a>' : "")
  }).addTo(tripMap);
  if (travel.dropoff) {
   L.circle([travel.dropoff.lat, travel.dropoff.lon], { radius: 300, color: "#A8834F", weight: 1.5, fillColor: "#A8834F", fillOpacity: .12, dashArray: "4 4" })
    .bindTooltip("Shared drop-off: places within about a 300 m walk", { sticky: true }).addTo(tripMap);
  }
- L.marker(from, { icon: pin("from", "UM"), keyboard: false, zIndexOffset: 500 }).bindTooltip(travel.from.name, { direction: "top", offset: [0, -30] }).addTo(tripMap);
- L.marker(to, { icon: pin("to", "🍽"), keyboard: false, zIndexOffset: 500 }).bindTooltip(travel.to.name, { direction: "top", offset: [0, -30] }).addTo(tripMap);
+ L.marker(from, { icon: pin("from", "UM"), keyboard: false, zIndexOffset: 500 }).bindTooltip(tipText(travel.from.name), { direction: "top", offset: [0, -30] }).addTo(tripMap);
+ L.marker(to, { icon: pin("to", "🍽"), keyboard: false, zIndexOffset: 500 }).bindTooltip(tipText(travel.to.name), { direction: "top", offset: [0, -30] }).addTo(tripMap);
  setTimeout(() => tripMap && tripMap.invalidateSize(), 60); // the panel may have just been laid out
+}
+
+/** Tooltip content as text, never HTML: names come from OSM, GTFS and the routing server. */
+function tipText(text) {
+ const span = document.createElement("span");
+ span.textContent = String(text == null ? "" : text);
+ return span;
 }
 
 const latlngs = (lats, lons) => lats.map((la, i) => [la, lons[i]]);
@@ -128,7 +137,7 @@ function routeLine(group, pts, color, opts) {
  const line = L.polyline(pts, { color, weight: w, opacity: opts.faded ? .75 : 1, lineJoin: "round", lineCap: "round",
   dashArray: opts.dashed ? "1 10" : null, interactive: !!opts.onClick });
  if (opts.onClick) line.on("click", opts.onClick);
- if (opts.tip) line.bindTooltip(opts.tip, { sticky: true });
+ if (opts.tip) line.bindTooltip(tipText(opts.tip), { sticky: true });
  return line.addTo(group);
 }
 
@@ -142,7 +151,15 @@ function showRoute(mode, selected) {
  const bounds = L.latLngBounds([from, to]);
  const routes = travel.drive && travel.drive.routes ? travel.drive.routes : [];
  const t = travel.transit;
- if ((mode === "drive" || mode === "carpool") && routes.length) {
+ if (mode === "bike" && travel.cycle && travel.cycle.lats) {
+  const pts = latlngs(travel.cycle.lats, travel.cycle.lons);
+  routeLine(routeLayer, pts, BIKE_TEAL, { weight: 6, tip: `Cycling · ${travel.cycle.km} km` });
+  pts.forEach(p => bounds.extend(p));
+ } else if (mode === "bike" && routes.length) { // motorbike only: the driving roads
+  const pts = latlngs(routes[0].lats, routes[0].lons);
+  routeLine(routeLayer, pts, BIKE_TEAL, { weight: 6 });
+  pts.forEach(p => bounds.extend(p));
+ } else if ((mode === "drive" || mode === "carpool") && routes.length) {
   const pick = mode === "drive" ? (selected || 0) : 0;
   routes.forEach((r, i) => { // alternatives first, so the chosen one sits on top
    if (i === pick || (mode === "carpool")) return;
@@ -169,7 +186,7 @@ function showRoute(mode, selected) {
  }
  if (mode === "transit" && t && t.stationLat != null) {
   L.circleMarker([t.stationLat, t.stationLon], { radius: 7, color: "#fff", weight: 3, fillColor: t.lineColor || "#3F5D78", fillOpacity: 1 })
-   .bindTooltip(`${t.stationName} · ${t.lineName}`, { direction: "top", offset: [0, -6] }).addTo(routeLayer);
+   .bindTooltip(tipText(`${t.stationName} · ${t.lineName}`), { direction: "top", offset: [0, -6] }).addTo(routeLayer);
   bounds.extend([t.stationLat, t.stationLon]);
  }
  tripMap.fitBounds(bounds, { padding: [34, 34], maxZoom: 16 });
@@ -214,6 +231,24 @@ function legStrip(legs) {
  return strip;
 }
 
+/** The train leg from the Rapid KL timetable: how often, how long, the last train back. Not live. */
+function trainCard(tr) {
+ const box = el("div", "way-train" + (tr.running ? "" : " is-off"));
+ box.style.setProperty("--leg", tr.line === "Kajang Line" ? "#047940" : tr.line === "Kelana Jaya Line" ? "#D50032" : "#3F5D78");
+ const head = el("p", "way-train-head");
+ head.append(el("strong", null, tr.line), el("span", null, tr.towards ? ` towards ${tr.towards}` : ` from ${tr.fromStation}`));
+ box.append(head);
+ const dl = el("dl", "way-train-facts");
+ const row = (k, v) => { if (v) dl.append(el("dt", null, k), el("dd", null, v)); };
+ row("Trains", tr.running ? `every ${tr.everyMin} min around then` : "none at that time");
+ if (tr.rideMin != null) row("On board", `${tr.rideMin} min · ${tr.stops} ${tr.stops === 1 ? "stop" : "stops"}, ${tr.fromStation} to ${tr.toStation}`);
+ row(`At ${tr.fromStation}`, `first ${tr.firstTrain} · last ${tr.lastTrain}`);
+ if (tr.lastBack) row("Last train back", `${tr.lastBack} from ${tr.toStation}`);
+ box.append(dl);
+ box.append(el("p", "way-train-src", `Rapid KL ${tr.dayType} timetable (holidays may differ). Not live: Moovit shows live times.`));
+ return box;
+}
+
 function transitPanel(travel, req, target) {
  const p = el("div", "way-panel");
  const t = travel && travel.transit;
@@ -224,6 +259,7 @@ function transitPanel(travel, req, target) {
  } else head.append(el("strong", "way-big", "Train or bus"));
  p.append(head);
  if (t && t.legs && t.legs.length) p.append(legStrip(t.legs));
+ if (t && t.train) p.append(trainCard(t.train));
  if (t && t.stationName) p.append(el("p", "way-note", `Nearest station to ${target.name}: ${t.stationName} (${t.lineName}), about ${t.walkMeters} m to walk.`));
  else if (t && t.steps && t.steps.length) {
   const ol = el("ol", "way-steps");
@@ -258,7 +294,9 @@ function drivePanel(travel, target) {
  const head = el("div", "way-head");
  if (d) {
   head.append(el("strong", "way-big", `~${range(d.minutesLow, d.minutesHigh)} min`));
-  head.append(el("span", "way-sub", `${d.roadKm} km${d.rushHour ? " · rush hour" : ""} · estimate`));
+  head.append(el("span", "way-sub", d.traffic
+   ? `${d.roadKm} km · ${d.traffic === "live" ? "with traffic right now" : "with the usual traffic then"} (TomTom) · plus parking`
+   : `${d.roadKm} km${d.rushHour ? " · rush hour" : ""} · estimate, no live traffic`));
  } else head.append(el("strong", "way-big", "Drive yourself"));
  p.append(head);
  // Google-Maps-style route choices: tap one (or its grey line on the map) to see it
@@ -275,7 +313,14 @@ function drivePanel(travel, target) {
    const facts = el("span", "way-route-facts");
    facts.append(el("strong", null, `${range(r.minutesLow, r.minutesHigh)} min`), el("span", null, `${r.km} km`));
    b.append(name, facts);
-   if (i === 0) b.append(el("span", "way-route-tag", "Fastest"));
+   const tags = el("span", "way-route-tags");
+   if (i === 0) tags.append(el("span", "way-route-tag", "Fastest"));
+   if (r.trafficMinutes != null) {
+    const jam = r.delayMinutes || 0;
+    tags.append(el("span", "way-traffic " + (jam >= 10 ? "is-heavy" : jam >= 4 ? "is-slow" : "is-clear"),
+     jam > 0 ? `+${jam} min traffic` : "Traffic clear"));
+   }
+   if (tags.childNodes.length) b.append(tags);
    b.addEventListener("click", () => {
     buttons.forEach((x, j) => x.setAttribute("aria-pressed", j === i ? "true" : "false"));
     showRoute("drive", i);
@@ -289,7 +334,33 @@ function drivePanel(travel, target) {
  row.append(extLink("Navigate with Waze", travelLinks.waze(target), "button way-go", `Navigate to ${target.name} with Waze`),
   extLink("Google Maps", travelLinks.googleMaps(target, "driving", travelOrigin(travel)), "button outline", `Drive to ${target.name} with Google Maps`));
  p.append(row);
+ if (d && !d.traffic && d.roadData) p.append(el("p", "way-note", "No live traffic here yet: times are the road time widened for traffic. Waze shows live traffic."));
  if (travel && travel.dropoff) p.append(el("p", "way-note", "Parking is up to you: the shaded circle on the map marks places within a short walk."));
+ return p;
+}
+
+/** Bike tab: cycling (its own route) and motorbike (the driving roads). */
+function bikePanel(travel, target) {
+ const p = el("div", "way-panel");
+ const c = travel && travel.cycle, d = travel && travel.drive;
+ const head = el("div", "way-head");
+ if (c) {
+  head.append(el("strong", "way-big", `~${c.minutes} min`));
+  head.append(el("span", "way-sub", `${c.km} km by bicycle · estimate, without stops`));
+ } else head.append(el("strong", "way-big", "Bicycle or motorbike"));
+ p.append(head);
+ const others = el("div", "way-others");
+ const cyc = el("span", "way-store");
+ cyc.append(el("strong", null, "Cycling"), el("span", "muted", c ? `${c.km} km, about ${c.minutes} min on the route shown` : "Route in Google Maps"),
+  el("span", "way-store-links"));
+ cyc.lastChild.append(extLink("Google Maps", travelLinks.googleMaps(target, "bicycling", travelOrigin(travel)), "way-chip", `Cycle to ${target.name} with Google Maps`));
+ const moto = el("span", "way-store");
+ moto.append(el("strong", null, "Motorbike"), el("span", "muted", d ? `Same roads as a car: ${d.roadKm} km, about ${range(d.minutesLow, d.minutesHigh)} min${d.traffic ? " in traffic" : ""}` : "Same roads as a car"),
+  el("span", "way-store-links"));
+ moto.lastChild.append(extLink("Waze", travelLinks.waze(target), "way-chip", `Ride to ${target.name} with Waze`));
+ others.append(cyc, moto);
+ p.append(others);
+ p.append(el("p", "way-note", "Check the route for busy roads before you go."));
  return p;
 }
 // tapping a grey route on the map picks it in the list
@@ -376,7 +447,8 @@ function renderTravel(box, r, req, options, mine) {
  const defs = [
   { id: "carpool", label: "Carpool", meta: options.length ? `${options.length} going` : bestPrice ? `${bestPrice} each` : "Start one", panel: () => carpoolPanel(options, mine, req, travel) },
   { id: "transit", label: "Public transport", meta: t && t.minutesHigh ? `~${range(t.minutesLow, t.minutesHigh)} min` : "Bus · train", panel: () => transitPanel(travel, req, target) },
-  { id: "drive", label: "Drive", meta: d ? `~${range(d.minutesLow, d.minutesHigh)} min` : "Waze", panel: () => drivePanel(travel, target) }
+  { id: "drive", label: "Drive", meta: d ? `~${range(d.minutesLow, d.minutesHigh)} min${d.traffic === "live" ? " now" : ""}` : "Waze", panel: () => drivePanel(travel, target) },
+  { id: "bike", label: "Bike", meta: travel && travel.cycle ? `~${travel.cycle.minutes} min` : "Cycle · motor", panel: () => bikePanel(travel, target) }
  ];
  const body = el("div", "way-body");
  const buttons = defs.map(def => {
@@ -413,9 +485,12 @@ function renderTravel(box, r, req, options, mine) {
  });
  tabs.append(...buttons);
  card.append(tabs, body);
- card.append(el("p", "way-foot", travel && travel.drive && travel.drive.roadData
-  ? "Routes follow real roads; times are estimates without live traffic. The apps above show live times."
-  : "Times and prices are estimates from our data. The apps above show live times."));
+ const dr = travel && travel.drive;
+ card.append(el("p", "way-foot", dr && dr.traffic
+  ? "Routes follow real roads. Drive times include TomTom traffic; train times come from the Rapid KL timetable; prices are estimates."
+  : dr && dr.roadData
+   ? "Routes follow real roads. Drive times are estimates without live traffic; train times come from the Rapid KL timetable. The apps show live times."
+   : "Times and prices are estimates from our data. The apps above show live times."));
  box.append(card);
  // a ride to the same place first; otherwise public transport (the student's order)
  drawTripMap(mapBox, travel);

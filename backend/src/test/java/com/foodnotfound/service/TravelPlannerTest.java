@@ -167,6 +167,142 @@ class TravelPlannerTest {
   @Override public Route walk(double aLat, double aLon, double bLat, double bLon) {
    return new Route(0.82, 11, null, new double[]{aLat, bLat}, new double[]{aLon, bLon});
   }
+  @Override public Route bike(double aLat, double aLon, double bLat, double bLon) {
+   return new Route(4.6, 17, null, new double[]{aLat, bLat}, new double[]{aLon, bLon});
+  }
+ }
+
+ /** A stand-in for TomTom: answers[i] is its reply for the i-th route asked (null = no answer). */
+ static class FakeTraffic extends com.foodnotfound.api.TrafficService {
+  final Traffic[] answers;
+  int calls = 0;
+  FakeTraffic(Traffic... answers) { super("", false); this.answers = answers; }
+  @Override public boolean isConfigured() { return true; }
+  @Override public Traffic along(double[] lats, double[] lons, LocalDateTime departure, LocalDateTime now) {
+   return calls < answers.length ? answers[calls++] : null;
+  }
+ }
+
+ private TravelPlanner withFakes() {
+  TravelPlanner p = new TravelPlanner(new TransportationManager(), gtfsLoaded(), new DropoffDirectory(restaurants.getAll()), FareEstimate.Rates.DEFAULT);
+  p.setRoads(new FakeRoads());
+  return p;
+ }
+
+ @Test void trafficReordersTheRoutesAndTheFactsSayWhereTheTimeCameFrom() {
+  TravelPlanner p = withFakes();
+  // the 4.3 km highway is jammed (19 min, 9 of them traffic); the 5.1 km road is clear (14 min)
+  p.setTraffic(new FakeTraffic(new com.foodnotfound.api.TrafficService.Traffic(19, 9, 4.3, true),
+   new com.foodnotfound.api.TrafficService.Traffic(14, 1, 5.0, true)));
+  Restaurant r = restaurants.find("R01230");
+  TravelPlanner.TravelOptions o = p.plan(r, "Brickfields", r.getName(), WEEKDAY_6PM);
+  TravelPlanner.Drive d = o.drive();
+  assertEquals("live", d.traffic());
+  assertEquals("Jalan Bangsar", d.routes()[0].via(), "the clear road is now the fastest");
+  assertEquals(14, d.minutesLow());
+  assertEquals(14, d.minutesHigh(), "a TomTom time is one number, not a range");
+  assertEquals(9, d.routes()[1].delayMinutes());
+  String facts = String.join("\n", o.facts());
+  assertTrue(facts.contains("about 14 min with traffic right now"), facts);
+  assertTrue(facts.contains("(TomTom)"));
+  assertNull(TransportGate.check(TravelPlanner.summary(o, null), facts), "the summary only says what the facts say");
+ }
+
+ @Test void aTrafficAnswerForDifferentRoadsIsIgnored() {
+  TravelPlanner p = withFakes();
+  p.setTraffic(new FakeTraffic(new com.foodnotfound.api.TrafficService.Traffic(30, 12, 9.9, false), null));
+  Restaurant r = restaurants.find("R01230");
+  TravelPlanner.Drive d = p.plan(r, "Brickfields", r.getName(), WEEKDAY_6PM).drive();
+  assertNull(d.traffic(), "9.9 km is not our 4.3 km route, and the 2nd route got no answer: estimates stay");
+  assertEquals(8, d.minutesLow());
+  assertNull(d.routes()[0].trafficMinutes());
+ }
+
+ @Test void noTomTomKeyMeansNoTrafficCalls() {
+  var off = new com.foodnotfound.api.TrafficService("", true);
+  assertFalse(off.isConfigured());
+  assertNull(off.along(new double[]{3.1, 3.2}, new double[]{101.6, 101.7}, WEEKDAY_6PM, WEEKDAY_6PM));
+  assertFalse(new com.foodnotfound.api.TrafficService("abc", false).isConfigured(), "routes.online=false keeps tests offline");
+ }
+
+ @Test void tomTomAnswersAreReadAndBadOnesIgnored() {
+  String ok = "{\"formatVersion\":\"0.0.12\",\"routes\":[{\"summary\":{\"lengthInMeters\":4321,\"travelTimeInSeconds\":1130,"
+   + "\"trafficDelayInSeconds\":540,\"departureTime\":\"2026-12-07T18:00:00+08:00\"}}]}";
+  var t = com.foodnotfound.api.TrafficService.parseForTest(ok, true);
+  assertEquals(19, t.minutes());
+  assertEquals(9, t.delayMinutes());
+  assertEquals(4.3, t.km());
+  assertTrue(t.live());
+  assertNull(com.foodnotfound.api.TrafficService.parseForTest("{\"error\":{\"description\":\"Invalid key\"}}", true));
+  assertNull(com.foodnotfound.api.TrafficService.parseForTest("<html>", false));
+  assertNull(com.foodnotfound.api.TrafficService.parseForTest(null, false));
+ }
+
+ @Test void cyclingRouteComesWithTheDistanceAndTime() {
+  Restaurant r = restaurants.find("R01230");
+  TravelPlanner.TravelOptions o = withFakes().plan(r, "Brickfields", r.getName(), SUNDAY_2PM);
+  assertEquals(4.6, o.cycle().km());
+  assertEquals(17, o.cycle().minutes());
+  assertTrue(String.join(" ", o.facts()).contains("Cycling: about 4.6 km, about 17 min"));
+  assertNull(planner.plan(r, "Brickfields", r.getName(), SUNDAY_2PM).cycle(), "no road server, no cycling route");
+ }
+
+ // ---------- the Rapid KL timetable (data/gtfs/rail.zip) ----------
+ private static RailTimetable timetable() {
+  RailTimetable t = new RailTimetable();
+  t.load();
+  assertTrue(t.isLoaded(), "rail.zip has frequencies.txt and stop_times.txt");
+  return t;
+ }
+
+ @Test void theTimetableKnowsHowOftenTrainsRunAndHowLongTheRideIs() {
+  RailTimetable t = timetable();
+  // LRT Universiti (KJ19) to Bangsar (KJ16), Monday
+  // windows start at the end of the line (Putra Heights); Universiti is about 45 min down the line
+  RailTimetable.Ride rush = t.ride("KJ19", "KJ16", LocalDateTime.of(2026, 12, 7, 8, 30));
+  assertTrue(rush.running());
+  assertEquals(4, rush.everyMin(), "every 240 s from 7 to 9 am at the end of the line");
+  assertEquals(7, t.ride("KJ19", "KJ16", LocalDateTime.of(2026, 12, 7, 7, 30)).everyMin(), "that train left before 7 am");
+  assertEquals(3, rush.stops());
+  assertTrue(rush.rideMin() >= 3 && rush.rideMin() <= 10, "a few minutes on board: " + rush.rideMin());
+  assertTrue(rush.headsign().endsWith("Gombak"));
+  assertEquals("weekday", rush.dayType());
+  assertEquals(7, t.ride("KJ19", "KJ16", LocalDateTime.of(2026, 12, 7, 11, 0)).everyMin(), "every 420 s off-peak");
+  RailTimetable.Ride back = t.ride("KJ16", "KJ19", LocalDateTime.of(2026, 12, 7, 7, 30));
+  assertTrue(back.headsign().endsWith("Putra Heights"), "the other way");
+  assertEquals("Sunday", t.ride("KJ19", "KJ16", SUNDAY_2PM).dayType());
+ }
+
+ @Test void noTrainInTheNightAndNothingFromAnExpiredTimetable() {
+  RailTimetable t = timetable();
+  RailTimetable.Ride night = t.ride("KJ19", "KJ16", LocalDateTime.of(2026, 12, 7, 2, 30));
+  assertFalse(night.running());
+  assertTrue(night.firstTrain().endsWith("am") && night.firstTrain().startsWith("6:"), night.firstTrain());
+  assertTrue(night.lastTrain().endsWith("pm") || night.lastTrain().startsWith("12:"), night.lastTrain());
+  assertNull(t.ride("KJ19", "KJ16", LocalDateTime.of(2027, 1, 5, 9, 0)), "calendar.txt ends 31 Dec 2026: say nothing");
+  assertNull(t.ride("KJ19", "NOPE", LocalDateTime.of(2026, 12, 7, 9, 0)));
+  assertEquals("11:46 pm", RailTimetable.clock(23 * 3600 + 46 * 60));
+  assertEquals("12:10 am", RailTimetable.clock(24 * 3600 + 10 * 60));
+ }
+
+ @Test void thePlanCarriesTheTimetableIntoTheFactsAndSummary() {
+  TravelPlanner p = withFakes();
+  p.setTimetable(timetable());
+  Restaurant r = restaurants.find("R01230");
+  TravelPlanner.TravelOptions o = p.plan(r, "Brickfields", r.getName(), WEEKDAY_6PM);
+  TravelPlanner.Train tr = o.transit().train();
+  assertNotNull(tr);
+  assertEquals("Kelana Jaya Line", tr.line());
+  assertEquals("Gombak", tr.towards());
+  assertEquals(4, tr.everyMin(), "every 240 s from 5 to 7 pm");
+  assertNotNull(tr.lastBack());
+  String facts = String.join("\n", o.facts());
+  assertTrue(facts.contains("a train about every 4 min"), facts);
+  assertTrue(facts.contains("Last train back from"), facts);
+  String summary = TravelPlanner.summary(o, null);
+  assertTrue(summary.contains("trains every 4 min then"), summary);
+  assertNull(TransportGate.check(summary, facts));
+  assertNotNull(TransportGate.check("Trains come every 25 min.", facts), "an invented frequency is caught");
  }
 
  @Test void realRoadsGiveRoutesWithTrafficRangesAndTheRealWalk() {

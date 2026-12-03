@@ -16,11 +16,14 @@ import java.util.regex.Pattern;
 /**
  * The three ways to get to a meal, side by side, for the Plan page: carpool, public transport, drive.
  *
- * Everything here is an ESTIMATE built from data we hold, never a live time:
+ * Everything here is an ESTIMATE built from data we hold, except drive times from TomTom when a key is set:
  *   - where: the restaurant's coordinates (Member 2) or the zone centre; its 300 m drop-off cluster (DropoffDirectory)
  *   - public transport: the rail station nearest the restaurant (GTFS, Prasarana via data.gov.my, CC BY 4.0)
  *     plus Member 3's route guidance and fare range; live times and tracking are handed to Moovit / UM Touch
- *   - drive: straight line × road factor, at a peak or off-peak city speed
+ *   - trains: the Rapid KL timetable (RailTimetable: how often, minutes on board, first and last train)
+ *   - drive: OSRM roads; with a TomTom key, its traffic time on those roads (live now, typical for later);
+ *     otherwise the OSRM time widened for rush hour, or straight line × road factor at a city speed
+ *   - cycling: the OSRM bike route and its time (no traffic)
  *   - Grab: the same fare rates as the ride cards (rides.grab.*)
  * facts() is the only transport text the AI may use (see TransportGate).
  * Plain arrays and records only (course rule: no Collections for app data).
@@ -58,13 +61,28 @@ public class TravelPlanner {
  /** A piece of the route drawn on the map: kind bus / rail / walk / drive, in its colour, as parallel arrays. */
  public record Path(String kind, String color, double[] lats, double[] lons) {}
  public record Transit(Leg[] legs, String stationName, String lineName, String lineColor, Double stationLat, Double stationLon,
-                       Integer walkMeters, int minutesLow, int minutesHigh, String fare, String[] steps, String source, Path[] paths) {}
- /** One way to drive there: the main roads, distance, a time range (OSRM without traffic, widened), and its line. */
- public record DriveRoute(String via, double km, int minutesLow, int minutesHigh, double[] lats, double[] lons) {}
- public record Drive(double roadKm, int minutesLow, int minutesHigh, boolean rushHour, DriveRoute[] routes, boolean roadData) {}
+                       Integer walkMeters, int minutesLow, int minutesHigh, String fare, String[] steps, String source, Path[] paths,
+                       Train train) {}
+ /**
+  * The timetable for the train leg (not live): line, which way, how often around the departure time, minutes and
+  * stops on board (null after a change of trains), the first and last train at that station, and the last train back.
+  */
+ public record Train(String line, String towards, String fromStation, String toStation, String dayType, boolean running,
+                     int everyMin, Integer rideMin, Integer stops, String firstTrain, String lastTrain, String lastBack) {}
+ /**
+  * One way to drive there: the main roads, distance, a time range and its line. With TomTom, minutesLow = minutesHigh
+  * = its time with traffic and delayMinutes is the part caused by traffic; otherwise both stay null (estimate).
+  */
+ public record DriveRoute(String via, double km, int minutesLow, int minutesHigh, double[] lats, double[] lons,
+                          Integer trafficMinutes, Integer delayMinutes) {}
+ /** traffic: "live" (TomTom, leaving now), "typical" (TomTom's prediction for later) or null (estimate). */
+ public record Drive(double roadKm, int minutesLow, int minutesHigh, boolean rushHour, DriveRoute[] routes, boolean roadData,
+                     String traffic) {}
  public record Grab(String alone, String shared) {}
+ /** The cycling route: distance, minutes without stops, its line. */
+ public record Cycle(double km, int minutes, double[] lats, double[] lons) {}
  public record TravelOptions(Point from, Point to, Point dropoff, String clusterId, Transit transit, Drive drive, Grab grab,
-                             String[] facts) {}
+                             Cycle cycle, String[] facts) {}
 
  private final TransportationManager transport;
  private final GtfsService gtfs;          // optional: no station without it
@@ -72,8 +90,15 @@ public class TravelPlanner {
  private final FareEstimate.Rates rates;
  private com.foodnotfound.api.RoadRouteService roads; // optional: real roads and paths; estimates without it
 
+ private com.foodnotfound.api.TrafficService traffic; // optional: TomTom traffic times when a key is set
+ private RailTimetable timetable;                     // optional: how often trains run, minutes on board
+
  @Autowired(required = false)
  public void setRoads(com.foodnotfound.api.RoadRouteService r) { roads = r; }
+ @Autowired(required = false)
+ public void setTraffic(com.foodnotfound.api.TrafficService t) { traffic = t; }
+ @Autowired(required = false)
+ public void setTimetable(RailTimetable t) { timetable = t; }
 
  @Autowired
  public TravelPlanner(TransportationManager transport, GtfsService gtfs,
@@ -111,16 +136,21 @@ public class TravelPlanner {
   com.foodnotfound.api.RoadRouteService.Route[] real = roads == null || to == null ? new com.foodnotfound.api.RoadRouteService.Route[0]
    : roads.drive(from.lat(), from.lon(), to.lat(), to.lon());
   Drive drive;
-  if(real.length > 0) { drive = drive(real, departure); roadKm = drive.roadKm(); }
+  if(real.length > 0) { drive = withTraffic(drive(real, departure), departure); roadKm = drive.roadKm(); }
   else drive = roadKm == null ? null : drive(roadKm, departure);
   Grab grab = null;
   if(roadKm != null) {
    FareEstimate alone = FareEstimate.ofKm(roadKm, 1, 1, rates), four = FareEstimate.ofKm(roadKm, 4, 1, rates);
    grab = new Grab(alone.label(), four.label());
   }
-  Transit transit = transit(area, placeName, from, to, roadKm);
-  return new TravelOptions(from, to, dropoff, clusterId, transit, drive, grab,
-   facts(placeName, area, clusterId, transit, drive, grab, departure));
+  Transit transit = transit(area, placeName, from, to, roadKm, departure);
+  Cycle cycle = null;
+  if(roads != null && to != null) {
+   var bike = roads.bike(from.lat(), from.lon(), to.lat(), to.lon());
+   if(bike != null) cycle = new Cycle(bike.distanceKm(), bike.minutes(), bike.lats(), bike.lons());
+  }
+  return new TravelOptions(from, to, dropoff, clusterId, transit, drive, grab, cycle,
+   facts(placeName, area, clusterId, transit, drive, grab, cycle, departure));
  }
 
  /** Driving estimate from distance only. Rush hour = weekdays 7–10 am and 5–8 pm. */
@@ -129,7 +159,7 @@ public class TravelPlanner {
   double slow = rush ? PEAK_KMH_SLOW : CALM_KMH_SLOW, fast = rush ? PEAK_KMH_FAST : CALM_KMH_FAST;
   int lo = (int)Math.ceil(roadKm / fast * 60) + 2;   // + finding parking
   int hi = (int)Math.ceil(roadKm / slow * 60) + 5;
-  return new Drive(roadKm, lo, Math.max(hi, lo), rush, new DriveRoute[0], false);
+  return new Drive(roadKm, lo, Math.max(hi, lo), rush, new DriveRoute[0], false, null);
  }
 
  /** OSRM gives a time without traffic: low = that + parking, high = × 1.5 (× 2 in rush hour) + parking. */
@@ -140,9 +170,44 @@ public class TravelPlanner {
   for(int i = 0; i < real.length; i++) {
    var r = real[i];
    int lo = r.minutes() + 2, hi = (int)Math.round(r.minutes() * (rush ? TRAFFIC_RUSH : TRAFFIC_CALM)) + 3;
-   out[i] = new DriveRoute(r.via(), r.distanceKm(), lo, Math.max(hi, lo), r.lats(), r.lons());
+   out[i] = new DriveRoute(r.via(), r.distanceKm(), lo, Math.max(hi, lo), r.lats(), r.lons(), null, null);
   }
-  return new Drive(out[0].km(), out[0].minutesLow(), out[0].minutesHigh(), rush, out, true);
+  return new Drive(out[0].km(), out[0].minutesLow(), out[0].minutesHigh(), rush, out, true, null);
+ }
+
+ /** TomTom must time the same roads: its length may differ from ours by at most this share (else it is ignored). */
+ static final double SAME_ROUTE_TOLERANCE = 0.15;
+
+ /**
+  * Asks TomTom for each route's time with traffic and keeps the answers that match the route's length; routes
+  * are then ordered fastest first. Precondition: d has real routes. Postcondition: unchanged without TomTom.
+  */
+ Drive withTraffic(Drive d, LocalDateTime when) {
+  if(traffic == null || !traffic.isConfigured()) return d;
+  LocalDateTime now = com.foodnotfound.util.TimeUtil.now();
+  DriveRoute[] out = new DriveRoute[d.routes().length];
+  String kind = null;
+  for(int i = 0; i < out.length; i++) {
+   DriveRoute r = d.routes()[i];
+   var t = traffic.along(r.lats(), r.lons(), when, now);
+   if(t != null && Math.abs(t.km() - r.km()) <= Math.max(0.3, r.km() * SAME_ROUTE_TOLERANCE)) {
+    out[i] = new DriveRoute(r.via(), r.km(), t.minutes(), t.minutes(), r.lats(), r.lons(), t.minutes(), t.delayMinutes());
+    if(kind == null) kind = t.live() ? "live" : "typical";
+   } else out[i] = r;
+  }
+  sortByTime(out);
+  if(out[0].trafficMinutes() == null) kind = null; // the headline is an estimate, so say so
+  return new Drive(out[0].km(), out[0].minutesLow(), out[0].minutesHigh(), d.rushHour(), out, true, kind);
+ }
+
+ /** Insertion sort, fastest first (low end of the range; ties keep their order). */
+ static void sortByTime(DriveRoute[] a) {
+  for(int i = 1; i < a.length; i++) {
+   DriveRoute x = a[i];
+   int j = i - 1;
+   while(j >= 0 && a[j].minutesLow() > x.minutesLow()) { a[j + 1] = a[j]; j--; }
+   a[j + 1] = x;
+  }
  }
 
  static boolean isRushHour(LocalDateTime t) {
@@ -157,7 +222,7 @@ public class TravelPlanner {
  private static final Pattern FARE = Pattern.compile("ESTIMATE (RM\\d+(?:\\.\\d{2})?[–-]RM\\d+(?:\\.\\d{2})?)");
 
  /** Public transport: the station nearest the restaurant, how a UM bus reaches its line, a time and fare range. */
- Transit transit(String area, String placeName, Point from, Point to, Double roadKm) {
+ Transit transit(String area, String placeName, Point from, Point to, Double roadKm, LocalDateTime when) {
   TransportJourney j;
   try { j = transport.directions(null, area, null, null); } // Member 3's curated steps for known areas
   catch(RuntimeException e) { j = null; }
@@ -176,9 +241,9 @@ public class TravelPlanner {
 
   GtfsService.Stop st = gtfs == null || !gtfs.isLoaded() || to == null ? null : bestStation(to);
   if(st == null) {
-   if(lo < 0) return steps.length == 0 ? null : new Transit(new Leg[0], null, null, null, null, null, null, 0, 0, fare, steps, "Member 3 route guidance", new Path[0]);
+   if(lo < 0) return steps.length == 0 ? null : new Transit(new Leg[0], null, null, null, null, null, null, 0, 0, fare, steps, "Member 3 route guidance", new Path[0], null);
    return new Transit(new Leg[]{new Leg("bus", "UM bus", "from campus", null), new Leg("walk", "Walk", "to " + placeName, null)},
-    null, null, null, null, null, null, lo, Math.max(hi, lo), fare, steps, "Member 3 route guidance", new Path[0]);
+    null, null, null, null, null, null, lo, Math.max(hi, lo), fare, steps, "Member 3 route guidance", new Path[0], null);
   }
   String[] line = lineFor(st.line);
   String station = titleCase(st.name.split(" - ")[0]); // "BANGSAR - BANK RAKYAT": drop the sponsor
@@ -215,8 +280,37 @@ public class TravelPlanner {
    new Leg("rail", line[1], "to " + station, line[2]),
    new Leg("walk", walkM + " m", walkMin + " min walk", null)};
   if(lo < 0) { lo = 20 + walkMin; hi = 40 + walkMin; }
+  Train train = train(line, access, st, station, when);
   return new Transit(legs, station, line[1], line[2], st.lat, st.lon, walkM, lo, Math.max(hi, lo), fare, steps,
-   "GTFS: Prasarana via data.gov.my (CC BY 4.0)", kept);
+   "GTFS: Prasarana via data.gov.my (CC BY 4.0)", kept, train);
+ }
+
+ /**
+  * The timetable for the train leg. Direct line: from the UM station to the restaurant's station, and the last
+  * train back. After a change of trains we only know the Kelana Jaya Line from LRT Universiti (how often, first,
+  * last). Postcondition: null without a timetable, or when the stations are not on one timetabled trip.
+  */
+ Train train(String[] line, GtfsService.Stop access, GtfsService.Stop st, String station, LocalDateTime when) {
+  if(timetable == null || !timetable.isLoaded() || when == null) return null;
+  if(access != null) {
+   RailTimetable.Ride go = timetable.ride(access.id, st.id, when);
+   if(go == null) return null;
+   RailTimetable.Ride back = timetable.ride(st.id, access.id, when);
+   return new Train(line[1], towards(go.headsign()), line[3], station, go.dayType(), go.running(), go.everyMin(),
+    go.rideMin(), go.stops(), go.firstTrain(), go.lastTrain(), back == null ? null : back.lastTrain());
+  }
+  GtfsService.Stop universiti = gtfs.railStopNamed("KJ", "UNIVERSITI");
+  if(universiti == null) return null;
+  RailTimetable.Ride kj = timetable.ride(universiti.id, null, when);
+  return kj == null ? null : new Train("Kelana Jaya Line", null, "LRT Universiti", null, kj.dayType(), kj.running(),
+   kj.everyMin(), null, null, kj.firstTrain(), kj.lastTrain(), null);
+ }
+
+ /** "From Putra Heights to Gombak" → "Gombak". */
+ static String towards(String headsign) {
+  if(headsign == null) return null;
+  int i = headsign.lastIndexOf(" to ");
+  return i < 0 ? headsign : headsign.substring(i + 4).trim();
  }
 
  /**
@@ -247,8 +341,8 @@ public class TravelPlanner {
   * The verified transport facts, one per line. The AI may only use these (TransportGate rejects anything else);
   * the Java summary is built from the same facts.
   */
- static String[] facts(String place, String area, String clusterId, Transit t, Drive d, Grab g, LocalDateTime when) {
-  String[] out = new String[8]; int n = 0;
+ static String[] facts(String place, String area, String clusterId, Transit t, Drive d, Grab g, Cycle c, LocalDateTime when) {
+  String[] out = new String[12]; int n = 0;
   if(clusterId != null) out[n++] = "Carpool drop-off: rides to any place within about a 300 m walk of " + place + " share one drop-off.";
   if(t != null && t.stationName() != null) {
    StringBuilder sb = new StringBuilder("Public transport (suggested route, not live): ");
@@ -262,15 +356,37 @@ public class TravelPlanner {
   }
   if(t != null && t.minutesHigh() > 0) out[n++] = "Public transport time: about " + t.minutesLow() + "–" + t.minutesHigh()
    + " min door to door (estimate, not a live time)." + (t.fare() == null ? "" : " Fare ESTIMATE " + t.fare() + ".");
-  if(d != null) out[n++] = "Driving: about " + fmt(d.roadKm()) + " km, " + d.minutesLow() + "–" + d.minutesHigh() + " min"
-   + (d.rushHour() ? " in rush hour" : "") + " (estimate)"
-   + (d.routes().length > 0 && d.routes()[0].via() != null ? ", via " + d.routes()[0].via() : "") + ".";
+  if(t != null && t.train() != null) out[n++] = trainFact(t.train());
+  if(t != null && t.train() != null && t.train().lastBack() != null)
+   out[n++] = "Last train back from " + t.train().toStation() + " towards " + t.train().fromStation() + ": about "
+    + t.train().lastBack() + " (" + t.train().dayType() + " timetable).";
+  String via = d != null && d.routes().length > 0 && d.routes()[0].via() != null ? ", via " + d.routes()[0].via() : "";
+  if(d != null && d.traffic() != null) out[n++] = "Driving: about " + fmt(d.roadKm()) + " km, about " + d.minutesLow() + " min "
+   + ("live".equals(d.traffic()) ? "with traffic right now" : "with the traffic TomTom predicts for then")
+   + (d.routes()[0].delayMinutes() != null && d.routes()[0].delayMinutes() > 0 ? ", " + d.routes()[0].delayMinutes() + " min of it traffic delay" : "")
+   + " (TomTom)" + via + ", plus parking.";
+  else if(d != null) out[n++] = "Driving: about " + fmt(d.roadKm()) + " km, " + d.minutesLow() + "–" + d.minutesHigh() + " min"
+   + (d.rushHour() ? " in rush hour" : "") + " (estimate, no live traffic)" + via + ".";
+  if(c != null) out[n++] = "Cycling: about " + fmt(c.km()) + " km, about " + c.minutes() + " min (estimate, no stops). Motorbike: the driving roads.";
   if(g != null) out[n++] = "Grab: " + g.alone() + "; " + g.shared() + ".";
   out[n++] = "Live times and tracking: UM Touch for the UM bus, Moovit for the whole trip; Lugo and Google Maps also work. Driving: Waze, then Google Maps.";
   out[n++] = "The student's order of preference for sharing: rides in this app, then SAPU or the Drive2U Telegram group, then Grab alone.";
   String[] kept = new String[n];
   for(int i = 0; i < n; i++) kept[i] = out[i];
   return kept;
+ }
+
+ /** One line for the AI: how often trains run then, minutes on board, first and last train (timetable, not live). */
+ static String trainFact(Train tr) {
+  StringBuilder sb = new StringBuilder("Train timetable (" + tr.dayType() + ", Rapid KL, not live): ").append(tr.line());
+  if(tr.towards() != null) sb.append(" towards ").append(tr.towards());
+  if(tr.running()) sb.append(", a train about every ").append(tr.everyMin()).append(" min at that time");
+  else sb.append(", NO train at that time");
+  sb.append("; at ").append(tr.fromStation()).append(" the first train is about ").append(tr.firstTrain())
+   .append(" and the last about ").append(tr.lastTrain());
+  if(tr.rideMin() != null) sb.append("; about ").append(tr.rideMin()).append(" min and ").append(tr.stops())
+   .append(tr.stops() == 1 ? " stop" : " stops").append(" to ").append(tr.toStation());
+  return sb.append('.').toString();
  }
 
  /**
@@ -298,14 +414,25 @@ public class TravelPlanner {
   if(t != null && t.stationName() != null)
    sb.append("By public transport: UM bus, then the ").append(t.lineName()).append(" to ").append(t.stationName())
     .append(" and a ").append(t.walkMeters()).append(" m walk, about ").append(t.minutesLow()).append("–").append(t.minutesHigh())
-    .append(" min (estimate). Moovit shows live times. ");
+    .append(" min (estimate)").append(trainWords(t.train())).append(". Moovit shows live times. ");
   else if(t != null && t.minutesHigh() > 0)
    sb.append("By public transport: about ").append(t.minutesLow()).append("–").append(t.minutesHigh())
     .append(" min (estimate). Moovit shows live times. ");
-  if(o.drive() != null)
+  if(o.drive() != null && o.drive().traffic() != null)
+   sb.append("Driving yourself: about ").append(o.drive().minutesLow()).append(" min ")
+    .append("live".equals(o.drive().traffic()) ? "with traffic right now" : "with the usual traffic then")
+    .append(" (TomTom), ").append(fmt(o.drive().roadKm())).append(" km, plus parking; Waze works best.");
+  else if(o.drive() != null)
    sb.append("Driving yourself: about ").append(fmt(o.drive().roadKm())).append(" km, ").append(o.drive().minutesLow()).append("–")
     .append(o.drive().minutesHigh()).append(" min").append(o.drive().rushHour() ? " in rush hour" : "").append(" (estimate), Waze works best.");
   return sb.toString().trim();
+ }
+
+ /** ", trains every 4 min then, last train back about 11:40 pm" or a warning when no train runs. */
+ static String trainWords(Train tr) {
+  if(tr == null) return "";
+  if(!tr.running()) return ". No " + tr.line() + " train at that time (first about " + tr.firstTrain() + ", last about " + tr.lastTrain() + ")";
+  return ", trains every " + tr.everyMin() + " min then" + (tr.lastBack() != null ? ", last train back about " + tr.lastBack() : "");
  }
 
  /** "TAMAN BAHAGIA" → "Taman Bahagia". */

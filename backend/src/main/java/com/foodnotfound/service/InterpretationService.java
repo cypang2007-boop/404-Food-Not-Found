@@ -48,7 +48,7 @@ public class InterpretationService {
   String raw;
   try {
    raw = ask("Current date: "+TimeUtil.now().toLocalDate()+".\nStudent food wish: "+text+"\n\n"+FOOD_PROMPT);
-  } catch(RuntimeException e) { return foodFallback("AI unavailable ("+e.getMessage()+"). Use the manual filters."); }
+  } catch(RuntimeException e) { return foodFallback(AIServiceException.studentReason(e)+". Use the manual filters."); }
   JsonText.Value node = parseJson(stripCodeFence(raw));
   if(node==null) return foodFallback("AI returned malformed JSON. Use the manual filters.");
   String cuisine = textOf(node,"cuisine");
@@ -99,7 +99,7 @@ public class InterpretationService {
   String raw;
   try {
    raw = ask("Restaurant: "+restaurantName+"\nFirst-party written reviews (count "+count+"):\n"+sb+"\n"+REVIEW_PROMPT);
-  } catch(RuntimeException e) { return review(restaurantName, false, null, count, true, "AI unavailable ("+e.getMessage()+"). Show the individual reviews."); }
+  } catch(RuntimeException e) { return review(restaurantName, false, null, count, true, AIServiceException.studentReason(e)+". Show the individual reviews."); }
   JsonText.Value node = parseJson(stripCodeFence(raw));
   if(node==null) return review(restaurantName, false, null, count, true, "AI returned malformed JSON. Show the individual reviews.");
   JsonText.Value arr = node.get("aspects");
@@ -175,7 +175,7 @@ public class InterpretationService {
   String raw;
   try {
    raw = ask(sb+"\n"+PLANNER_PROMPT);
-  } catch(RuntimeException e) { return new OutingPlanResult(false, null, null, true, "AI unavailable ("+e.getMessage()+"). See the structured sections."); }
+  } catch(RuntimeException e) { return new OutingPlanResult(false, null, null, true, AIServiceException.studentReason(e)+". The checked details below are complete."); }
   JsonText.Value node = parseJson(stripCodeFence(raw));
   if(node==null) return new OutingPlanResult(false, null, null, true, "AI returned malformed JSON. See the structured sections.");
   String narrative = textOf(node,"narrative");

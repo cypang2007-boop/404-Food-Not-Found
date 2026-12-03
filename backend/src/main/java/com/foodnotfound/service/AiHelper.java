@@ -92,7 +92,7 @@ public class AiHelper {
   String raw;
   try { raw = ask(SYSTEM_PROMPT, "Current Malaysia date and time: "+TimeUtil.minutes(TimeUtil.now())
     +" ("+TimeUtil.now().getDayOfWeek()+").\nStudent request: "+text); }
-  catch(AIServiceException e) { return Interpretation.manual("AI unavailable ("+e.getMessage()+"). Please fill the form manually."); }
+  catch(AIServiceException e) { return Interpretation.manual(AIServiceException.studentReason(e)+". Please fill the form manually."); }
   JsonText.Value node = JsonText.parseObjectLenient(stripCodeFence(raw)); // tolerates prose around the JSON
   if(node==null || !node.isObject()) return Interpretation.manual("AI returned malformed JSON. Please fill the form manually.");
   String destination = textOf(node, "destinationArea");

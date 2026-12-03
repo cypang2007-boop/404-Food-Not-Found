@@ -1,13 +1,40 @@
 package com.foodnotfound.controller;
 import com.foodnotfound.model.TransportJourney;
+import com.foodnotfound.service.GtfsService;
 import com.foodnotfound.service.TransportationManager;
 import org.springframework.web.bind.annotation.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 @RestController @RequestMapping("/api/transport")
 public class TransportController {
  private final TransportationManager manager;
- public TransportController(TransportationManager m){manager=m;}
- @GetMapping("/directions") public TransportJourney directions(@RequestParam String origin,@RequestParam String destination){
-  return manager.directionsFallback(origin,destination);
+ private final GtfsService gtfs;
+
+ public TransportController(TransportationManager m, GtfsService g) { manager = m; gtfs = g; }
+
+ /**
+  * Journey plan. destinationLat/Lon are optional — when supplied (from the restaurant
+  * record), GTFS-backed real steps are returned when the destination is covered;
+  * otherwise the response falls back to generic guidance + Google Maps link.
+  */
+ @GetMapping("/directions")
+ public TransportJourney directions(@RequestParam String origin, @RequestParam String destination,
+   @RequestParam(required = false) Double destinationLat, @RequestParam(required = false) Double destinationLon) {
+  return manager.directions(origin, destination, destinationLat, destinationLon);
  }
- // TODO Member 3: POST /public with supported transit itinerary.
+
+ // Diagnostic: GTFS coverage summary (near UM) for the team/demo.
+ @GetMapping("/status")
+ public Map<String, Object> status() {
+  Map<String, Object> out = new LinkedHashMap<>();
+  out.put("gtfsLoaded", gtfs.isLoaded());
+  int[] c = gtfs.coverageSummary();
+  out.put("railStops", c[0]);
+  out.put("busStops", c[1]);
+  out.put("railStopsWithin2kmOfUM", c[2]);
+  out.put("busStopsWithin2kmOfUM", c[3]);
+  out.put("dataCredit", "GTFS static data: Prasarana Malaysia via data.gov.my (CC BY 4.0)");
+  return out;
+ }
 }

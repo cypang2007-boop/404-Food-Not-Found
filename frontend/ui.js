@@ -34,7 +34,9 @@ export function dateLabel(value) {
 }
 export function photo(r,isDemo) {
  const src = url(r.photoUrl, true);
- return '<div class="photo">' + (src ? '<img loading="lazy" src="' + src + '" alt="' + (isDemo ? "Illustrative food photograph" : esc(r.name)) + '">' + (isDemo ? '<small class="badge">Demo imagery</small>' : '') : '') + '<span class="photo-fallback"' + (src ? ' hidden' : '') + '>' + icon("food") + ' Photo unavailable</span></div>';
+ return '<div class="photo">' + (src ? '<img loading="lazy" src="' + src + '" alt="' + (isDemo ? "Illustrative food photograph" : esc(r.name)) + '">' + (isDemo ? '<small class="badge">Demo imagery</small>' :
+   src && (r.photoAttribution || r.photoType === "CHAIN_REPRESENTATIVE")
+     ? '<small class="badge">' + esc([r.photoType === "CHAIN_REPRESENTATIVE" ? "Representative chain photo" : "", r.photoAttribution].filter(Boolean).join(" · ")) + '</small>' : '') : '') + '<span class="photo-fallback"' + (src ? ' hidden' : '') + '>' + icon("food") + ' Photo unavailable</span></div>';
 }
 export function imageFallback(root) {
  for (const image of root.querySelectorAll(".photo img")) {

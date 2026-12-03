@@ -45,7 +45,7 @@ class ChipLocalisationTest {
   new java.io.File(d).mkdirs();
   CarpoolManager cp = new CarpoolManager(30, d); cp.load();
   PreferenceManager prefs = new PreferenceManager(d); prefs.load();
-  RestaurantManager restaurants = new RestaurantManager();
+  RestaurantManager restaurants = new RestaurantManager(new com.foodnotfound.model.Restaurant[0]);
   Restaurant a = new Restaurant(); a.setId("r1"); a.setName("Sushi Place"); a.setCuisine("Japanese"); a.setPriceLevel(20);
   Restaurant b = new Restaurant(); b.setId("r2"); b.setName("Mamak Corner"); b.setCuisine("Mamak"); b.setPriceLevel(10);
   restaurants.add(a); restaurants.add(b);

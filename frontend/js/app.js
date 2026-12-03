@@ -2,6 +2,7 @@
 "use strict";
 
 let foodAutoLoaded = false;
+const FOOD_PAGE_SIZE = 24;
 
 window.addEventListener("load", () => {
  const embedded = document.documentElement.dataset.embedded;
@@ -19,6 +20,16 @@ function ensureFoodLoaded() {
  foodAutoLoaded = true;
  runRestaurantSearch();
 }
+
+// Live cuisine tags from the dataset replace the static suggestions when the backend answers.
+api("/restaurants/cuisines").then(cuisines => {
+ if (!Array.isArray(cuisines) || !cuisines.length) return;
+ $("cuisine-list").replaceChildren(...cuisines.map(tag => {
+  const option = document.createElement("option");
+  option.value = tag;
+  return option;
+ }));
+}).catch(() => { /* The static suggestions stay; typed cuisines still work. */ });
 
 function collectFoodFilters() {
  return {
@@ -40,31 +51,51 @@ async function runRestaurantSearch(extraQuery) {
   try {
    const res = await api("/restaurants/search", { method: "POST", body }) || {};
    const exact = Array.isArray(res.exactMatches) ? res.exactMatches : [];
-   const alt = Array.isArray(res.alternativeMatches) ? res.alternativeMatches : [];
-   const relaxed = !!res.relaxed;
-   const list = exact.length ? exact : alt;
+   const near = [].concat(Array.isArray(res.closeMatches) ? res.closeMatches : [],
+    Array.isArray(res.alternatives) ? res.alternatives : []);
+   const relaxed = exact.length === 0 && near.length > 0;
+   const list = exact.map(r => ({ r, alt: false })).concat(near.map(r => ({ r, alt: true })));
    const box = $("restaurant-results");
    box.replaceChildren();
    if (list.length === 0) {
     const empty = el("div", "list-empty");
-    empty.append(el("p", null, res.message || "No restaurants matched. Try a broader search or reset your filters."));
+    empty.append(el("p", null, "No restaurants matched. Try a broader search or reset your filters."));
     const reset = el("button", "button small outline", "Reset filters");
     reset.type = "button";
     reset.addEventListener("click", resetFoodFilters);
     empty.append(reset);
     box.append(empty);
-    say($("search-status"), res.message || "0 matches.");
+    say($("search-status"), "0 matches.");
     return;
    }
    if (relaxed) {
     const notice = el("div", "ai-banner ai-fallback food-relaxed-banner");
-    notice.append(el("strong", null, "Closest alternatives"), el("span", null, res.message || "No exact match — showing relaxed alternatives."));
+    notice.append(el("strong", null, "Closest alternatives"), el("span", null, "Nothing matched every filter. Each card says what differs."));
     box.append(notice);
    }
-   list.forEach(r => { rememberRestaurant(r); box.append(restaurantCard(r, relaxed)); });
+   const more = el("button", "button outline food-more", "Show more");
+   more.type = "button";
+   let shown = 0;
+   const renderNext = () => {
+    more.remove();
+    const batch = document.createDocumentFragment();
+    for (const item of list.slice(shown, shown + FOOD_PAGE_SIZE)) {
+     rememberRestaurant(item.r);
+     batch.append(restaurantCard(item.r, item.alt));
+    }
+    shown += FOOD_PAGE_SIZE;
+    box.append(batch);
+    if (shown < list.length) {
+     more.textContent = `Show more (${list.length - shown} left)`;
+     box.append(more);
+    }
+   };
+   more.addEventListener("click", renderNext);
+   renderNext();
    say($("search-status"), relaxed
     ? `Showing ${list.length} alternative spot(s). Exact filters didn't match — check each card's price and rating.`
-    : `Found ${list.length} off-campus restaurant(s) within ${body.radiusKm || 10} km of UM.`);
+    : `Found ${exact.length} off-campus restaurant(s) within ${body.radiusKm || 10} km of UM`
+      + (list.length > exact.length ? `, plus ${list.length - exact.length} near miss(es).` : "."));
   } catch (err) {
    say($("search-status"), `Couldn't load restaurants: ${err.message}`, "error");
   }
@@ -120,6 +151,13 @@ function distanceFromUmText(r) {
  return `${km.toFixed(1)} km from UM`;
 }
 
+function priceRangeText(r) {
+ const lo = Number(r.minPriceRM), hi = Number(r.maxPriceRM);
+ if (r.minPriceRM == null || r.maxPriceRM == null || !Number.isFinite(lo) || !Number.isFinite(hi)) return null;
+ const rm = n => n.toLocaleString("en-MY", { maximumFractionDigits: 2 });
+ return (lo === 0 ? `Up to RM ${rm(hi)}` : `RM ${rm(lo)}–${rm(hi)}`) + (r.priceMatchType === "CHAIN_ESTIMATE" ? " (chain estimate)" : "");
+}
+
 function restaurantFact(label, value) {
  const fact = el("div", "restaurant-fact");
  fact.append(el("dt", null, label), el("dd", null, value));
@@ -139,8 +177,10 @@ function restaurantPhoto(r, isDemo, demoInfo) {
   image.referrerPolicy = "no-referrer";
   image.alt = isDemo ? `Illustrative ${r.cuisine || "food"} photo; not a photo of this restaurant` : r.photoAlt || `Photo of ${r.name || "restaurant"}`;
   image.src = src;
-  image.addEventListener("error", () => { image.hidden = true; fallback.hidden = false; }, { once: true });
+  const credit = !isDemo && r.photoAttribution ? el("figcaption", "restaurant-photo-credit", r.photoAttribution) : null;
+  image.addEventListener("error", () => { image.hidden = true; fallback.hidden = false; if (credit) credit.hidden = true; }, { once: true });
   frame.prepend(image);
+  if (credit) frame.append(credit);
  }
  if (isDemo) {
   const badge = el("span", "restaurant-photo-badge", "Illustrative");
@@ -162,11 +202,12 @@ function restaurantCard(r, isAlternative) {
  if (isDemo) badges.append(el("span", "badge", "Demo data"));
  if (badges.childNodes.length) heading.append(badges);
 
- const subParts = [r.cuisine || "Cuisine not listed", distanceFromUmText(r)].filter(Boolean);
+ const subParts = [r.cuisine || "Cuisine not listed", r.zoneName ? `${r.zoneName} (approx. area)` : null, distanceFromUmText(r)].filter(Boolean);
  info.append(heading, el("p", "muted restaurant-cuisine", subParts.join(" · ")));
+ if (isAlternative && r.matchExplanation) info.append(el("p", "restaurant-why", r.matchExplanation));
 
  const facts = el("dl", "restaurant-facts");
- const price = r.priceRange || (r.priceLevel != null && Number.isFinite(Number(r.priceLevel)) && Number(r.priceLevel) > 0
+ const price = priceRangeText(r) || r.priceRange || (r.priceLevel != null && Number.isFinite(Number(r.priceLevel)) && Number(r.priceLevel) > 0
   ? `RM ${Number(r.priceLevel).toLocaleString("en-MY", { maximumFractionDigits: 1 })}` : "Not listed");
  facts.append(restaurantFact(isDemo ? "Typical dish" : "Price", price));
 

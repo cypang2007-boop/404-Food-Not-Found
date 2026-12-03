@@ -32,7 +32,7 @@ class AssistantQaRoundTest {
   TimeUtil.useClock(Clock.fixed(LocalDateTime.of(2026, 11, 29, 8, 30).atZone(KL).toInstant(), KL));
   cp = new CarpoolManager(30, dir.toString()); cp.load();
   prefs = new PreferenceManager(dir.toString()); prefs.load();
-  o = new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp, new RestaurantManager(), new ReviewManager(), prefs, new Recommender());
+  o = new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]), new ReviewManager(), prefs, new Recommender());
  }
  @AfterEach void reset() { TimeUtil.resetClock(); }
 

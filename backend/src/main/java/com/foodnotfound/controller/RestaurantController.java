@@ -1,78 +1,92 @@
 package com.foodnotfound.controller;
 
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import com.foodnotfound.model.Restaurant;
 import com.foodnotfound.model.Review;
 import com.foodnotfound.service.NotFoundException;
 import com.foodnotfound.service.RestaurantManager;
+import com.foodnotfound.service.RestaurantManager.SearchCriteria;
+import com.foodnotfound.service.RestaurantManager.SearchResult;
 import com.foodnotfound.service.ReviewManager;
+import java.util.Arrays;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * Off-campus restaurant discovery endpoints (within 10 km of UM).
- * Supports filtered GET /api/restaurants, structured POST /api/restaurants/search, and GET /api/restaurants/{id}.
+ * Off-campus restaurant discovery (within 10 km of UM).
+ * GET /api/restaurants (optional filters), GET /cuisines, POST /search, GET /{id} with student review stats.
  */
-@RestController @RequestMapping("/api/restaurants")
+@RestController
+@RequestMapping("/api/restaurants")
 public class RestaurantController {
- private final RestaurantManager manager;
- private final ReviewManager reviews;
+    private final RestaurantManager manager;
+    private final ReviewManager reviews;
 
- public RestaurantController(RestaurantManager manager, ReviewManager reviews) {
-  this.manager = manager;
-  this.reviews = reviews;
- }
+    public RestaurantController(RestaurantManager manager, ReviewManager reviews) {
+        this.manager = manager;
+        this.reviews = reviews;
+    }
 
- public record SearchRequest(String cuisine, Double minBudget, Double maxBudget,
-                             Double minimumRating, Double radiusKm, String query, String area) {}
+    /**
+     * Search body. Accepts the team contract fields (keyword, cuisines, minPriceRM, maxPriceRM, ...)
+     * and the older Member 4 names (query, cuisine, minBudget) so both frontends keep working.
+     */
+    public record SearchRequest(String keyword, String query, Double radiusKm, String[] cuisines, String cuisine,
+                                Double maxBudget, Double minBudget, Double minimumRating, Double minPriceRM,
+                                Double maxPriceRM, Boolean maxPriceExclusive, String area) {
+        SearchCriteria toCriteria() {
+            String text = keyword != null && !keyword.isBlank() ? keyword : query;
+            String[] tags = cuisines != null && cuisines.length > 0 ? cuisines
+                    : cuisine != null && !cuisine.isBlank() ? new String[] {cuisine.strip()} : null;
+            Double low = minPriceRM != null ? minPriceRM : minBudget;
+            return new SearchCriteria(text, radiusKm, tags, maxBudget, minimumRating, low, maxPriceRM,
+                    Boolean.TRUE.equals(maxPriceExclusive), area);
+        }
+    }
 
- public record RestaurantDetail(String id, String name, String address, String cuisine,
-                                double latitude, double longitude, double priceLevel,
-                                double externalRating, String externalRatingSource, String mapUrl,
-                                double distanceKm, double internalAverageRating,
-                                int internalReviewCount, Review[] reviews) {}
+    /** A restaurant plus the students' own review stats. */
+    public record RestaurantDetail(@JsonUnwrapped Restaurant restaurant, double internalAverageRating,
+                                   int internalReviewCount, Review[] reviews) {}
 
- @GetMapping
- public Restaurant[] getAll(@RequestParam(required=false) String cuisine,
-                            @RequestParam(required=false) Double minBudget,
-                            @RequestParam(required=false) Double maxBudget,
-                            @RequestParam(required=false) Double minimumRating,
-                            @RequestParam(required=false) Double radiusKm,
-                            @RequestParam(required=false) String query,
-                            @RequestParam(required=false) String q,
-                            @RequestParam(required=false) String area) {
-  validateRange(minBudget, maxBudget, minimumRating, radiusKm);
-  String effectiveQuery = query != null && !query.isBlank() ? query : q;
-  return manager.filter(cuisine, minBudget, maxBudget, minimumRating, radiusKm, effectiveQuery, area);
- }
+    @GetMapping
+    public Restaurant[] list(@RequestParam(required = false) String cuisine,
+                             @RequestParam(required = false) Double minBudget,
+                             @RequestParam(required = false) Double maxBudget,
+                             @RequestParam(required = false) Double minimumRating,
+                             @RequestParam(required = false) Double radiusKm,
+                             @RequestParam(required = false) String query,
+                             @RequestParam(required = false) String q,
+                             @RequestParam(required = false) String area,
+                             @RequestParam(required = false) Integer limit) {
+        Restaurant[] rows;
+        if (cuisine == null && minBudget == null && maxBudget == null && minimumRating == null
+                && radiusKm == null && blank(query) && blank(q) && blank(area)) {
+            rows = manager.getAll();
+        } else {
+            var request = new SearchRequest(null, blank(query) ? q : query, radiusKm, null, cuisine,
+                    maxBudget, minBudget, minimumRating, null, null, null, area);
+            rows = Arrays.stream(manager.search(request.toCriteria()).exactMatches())
+                    .map(RestaurantManager.Match::restaurant).toArray(Restaurant[]::new);
+        }
+        return limit == null ? rows : Arrays.copyOf(rows, Math.max(0, Math.min(limit, rows.length)));
+    }
 
- @PostMapping("/search")
- public RestaurantManager.SearchResult search(@RequestBody(required=false) SearchRequest body) {
-  if(body == null) return manager.search(null, null, null, null, null, null, null);
-  validateRange(body.minBudget(), body.maxBudget(), body.minimumRating(), body.radiusKm());
-  return manager.search(body.cuisine(), body.minBudget(), body.maxBudget(),
-   body.minimumRating(), body.radiusKm(), body.query(), body.area());
- }
+    @GetMapping("/cuisines")
+    public String[] cuisines() { return manager.cuisines(); }
 
- @GetMapping("/{id}")
- public RestaurantDetail details(@PathVariable String id) {
-  Restaurant r = manager.getById(id);
-  if(r == null) throw new NotFoundException("NOT_FOUND", "Restaurant not found");
-  Review[] revs = reviews.getByRestaurant(r.getId());
-  double dist = RestaurantManager.distanceFromUmKm(r);
-  double roundedDist = dist < 0 ? 0 : Math.round(dist * 10.0) / 10.0;
-  return new RestaurantDetail(r.getId(), r.getName(), r.getAddress(), r.getCuisine(),
-   r.getLatitude(), r.getLongitude(), r.getPriceLevel(),
-   r.getExternalRating(), r.getExternalRatingSource(), r.getMapUrl(),
-   roundedDist, reviews.averageRatingFor(r.getId()), revs.length, revs);
- }
+    @PostMapping("/search")
+    public SearchResult search(@RequestBody(required = false) SearchRequest body) {
+        SearchRequest request = body != null ? body
+                : new SearchRequest(null, null, null, null, null, null, null, null, null, null, null, null);
+        return manager.search(request.toCriteria());
+    }
 
- private static void validateRange(Double minBudget, Double maxBudget, Double minimumRating, Double radiusKm) {
-  if(minBudget != null && minBudget < 0) throw new IllegalArgumentException("minBudget cannot be negative");
-  if(maxBudget != null && maxBudget < 0) throw new IllegalArgumentException("maxBudget cannot be negative");
-  if(minBudget != null && maxBudget != null && minBudget > maxBudget)
-   throw new IllegalArgumentException("minBudget cannot exceed maxBudget");
-  if(minimumRating != null && (minimumRating < 0 || minimumRating > 5))
-   throw new IllegalArgumentException("minimumRating must be between 0 and 5");
-  if(radiusKm != null && (radiusKm <= 0 || radiusKm > RestaurantManager.MAX_RADIUS_KM))
-   throw new IllegalArgumentException("radiusKm must be between 0.5 and 10 km");
- }
+    @GetMapping("/{id}")
+    public RestaurantDetail details(@PathVariable String id) {
+        Restaurant r = manager.getById(id);
+        if (r == null) throw new NotFoundException("NOT_FOUND", "Restaurant not found");
+        Review[] revs = reviews.getByRestaurant(r.getId());
+        return new RestaurantDetail(r, reviews.averageRatingFor(r.getId()), revs.length, revs);
+    }
+
+    private static boolean blank(String s) { return s == null || s.isBlank(); }
 }

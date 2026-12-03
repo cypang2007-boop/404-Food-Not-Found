@@ -34,7 +34,7 @@ class AssistantV3Test {
   TimeUtil.useClock(Clock.fixed(LocalDateTime.of(2026, 11, 28, 12, 0).atZone(KL).toInstant(), KL));
   cp = new CarpoolManager(30, dir.toString()); cp.load();
   prefs = new PreferenceManager(dir.toString()); prefs.load();
-  restaurants = new RestaurantManager();
+  restaurants = new RestaurantManager(new com.foodnotfound.model.Restaurant[0]);
   o = new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp, restaurants, new ReviewManager(), prefs, new Recommender());
  }
  @AfterEach void reset() { TimeUtil.resetClock(); }

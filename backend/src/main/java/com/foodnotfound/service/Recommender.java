@@ -88,9 +88,9 @@ public class Recommender {
    }
    // budget: menu price first, then review-observed price/value (separate, attributed)
    if(intent.maxBudget!=null) {
-    if(r.getPriceLevel()>0) {
-     if(r.getPriceLevel()<=intent.maxBudget) { score+=2; reasons[rc++] = "RM"+trim(r.getPriceLevel())+" fits your budget"; }
-     else misses[mc++] = "RM"+trim(r.getPriceLevel())+" is above your RM"+trim(intent.maxBudget)+" budget";
+    if(price(r)>0) {
+     if(price(r)<=intent.maxBudget) { score+=2; reasons[rc++] = "RM"+trim(price(r))+" fits your budget"; }
+     else misses[mc++] = "RM"+trim(price(r))+" is above your RM"+trim(intent.maxBudget)+" budget";
     } else misses[mc++] = "menu price unknown";
     if(s.reviewsSayCheap && !s.reviewsSayExpensive) { score+=1; reasons[rc++] = "in-app reviewers say prices are reasonable"; }
     if(s.reviewsSayExpensive) misses[mc++] = "in-app reviewers mention it's expensive";
@@ -114,7 +114,7 @@ public class Recommender {
    if(intent.wantsQuick && s.reviewsSaySlow) { score-=1; misses[mc++] = "in-app reviewers report long waiting times"; }
    // preference boosts — always attributed, never silent
    if(intent.prefCuisine!=null && cuisineMatches(r, intent.prefCuisine)) { score+=1; reasons[rc++] = "matches your saved preference for "+intent.prefCuisine; }
-   if(intent.prefMaxBudget!=null && r.getPriceLevel()>0 && r.getPriceLevel()<=intent.prefMaxBudget) { score+=1; reasons[rc++] = "within your usual budget (saved preference)"; }
+   if(intent.prefMaxBudget!=null && price(r)>0 && price(r)<=intent.prefMaxBudget) { score+=1; reasons[rc++] = "within your usual budget (saved preference)"; }
    // module 5 taste notes — every effect names the student's own note
    if(intent.taste!=null) {
     int[] sc = {score, rc, mc, 0};
@@ -166,8 +166,8 @@ public class Recommender {
   }
   if(t.budget!=null && intent.maxBudget==null && intent.prefMaxBudget==null) { // the search's own budget wins
    int b = t.maxBudget();
-   if(r.getPriceLevel()>0 && r.getPriceLevel()<=b) { sc[0]+=1; add(reasons, sc, 1, "RM"+trim(r.getPriceLevel())+" is within the RM"+b+" in your note "+q(t.budget)); use(used, sc, t.budget); }
-   else if(r.getPriceLevel()>b) { add(misses, sc, 2, "RM"+trim(r.getPriceLevel())+" is above the RM"+b+" in your note "+q(t.budget)); use(used, sc, t.budget); }
+   if(price(r)>0 && price(r)<=b) { sc[0]+=1; add(reasons, sc, 1, "RM"+trim(price(r))+" is within the RM"+b+" in your note "+q(t.budget)); use(used, sc, t.budget); }
+   else if(price(r)>b) { add(misses, sc, 2, "RM"+trim(price(r))+" is above the RM"+b+" in your note "+q(t.budget)); use(used, sc, t.budget); }
   }
   if(t.rating!=null && intent.minRating==null && r.getExternalRating()>0) {
    double m = t.minRating();
@@ -259,6 +259,13 @@ public class Recommender {
  static boolean cuisineMatches(Restaurant r, String want) {
   if(r.getCuisine()==null || r.getCuisine().isBlank() || want==null) return false;
   return com.foodnotfound.util.CuisineDirectory.sameCuisine(r.getCuisine(), want);
+ }
+
+ /** Typical price: the hand-set price level, else the top of the dataset's price range (0 = unknown). */
+ static double price(Restaurant r) {
+  if(r.getPriceLevel()>0) return r.getPriceLevel();
+  Double max = r.getMaxPriceRM();
+  return max!=null && max>0 ? max : 0;
  }
 
  private static String trim(double d) {

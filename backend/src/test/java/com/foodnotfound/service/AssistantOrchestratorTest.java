@@ -43,7 +43,7 @@ class AssistantOrchestratorTest {
  private AssistantOrchestrator orchestrator(AiHelper ai) {
   cp = new CarpoolManager(30, tempDir.toString()); cp.load();
   prefs = new PreferenceManager(tempDir.toString()); prefs.load();
-  restaurants = new RestaurantManager();
+  restaurants = new RestaurantManager(new com.foodnotfound.model.Restaurant[0]);
   return new AssistantOrchestrator(ai==null ? new AiHelper("http://x", "m", "") : ai, cp, restaurants, new ReviewManager(), prefs, new Recommender());
  }
  private String seed(String userId, String dest, String when, int size) {

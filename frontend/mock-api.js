@@ -1,31 +1,13 @@
+import { localCatalog } from "./restaurant-catalog.js";
+
 const people = { U001: "Aina", U002: "Marcus", U003: "Priya" };
 export const students = Object.freeze(people);
 export function malaysiaInput(date = new Date()) {
   return new Date(date.getTime() + 8 * 3600000).toISOString().slice(0, 16);
 }
 const later = hours => malaysiaInput(new Date(Date.now() + hours * 3600000));
-const rows = [
-  ["R001","Kumo Bento","Japanese","SS2",12,24,4.6,5.1,"1547592180-85f173990554"],
-  ["R002","Daun & Dapur","Malay","Kerinchi",10,19,4.4,2.8,"1562565652-a0d8f0c59eb4"],
-  ["R003","Sunday Kopi","Café","Bangsar",14,29,4.5,4.3,"1501339847302-ac426a4a7cbb"],
-  ["R004","Saffron Corner","Indian","Brickfields",9,18,4.2,6.0,null],
-  ["R005","Little Wok Table","Chinese","Taman Paramount",11,23,4.3,5.7,null],
-  ["R006","Han Table","Korean","SS2",20,33,4.1,5.3,null],
-  ["R007","Ember & Olive","Western","Bangsar",null,null,null,4.6,null],
-  ["R008","Kumo Noodle Bar","Japanese","Taman Paramount",19,28,4.2,5.8,null],
-];
-const restaurants = rows.map(([restaurantId,name,cuisine,destinationArea,minPrice,maxPrice,value,distanceKm,image]) => ({
-  restaurantId,name,cuisine,destinationArea,address:destinationArea + ", Klang Valley (fictional listing)",
-  minPrice,maxPrice,distanceKm, externalRating: value ? { source:"Demo rating", value } : null,
-  photoUrl: image ? "https://images.unsplash.com/photo-" + image + "?auto=format&fit=crop&w=900&q=80" : null,
-}));
-const reviews = {R001:[{reviewId:"sample",userId:"U002",displayName:"Marcus",starRating:5,comment:"The lunch set was a good deal.",createdAt:"2026-11-25T12:00:00+08:00"}]};
+const reviews = Object.create(null);
 const groups = [{groupId:"G001",origin:"University of Malaya",destinationArea:"SS2",departureDateTime:later(25),preferredGroupSize:4,members:["U002"],messages:[],status:"Open"},{groupId:"G002",origin:"University of Malaya",destinationArea:"Bangsar",departureDateTime:later(48),preferredGroupSize:3,members:["U003"],messages:[],status:"Open"}];
-const byRestaurant = id => {
-  const record = restaurants.find(row => row.restaurantId === id);
-  if (!record) throw new Error("Restaurant unavailable.");
-  return record;
-};
 const byGroup = id => {
   const group = groups.find(row => row.groupId === id);
   if (!group) throw new Error("Group unavailable. Demo groups reset when the page reloads.");
@@ -44,25 +26,12 @@ const dateNow = () => new Date().toISOString();
 const id = () => crypto.randomUUID?.() || String(Date.now()) + Math.random();
 const listReviews = restaurantId => reviews[restaurantId] || [];
 export const demo = {
-  async list() { return restaurants; },
-  async search({keyword,radiusKm,cuisines,maxBudget,minimumRating}) {
-    const eligible = restaurants.filter(r => r.distanceKm <= radiusKm && (!keyword || [r.name,r.cuisine,r.destinationArea].join(" ").toLowerCase().includes(keyword.toLowerCase())));
-    return eligible.flatMap(r => {
-      const failures = [];
-      if (cuisines.length && !cuisines.includes(r.cuisine)) failures.push("Cuisine differs from your filter");
-      if (maxBudget != null && (r.maxPrice == null || r.maxPrice > maxBudget)) failures.push(r.maxPrice == null ? "Price unavailable" : "Price range extends to RM" + r.maxPrice);
-      if (minimumRating != null && (r.externalRating?.value == null || r.externalRating.value < minimumRating)) failures.push(r.externalRating ? "Rating is below your minimum" : "Rating unavailable");
-      if (!failures.length) return [{...r,matchStatus:"exact"}];
-      const close = failures.length === 1 && ((failures[0].startsWith("Price range") && r.maxPrice <= maxBudget + 5) || (failures[0].startsWith("Rating is below") && r.externalRating.value >= minimumRating - .3));
-      return [{...r,matchStatus:close ? "close" : "alternative",matchExplanation:failures.join(". ") + "."}];
-    });
-  },
-  async restaurant(id) { return byRestaurant(id); },
-  async rating(id) { return byRestaurant(id).externalRating; },
+  ...localCatalog,
+  async rating() { return null; },
   async menu() { return null; },
   async reviews(id) { return listReviews(id); },
   async review(restaurantId,data,photo) {
-    byRestaurant(restaurantId);
+    await localCatalog.restaurant(restaurantId);
     if (!Number.isInteger(data.starRating) || data.starRating < 1 || data.starRating > 5) throw new Error("Choose a star rating between 1 and 5.");
     const review = {...data,reviewId:id(),displayName:people[data.userId],createdAt:dateNow(),photoUrl:photo ? URL.createObjectURL(photo) : null};
     reviews[restaurantId] = [review, ...listReviews(restaurantId)];

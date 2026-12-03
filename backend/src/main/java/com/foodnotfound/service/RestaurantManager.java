@@ -2,201 +2,234 @@ package com.foodnotfound.service;
 
 import com.foodnotfound.model.Restaurant;
 import com.foodnotfound.util.AreaDirectory;
-import com.foodnotfound.util.CuisineDirectory;
+import java.util.Arrays;
+import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
-/**
- * Off-campus restaurant directory and filtering within 10 km of Universiti Malaya.
- * Assignment requirement: plain array + separate counter.
- */
 @Service
 public class RestaurantManager {
- public static final double UM_LAT = 3.1209;
- public static final double UM_LON = 101.6538;
- public static final double MAX_RADIUS_KM = 10.0;
- private static final double CAMPUS_EXCLUSION_KM = 0.35;
+    private Restaurant[] restaurants;
+    private int restaurantCount;
 
- private final Restaurant[] restaurants = new Restaurant[500];
- private int restaurantCount = 0;
+    /** Loads the bundled restaurant dataset (used by Spring). */
+    @Autowired
+    public RestaurantManager() { this(RestaurantDataset.load()); }
 
- public record SearchResult(Restaurant[] exactMatches, Restaurant[] alternativeMatches, int total, boolean relaxed, String message) {}
+    /** Starts from the given rows only; unit tests pass an empty array to work with their own fixtures. */
+    public RestaurantManager(Restaurant[] initial) {
+        restaurants = Arrays.copyOf(initial, Math.max(16, initial.length));
+        restaurantCount = initial.length;
+    }
 
- public synchronized Restaurant[] getAll() {
-  Restaurant[] result = new Restaurant[restaurantCount];
-  for(int i=0;i<restaurantCount;i++) result[i] = restaurants[i];
-  return result;
- }
+    public synchronized Restaurant[] getAll() {
+        Restaurant[] result = new Restaurant[restaurantCount];
+        int count = 0;
+        for (int i = 0; i < restaurantCount; i++) {
+            if (isDiscoverable(restaurants[i])) result[count++] = restaurants[i];
+        }
+        return Arrays.copyOf(result, count);
+    }
 
- public synchronized Restaurant getById(String id) {
-  if(id==null || id.isBlank()) return null;
-  String needle = id.trim();
-  for(int i=0;i<restaurantCount;i++) {
-   if(needle.equals(restaurants[i].getId())) return restaurants[i];
-  }
-  return null;
- }
+    public synchronized Restaurant find(String id) {
+        for (int i = 0; i < restaurantCount; i++) {
+            if (id.equals(restaurants[i].getId())) return restaurants[i];
+        }
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Restaurant unavailable");
+    }
 
- public synchronized void add(Restaurant r) {
-  if(r==null) throw new IllegalArgumentException("Restaurant is required");
-  if(r.getId()!=null) {
-   for(int i=0;i<restaurantCount;i++) {
-    if(r.getId().equals(restaurants[i].getId())) { restaurants[i] = r; return; }
-   }
-  }
-  if(restaurantCount>=restaurants.length) throw new IllegalStateException("Restaurant storage full");
-  restaurants[restaurantCount++] = r;
- }
+    /** Like {@link #find} but returns null for a blank or unknown id, including rows hidden from discovery. */
+    public synchronized Restaurant getById(String id) {
+        if (id == null || id.isBlank()) return null;
+        String needle = id.strip();
+        for (int i = 0; i < restaurantCount; i++) {
+            if (needle.equals(restaurants[i].getId())) return restaurants[i];
+        }
+        return null;
+    }
 
- public synchronized Restaurant[] filter(String cuisine, Double minBudget, Double maxBudget,
-                                         Double minimumRating, Double radiusKm, String query, String area) {
-  double maxKm = effectiveRadius(radiusKm);
-  Restaurant[] matches = new Restaurant[restaurantCount];
-  int n = 0;
-  for(int i=0;i<restaurantCount;i++) {
-   Restaurant r = restaurants[i];
-   if(!eligibleOffCampus(r, maxKm)) continue;
-   if(!matchesFilters(r, cuisine, minBudget, maxBudget, minimumRating, query, area)) continue;
-   matches[n++] = r;
-  }
-  return sortedCopy(matches, n);
- }
+    /** Adds a restaurant, replacing any existing row with the same id. */
+    public synchronized void add(Restaurant restaurant) {
+        if (restaurant == null) throw new IllegalArgumentException("Restaurant is required");
+        for (int i = 0; restaurant.getId() != null && i < restaurantCount; i++) {
+            if (restaurant.getId().equals(restaurants[i].getId())) { restaurants[i] = restaurant; return; }
+        }
+        if (restaurantCount == restaurants.length) {
+            restaurants = Arrays.copyOf(restaurants, Math.max(1, restaurantCount * 2));
+        }
+        restaurants[restaurantCount++] = restaurant;
+    }
 
- public synchronized SearchResult search(String cuisine, Double minBudget, Double maxBudget,
-                                         Double minimumRating, Double radiusKm, String query, String area) {
-  Restaurant[] exact = filter(cuisine, minBudget, maxBudget, minimumRating, radiusKm, query, area);
-  if(exact.length > 0) {
-   return new SearchResult(exact, new Restaurant[0], exact.length, false,
-    "Found " + exact.length + " exact match" + (exact.length == 1 ? "" : "es") + " within " + trimKm(effectiveRadius(radiusKm)) + " km of UM.");
-  }
-  // Progressive relaxation: drop rating floor, widen budget, drop budget for same cuisine, then broaden cuisine
-  Restaurant[] relaxed = new Restaurant[0];
-  String note = null;
-  if(minimumRating != null) {
-   relaxed = filter(cuisine, minBudget, maxBudget, null, radiusKm, query, area);
-   if(relaxed.length > 0) note = "No exact matches met the minimum rating; showing alternatives without the rating filter.";
-  }
-  if(relaxed.length == 0 && maxBudget != null) {
-   relaxed = filter(cuisine, minBudget, maxBudget * 1.5, null, radiusKm, query, area);
-   if(relaxed.length > 0) note = "No exact matches within RM" + trimKm(maxBudget) + "; showing alternatives up to RM" + trimKm(maxBudget * 1.5) + ".";
-  }
-  if(relaxed.length == 0 && cuisine != null && !cuisine.isBlank() && (maxBudget != null || minBudget != null || minimumRating != null)) {
-   relaxed = filter(cuisine, null, null, null, radiusKm, query, area);
-   if(relaxed.length > 0) note = "No " + cuisine.trim() + " spots matched all budget/rating filters; showing all " + cuisine.trim() + " spots nearby.";
-  }
-  if(relaxed.length == 0 && cuisine != null && !cuisine.isBlank()) {
-   relaxed = filter(null, minBudget, maxBudget, null, radiusKm, query, area);
-   if(relaxed.length > 0) note = "No exact matches for " + cuisine.trim() + "; showing other cuisines within your budget.";
-  }
-  if(relaxed.length == 0) {
-   return new SearchResult(new Restaurant[0], new Restaurant[0], 0, false,
-    "No off-campus restaurants matched those filters within 10 km of UM.");
-  }
-  return new SearchResult(new Restaurant[0], relaxed, relaxed.length, true, note);
- }
+    public String[] cuisines() {
+        Restaurant[] all = getAll();
+        int capacity = 0;
+        for (Restaurant restaurant : all) capacity += restaurant.getCuisines().length;
+        String[] options = new String[capacity];
+        int count = 0;
+        for (Restaurant restaurant : all) {
+            for (String tag : restaurant.getCuisines()) {
+                if (!includes(options, count, tag)) options[count++] = tag;
+            }
+        }
+        String[] result = Arrays.copyOf(options, count);
+        Arrays.sort(result, String.CASE_INSENSITIVE_ORDER);
+        return result;
+    }
 
- public static double distanceFromUmKm(Restaurant r) {
-  if(r == null || !hasCoords(r)) return -1;
-  return haversineKm(UM_LAT, UM_LON, r.getLatitude(), r.getLongitude());
- }
+    public SearchResult search(SearchCriteria criteria) {
+        criteria.validate();
+        Restaurant[] all = getAll();
+        Match[] exact = new Match[all.length], close = new Match[all.length], alternatives = new Match[all.length];
+        int exactCount = 0, closeCount = 0, alternativeCount = 0;
+        for (Restaurant restaurant : all) {
+            if (!inScope(restaurant, criteria)) continue;
 
- public static boolean isCampusOutlet(Restaurant r) {
-  if(r == null) return false;
-  if(hasCoords(r) && distanceFromUmKm(r) < CAMPUS_EXCLUSION_KM) return true;
-  String addr = r.getAddress() == null ? "" : r.getAddress().toLowerCase();
-  String name = r.getName() == null ? "" : r.getName().toLowerCase();
-  return addr.contains("universiti malaya") || addr.contains("university of malaya") || addr.contains("um campus")
-   || name.contains("um campus") || name.contains("kafeteria") && addr.contains("um");
- }
+            boolean cuisine = matchesCuisine(restaurant, criteria.cuisines());
+            Double low = priceLow(restaurant), high = priceHigh(restaurant);
+            boolean overlap = criteria.overlaps(low, high);
+            boolean maxBudget = criteria.maxBudget() == null || high != null && high <= criteria.maxBudget();
+            double rating = restaurant.getExternalRating();
+            boolean rated = criteria.minimumRating() == null || rating > 0 && rating >= criteria.minimumRating();
+            if (cuisine && overlap && maxBudget && rated) {
+                exact[exactCount++] = new Match(restaurant, criteria.partialOverlap(low, high)
+                        ? "Only some options may fall within this price range." : null);
+                continue;
+            }
+            StringBuilder reason = new StringBuilder();
+            if (!cuisine) reason.append("Cuisine differs from your selection. ");
+            if (!overlap || !maxBudget) reason.append(high == null ? "Price unavailable. " : "Price does not satisfy your budget. ");
+            if (!rated) reason.append(rating > 0 ? "Rating is below your minimum. " : "Rating unavailable. ");
+            boolean closeBudget = cuisine && overlap && rated && !maxBudget && high != null
+                    && high <= criteria.maxBudget() + 5;
+            boolean closeRating = cuisine && overlap && maxBudget && !rated && rating > 0
+                    && rating >= criteria.minimumRating() - 0.3;
+            var match = new Match(restaurant, reason.toString().trim());
+            if (closeBudget || closeRating) close[closeCount++] = match;
+            else alternatives[alternativeCount++] = match;
+        }
+        return new SearchResult(Arrays.copyOf(exact, exactCount),
+                Arrays.copyOf(close, exactCount < 3 ? closeCount : 0),
+                Arrays.copyOf(alternatives, exactCount < 3 ? alternativeCount : 0));
+    }
 
- private static boolean eligibleOffCampus(Restaurant r, double maxKm) {
-  if(r == null || isCampusOutlet(r)) return false;
-  if(!hasCoords(r)) return true;
-  return distanceFromUmKm(r) <= maxKm;
- }
+    private static boolean isDiscoverable(Restaurant restaurant) {
+        var details = restaurant.getDatasetDetails();
+        if (details == null) return true; // added by hand (tests, demo seeder): no dataset status to check
+        if (!"ACTIVE".equals(details.status())
+                || !restaurant.getId().equals(details.priceSourceRestaurantId())) return false;
+        Double min = details.minPriceRM(), max = details.maxPriceRM();
+        return min != null && max != null && Double.isFinite(min) && Double.isFinite(max)
+                && min >= 0 && max > 0 && min <= max;
+    }
 
- private static boolean matchesFilters(Restaurant r, String cuisine, Double minBudget, Double maxBudget,
-                                       Double minimumRating, String query, String area) {
-  if(cuisine != null && !cuisine.isBlank()) {
-   String c = cuisine.trim();
-   boolean ok = CuisineDirectory.sameCuisine(r.getCuisine(), c)
-    || containsIgnoreCase(r.getCuisine(), c)
-    || containsIgnoreCase(r.getName(), c);
-   if(!ok) return false;
-  }
-  if(minBudget != null && minBudget > 0) {
-   if(r.getPriceLevel() <= 0 || r.getPriceLevel() < minBudget) return false;
-  }
-  if(maxBudget != null && maxBudget > 0) {
-   if(r.getPriceLevel() <= 0 || r.getPriceLevel() > maxBudget) return false;
-  }
-  if(minimumRating != null && minimumRating > 0) {
-   if(r.getExternalRating() < minimumRating) return false;
-  }
-  if(area != null && !area.isBlank()) {
-   String wantedArea = AreaDirectory.canonicalName(area.trim());
-   String found = AreaDirectory.findInText((r.getAddress() == null ? "" : r.getAddress()) + " " + (r.getName() == null ? "" : r.getName()));
-   boolean areaOk = (found != null && found.equalsIgnoreCase(wantedArea))
-    || containsIgnoreCase(r.getAddress(), area.trim())
-    || containsIgnoreCase(r.getName(), area.trim());
-   if(!areaOk) return false;
-  }
-  if(query != null && !query.isBlank()) {
-   String q = query.trim();
-   boolean qOk = containsIgnoreCase(r.getName(), q)
-    || containsIgnoreCase(r.getCuisine(), q)
-    || containsIgnoreCase(r.getAddress(), q)
-    || CuisineDirectory.sameCuisine(r.getCuisine(), q);
-   if(!qOk) return false;
-  }
-  return true;
- }
+    private static boolean inScope(Restaurant restaurant, SearchCriteria criteria) {
+        double radius = criteria.radiusKm() == null ? 10 : criteria.radiusKm();
+        Double distance = restaurant.getDistanceKm();
+        if (distance == null && restaurant.getDatasetDetails() == null) {
+            // Rows added by hand carry no dataset distance or campus screening: do both here.
+            if (isCampusOutlet(restaurant)) return false;
+            distance = distanceFromUmKm(restaurant);
+        }
+        if (distance != null && distance > radius) return false;
+        if (!inArea(restaurant, criteria.area())) return false;
+        if (criteria.keyword() == null || criteria.keyword().isBlank()) return true;
+        String text = String.join(" ", value(restaurant.getName()), value(restaurant.getAddress()),
+                value(restaurant.getCuisine()), value(restaurant.getZoneName()));
+        return text.toLowerCase(Locale.ROOT).contains(criteria.keyword().strip().toLowerCase(Locale.ROOT));
+    }
 
- private static Restaurant[] sortedCopy(Restaurant[] list, int count) {
-  Restaurant[] out = new Restaurant[count];
-  for(int i=0;i<count;i++) out[i] = list[i];
-  for(int i=1;i<count;i++) {
-   Restaurant key = out[i];
-   int j = i - 1;
-   while(j >= 0 && compareOrder(key, out[j]) < 0) {
-    out[j + 1] = out[j];
-    j--;
-   }
-   out[j + 1] = key;
-  }
-  return out;
- }
+    /** Dataset price range, or the hand-set price level for rows without one. */
+    private static Double priceLow(Restaurant r) {
+        return r.getMinPriceRM() != null ? r.getMinPriceRM() : r.getPriceLevel() > 0 ? r.getPriceLevel() : null;
+    }
 
- private static int compareOrder(Restaurant a, Restaurant b) {
-  int ratingCmp = Double.compare(b.getExternalRating(), a.getExternalRating());
-  if(ratingCmp != 0) return ratingCmp;
-  double da = hasCoords(a) ? distanceFromUmKm(a) : 999.0;
-  double db = hasCoords(b) ? distanceFromUmKm(b) : 999.0;
-  return Double.compare(da, db);
- }
+    private static Double priceHigh(Restaurant r) {
+        return r.getMaxPriceRM() != null ? r.getMaxPriceRM() : r.getPriceLevel() > 0 ? r.getPriceLevel() : null;
+    }
 
- private static double effectiveRadius(Double radiusKm) {
-  if(radiusKm == null || radiusKm <= 0) return MAX_RADIUS_KM;
-  return Math.min(MAX_RADIUS_KM, Math.max(0.5, radiusKm));
- }
+    private static final double UM_LAT = 3.1209, UM_LON = 101.6538, CAMPUS_KM = 0.35;
 
- private static boolean hasCoords(Restaurant r) {
-  return r.getLatitude() != 0.0 || r.getLongitude() != 0.0;
- }
+    private static Double distanceFromUmKm(Restaurant r) {
+        if (r.getLatitude() == 0 && r.getLongitude() == 0) return null;
+        double dLat = Math.toRadians(r.getLatitude() - UM_LAT), dLon = Math.toRadians(r.getLongitude() - UM_LON);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(Math.toRadians(UM_LAT))
+                * Math.cos(Math.toRadians(r.getLatitude())) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return 6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
 
- private static boolean containsIgnoreCase(String text, String needle) {
-  return text != null && needle != null && text.toLowerCase().contains(needle.toLowerCase());
- }
+    private static boolean isCampusOutlet(Restaurant r) {
+        Double km = distanceFromUmKm(r);
+        if (km != null && km < CAMPUS_KM) return true;
+        String address = value(r.getAddress()).toLowerCase(Locale.ROOT);
+        return address.contains("universiti malaya") || address.contains("university of malaya");
+    }
 
- private static double haversineKm(double lat1, double lon1, double lat2, double lon2) {
-  double dLat = Math.toRadians(lat2 - lat1);
-  double dLon = Math.toRadians(lon2 - lon1);
-  double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-   + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-   * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 6371.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
- }
+    private static boolean inArea(Restaurant restaurant, String area) {
+        if (area == null || area.isBlank()) return true;
+        String wanted = area.strip().toLowerCase(Locale.ROOT);
+        String zone = value(restaurant.getZoneName()).toLowerCase(Locale.ROOT);
+        String address = value(restaurant.getAddress()).toLowerCase(Locale.ROOT);
+        if (zone.contains(wanted) || address.contains(wanted)) return true;
+        String canonical = AreaDirectory.canonicalName(area.strip());
+        String found = AreaDirectory.findInText(value(restaurant.getZoneName()) + " " + value(restaurant.getAddress()));
+        return canonical != null && found != null && found.equalsIgnoreCase(canonical);
+    }
 
- private static String trimKm(double v) {
-  return v == Math.rint(v) ? String.valueOf((long) v) : String.format("%.1f", v);
- }
+    private static String value(String text) { return text == null ? "" : text; }
+
+    private static boolean matchesCuisine(Restaurant restaurant, String[] wanted) {
+        if (wanted == null || wanted.length == 0) return true;
+        for (String tag : restaurant.getCuisines()) {
+            if (includes(wanted, wanted.length, tag)) return true;
+        }
+        return false;
+    }
+
+    private static boolean includes(String[] options, int count, String tag) {
+        for (int i = 0; i < count; i++) {
+            if (options[i] != null && options[i].strip().equalsIgnoreCase(tag)) return true;
+        }
+        return false;
+    }
+
+    public record SearchCriteria(String keyword, Double radiusKm, String[] cuisines, Double maxBudget,
+                                 Double minimumRating, Double minPriceRM, Double maxPriceRM, boolean maxPriceExclusive,
+                                 String area) {
+        public SearchCriteria(String keyword, Double radiusKm, String[] cuisines, Double maxBudget,
+                              Double minimumRating, Double minPriceRM, Double maxPriceRM, boolean maxPriceExclusive) {
+            this(keyword, radiusKm, cuisines, maxBudget, minimumRating, minPriceRM, maxPriceRM, maxPriceExclusive, null);
+        }
+
+        void validate() {
+            if (outside(radiusKm, 1, 10) || outside(minimumRating, 0, 5)
+                    || outside(maxBudget, 0, Double.MAX_VALUE)
+                    || outside(minPriceRM, 0, Double.MAX_VALUE) || outside(maxPriceRM, 0, Double.MAX_VALUE)
+                    || minPriceRM != null && maxPriceRM != null && minPriceRM > maxPriceRM) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Enter valid numeric filters. The minimum price must not exceed the maximum.");
+            }
+        }
+
+        private static boolean outside(Double value, double min, double max) {
+            return value != null && (!Double.isFinite(value) || value < min || value > max);
+        }
+
+        boolean overlaps(Double low, Double high) {
+            if (minPriceRM == null && maxPriceRM == null) return true;
+            if (low == null || high == null) return false;
+            return (minPriceRM == null || high >= minPriceRM)
+                    && (maxPriceRM == null || (maxPriceExclusive ? low < maxPriceRM : low <= maxPriceRM));
+        }
+
+        boolean partialOverlap(Double low, Double high) {
+            return low != null && high != null
+                    && (minPriceRM != null && low < minPriceRM
+                        || maxPriceRM != null && (maxPriceExclusive ? high >= maxPriceRM : high > maxPriceRM));
+        }
+    }
+
+    public record Match(@com.fasterxml.jackson.annotation.JsonUnwrapped Restaurant restaurant, String matchExplanation) {}
+    public record SearchResult(Match[] exactMatches, Match[] closeMatches, Match[] alternatives) {}
 }

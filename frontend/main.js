@@ -96,7 +96,7 @@ function render() {
   const active = () => current === route;
   const routePage = { restaurant:"explore", group:"rides" }[route.name] || route.name;
   navigation.innerHTML = destinations.map(([key,label,graphic]) => '<a title="' + label + '" aria-label="' + label + '" href="#' + key + '"' + (key === routePage ? ' aria-current="page"' : "") + '>' + icon(graphic) + '<span>' + label + '</span></a>').join("");
-  const top = '<div class="topline"><span class="meta">University of Malaya · Off-campus discovery</span>' + (demoMode ? '<span class="badge" title="Fictional restaurants and temporary demo activity">Demo mode</span>' : '<a class="chip" href="?mode=demo">Open Demo mode</a>') + '</div>';
+  const top = '<div class="topline"><span class="meta">University of Malaya · Off-campus discovery</span>' + (demoMode ? '<span class="badge" title="Real restaurant catalog with temporary demo activity">Demo mode</span>' : '<a class="chip" href="?mode=demo">Open Demo mode</a>') + '</div>';
   const markup = html => { if (active()) { main.innerHTML = top + '<div id="page">' + html + '</div>'; imageFallback(main); } };
   const context = {
     ...route, api, demoMode, user:demoMode ? student.value : session()?.studentId, active, toast, confirmation, markup,

@@ -52,8 +52,8 @@ class DiscoveryReviewTransportApiTest {
 
   mvc.perform(get("/api/restaurants").param("cuisine", "Thai"))
    .andExpect(status().isOk())
-   .andExpect(jsonPath("$", hasSize(2)))
-   .andExpect(jsonPath("$[*].cuisine", everyItem(equalToIgnoringCase("thai"))));
+   .andExpect(jsonPath("$[*].id", hasItems("D03", "D04")))
+   .andExpect(jsonPath("$[*].cuisine", everyItem(containsStringIgnoringCase("thai"))));
 
   mvc.perform(get("/api/restaurants").param("maxBudget", "10").param("minimumRating", "4.0"))
    .andExpect(status().isOk())
@@ -64,13 +64,27 @@ class DiscoveryReviewTransportApiTest {
   mvc.perform(post("/api/restaurants/search").contentType(MediaType.APPLICATION_JSON)
     .content("{\"cuisine\":\"Japanese\",\"maxBudget\":5,\"minimumRating\":4.5}"))
    .andExpect(status().isOk())
-   .andExpect(jsonPath("$.relaxed").value(true))
-   .andExpect(jsonPath("$.alternativeMatches", not(empty())));
+   .andExpect(jsonPath("$.exactMatches", empty()))
+   .andExpect(jsonPath("$.alternatives", not(empty())))
+   .andExpect(jsonPath("$.alternatives[0].matchExplanation", not(emptyOrNullString())));
 
   mvc.perform(get("/api/restaurants/D01"))
    .andExpect(status().isOk())
    .andExpect(jsonPath("$.id").value("D01"))
-   .andExpect(jsonPath("$.distanceKm", greaterThan(1.0)));
+   .andExpect(jsonPath("$.internalReviewCount").isNumber());
+
+  // Dataset rows keep their price range and approximate zone in the detail view
+  mvc.perform(get("/api/restaurants/R00496"))
+   .andExpect(status().isOk())
+   .andExpect(jsonPath("$.minPriceRM").value(7.4))
+   .andExpect(jsonPath("$.zoneName").isNotEmpty())
+   .andExpect(jsonPath("$.internalReviewCount").isNumber());
+
+  // The area filter narrows by zone or address
+  mvc.perform(get("/api/restaurants").param("area", "Bangsar").param("cuisine", "Korean"))
+   .andExpect(status().isOk())
+   .andExpect(jsonPath("$[*].id", hasItem("D08")))
+   .andExpect(jsonPath("$[*].id", not(hasItem("D07"))));
 
   mvc.perform(get("/api/restaurants/DOES-NOT-EXIST"))
    .andExpect(status().isNotFound())

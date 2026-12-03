@@ -4,9 +4,10 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <title>404 Food Not Found</title>
  <meta name="description" content="Food and shared rides for Universiti Malaya students.">
+ <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-19">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-21">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -265,9 +266,9 @@
        <h2>Your outing</h2>
        <p>Enter a destination and departure time to check:</p>
        <ul>
-        <li>A route from UM based on your departure time</li>
-        <li>Open rides that match the destination area and time</li>
-        <li>Train or bus directions, when available</li>
+        <li>Rides going there, including places within a short walk</li>
+        <li>Bus and train, with Moovit and UM Touch one tap away</li>
+        <li>Driving time, with Waze ready to go</li>
        </ul>
        <p class="plan-note">Coordinate rides with the group. Booking happens separately.</p>
        <a class="link" href="#food" data-view="food">Find a restaurant in Food</a>
@@ -275,36 +276,6 @@
      </div>
     </div>
    </div>
-   <section class="service-shortcuts" aria-labelledby="service-shortcuts-title">
-    <div class="section-head">
-     <div><h2 id="service-shortcuts-title">Open a travel service</h2><p>These shortcuts open provider websites, app listings or Telegram. Check each provider for current availability.</p></div>
-    </div>
-    <div class="service-shortcut-list">
-     <a class="service-shortcut" href="https://www.grab.com/my/" target="_blank" rel="noopener noreferrer" aria-label="Open Grab Malaysia in a new tab">
-      <svg class="service-shortcut-icon" aria-hidden="true"><use href="#i-ride"/></svg>
-      <span class="service-shortcut-copy"><strong>Grab</strong><span>Open Grab Malaysia</span></span>
-      <svg class="service-shortcut-external" aria-hidden="true"><use href="#i-open"/></svg>
-     </a>
-     <a class="service-shortcut" href="https://www.sapu-my.com/" target="_blank" rel="noopener noreferrer" aria-label="Open the SAPU website in a new tab">
-      <svg class="service-shortcut-icon" aria-hidden="true"><use href="#i-ride"/></svg>
-      <span class="service-shortcut-copy"><strong>SAPU</strong><span>Community ride sharing</span></span>
-      <svg class="service-shortcut-external" aria-hidden="true"><use href="#i-open"/></svg>
-     </a>
-     <div class="service-shortcut service-shortcut-app">
-      <svg class="service-shortcut-icon" aria-hidden="true"><use href="#i-bus"/></svg>
-      <span class="service-shortcut-copy"><strong>Bus Malaya</strong><span>UM Touch app for iOS and Android</span></span>
-      <span class="service-shortcut-actions" role="group" aria-label="UM Touch app downloads">
-       <a class="service-store-link" href="https://apps.apple.com/my/app/um-touch/id1386498918" target="_blank" rel="noopener noreferrer" aria-label="Open UM Touch in the App Store in a new tab">App Store</a>
-       <a class="service-store-link" href="https://play.google.com/store/apps/details?id=my.edu.um.app" target="_blank" rel="noopener noreferrer" aria-label="Open UM Touch on Google Play in a new tab">Google Play</a>
-      </span>
-     </div>
-     <a class="service-shortcut" href="https://t.me/+4X6RAYGA560zNDc1" target="_blank" rel="noopener noreferrer" aria-label="Open the DRIVE2U at UM Telegram group invite in a new tab">
-      <svg class="service-shortcut-icon" aria-hidden="true"><use href="#i-ask"/></svg>
-      <span class="service-shortcut-copy"><strong>DRIVE2U@UM</strong><span>Open the Telegram ride group</span></span>
-      <svg class="service-shortcut-external" aria-hidden="true"><use href="#i-open"/></svg>
-     </a>
-    </div>
-   </section>
   </section>
 
   <!-- ===================== MY TASTES ===================== -->
@@ -744,7 +715,9 @@
  <script src="js/auth.js?v=20261203-3" defer></script>
  <script src="js/carpool.js?v=20261204-6" defer></script>
  <script src="js/chat.js?v=20261204-1" defer></script>
- <script src="js/plan.js?v=20261204-1" defer></script>
+ <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
+ <script src="js/travel.js?v=20261204-2" defer></script>
+ <script src="js/plan.js?v=20261204-3" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261203-7" defer></script>
  <script src="js/social.js?v=20261204-1" defer></script>

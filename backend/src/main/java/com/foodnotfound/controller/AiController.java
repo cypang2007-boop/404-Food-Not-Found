@@ -28,13 +28,15 @@ public class AiController {
  private final CarpoolManager carpoolManager;
  private final AuthManager auth;
  private final CarpoolInterpreter interpreter;
+ private final TravelPlanner travelPlanner;
 
  public AiController(InterpretationService ai, PreferenceManager preferences, ReviewManager reviewManager,
                      RestaurantManager restaurantManager, CarpoolManager carpoolManager, AuthManager auth,
-                     CarpoolInterpreter interpreter) {
+                     CarpoolInterpreter interpreter, TravelPlanner travelPlanner) {
   this.ai = ai; this.preferences = preferences; this.reviewManager = reviewManager;
   this.restaurantManager = restaurantManager; this.carpoolManager = carpoolManager; this.auth = auth;
   this.interpreter = interpreter;
+  this.travelPlanner = travelPlanner;
  }
 
  // === #78 carpool interpretation: prefill only, never creates anything ===
@@ -82,8 +84,10 @@ public class AiController {
  record OutingPlanRequest(String restaurantId, String restaurantName, String destinationArea,
                           String departureDateTime, String origin, String returnNote, String userId,
                           Integer flexMinutes) {}
+ /** travel and summary are additive: the three ways there (estimates) and a Java-written summary that is always present. */
  record PlanData(InterpretationService.OutingPlanResult aiResult, MatchResult[] carpoolOptions, String transportUrl,
-                 String departureDateTime, String departureLabel, String destinationArea, String origin) {}
+                 String departureDateTime, String departureLabel, String destinationArea, String origin,
+                 TravelPlanner.TravelOptions travel, String summary) {}
 
  @PostMapping("/outing-plan")
  public PlanData outingPlan(@RequestBody OutingPlanRequest body,
@@ -126,8 +130,10 @@ public class AiController {
   String label = WhenParser.label(dep);
   String place = name!=null ? name : area;
   String address = restaurant!=null && restaurant.getAddress()!=null ? restaurant.getAddress() : area+" (area)";
-  InterpretationService.OutingPlanResult narrated = ai.narrateOutingPlan(place, address, label+" from "+origin, verified, transportUrl, returnNote);
-  return new PlanData(narrated, options, transportUrl, iso, label, area, origin);
+  TravelPlanner.TravelOptions travel = travelPlanner.plan(restaurant, area, place, dep);
+  InterpretationService.OutingPlanResult narrated = ai.narrateOutingPlan(place, address, label+" from "+origin, verified, transportUrl,
+   returnNote, travel.facts());
+  return new PlanData(narrated, options, transportUrl, iso, label, area, origin, travel, TravelPlanner.summary(travel, options));
  }
 
  // === Module 5: Personal Preference Memory — taste notes live in PreferenceController (/api/ai/preferences) ===

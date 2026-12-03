@@ -56,7 +56,11 @@ async function planTrip() {
   say(st, "");
   const box = $("plan-result");
   box.replaceChildren(el("p", "muted", "Planning from verified data…"));
-  try { renderPlan(await api("/ai/outing-plan", { method: "POST", body }) || {}, body); }
+  try {
+   renderPlan(await api("/ai/outing-plan", { method: "POST", body }) || {}, body);
+   // one column (phones, small windows): the result is below the form, so bring it into view
+   if (window.matchMedia("(max-width: 1100px)").matches) box.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
   catch (err) { box.replaceChildren(); say(st, err.message, "error"); }
  });
 }
@@ -65,62 +69,24 @@ function renderPlan(r, req) {
  const box = $("plan-result");
  box.replaceChildren();
  const ai = r.aiResult || {};
- // spec v3 point 3: the AI journey summary comes FIRST — itinerary suggestions inline,
- // not waiting for the Google Maps link. The facts follow as verification.
- if (ai.ok && ai.narrative) {
-  const story = el("div", "plan-narrative");
-  story.append(el("h3", "plan-facts-title", "Your journey"), el("p", null, ai.narrative));
-  if (Array.isArray(ai.unresolvedItems) && ai.unresolvedItems.length) {
-   const ul = el("ul", "plan-unresolved");
-   ai.unresolvedItems.forEach(u => ul.append(el("li", null, String(u))));
-   story.append(el("p", "plan-todo", "Still for you to decide:"), ul);
-  }
-  box.append(story);
- } else {
-  box.append(el("p", "ai-note", ai.message || "The written summary isn't available right now — the verified details below are complete."));
+ // 1. the plan in words: the AI's text when it passed both checks, otherwise the summary Java wrote from the same facts
+ const story = el("div", "plan-narrative");
+ const head = el("div", "plan-story-head");
+ head.append(el("h3", "plan-facts-title", "Your plan"));
+ const words = ai.ok && ai.narrative ? ai.narrative : r.summary;
+ head.append(el("span", "plan-source " + (ai.ok && ai.narrative ? "is-ai" : "is-checked"), ai.ok && ai.narrative ? "AI, checked" : "From our data"));
+ story.append(head, el("p", null, words || "Here are the ways to get there."));
+ if (ai.ok && Array.isArray(ai.unresolvedItems) && ai.unresolvedItems.length) {
+  const ul = el("ul", "plan-unresolved");
+  ai.unresolvedItems.forEach(u => ul.append(el("li", null, String(u))));
+  story.append(el("p", "plan-todo", "Still for you to decide:"), ul);
  }
- // 2. the facts Java checked, with the rides as real cards you can join from here
- const facts = el("div", "plan-facts");
- facts.append(el("h3", "plan-facts-title", "Checked against our data"));
- const dl = el("dl", "plan-dl");
- const row = (k, v) => dl.append(el("dt", null, k), el("dd", null, v));
- row("Leaving", relativeLabel(r.departureDateTime || req.departureDateTime) // same words as the board
-  + (req.flexMinutes ? ` (give or take ${flexWords(req.flexMinutes)})` : ""));
- row("Route", `${req.origin} → ${req.destinationArea}` + (req.restaurantName ? ` (${req.restaurantName})` : ""));
- if (req.returnNote) row("Getting back", req.returnNote);
- facts.append(dl);
+ if (req.returnNote) story.append(el("p", "plan-todo", `Getting back: ${req.returnNote}`));
+ box.append(story);
+ // 2. map + the three ways there (travel.js). Rides you're already in never appear as options to join.
  const options = Array.isArray(r.carpoolOptions) ? r.carpoolOptions.filter(g => g && g.groupId) : [];
- // rides you're already in never appear as options to join — say so instead of "no rides"
  const mine = myRideNear(req.destinationArea, req.departureDateTime);
- if (mine) {
-  const p = el("p", "plan-sub plan-mine");
-  p.append(`You're already in the ride to ${mine.destinationArea}, ${departureLabel(mine)} (${mine.memberCount}/${mine.capacity} going). `,
-   smallButton("Open its chat", () => openChat(mine), "link-btn"));
-  facts.append(p);
- }
- if (options.length) {
-  facts.append(el("p", "plan-sub", options.length === 1 ? "1 ride goes there around then — joining needs your confirmation:" : `${options.length} rides go there around then — joining needs your confirmation:`));
-  const list = el("div", "ride-list");
-  options.forEach(g => list.append(rideCard(g, { why: true })));
-  facts.append(list);
- } else if (!mine) {
-  facts.append(el("p", "plan-sub", "No open rides there around that time yet — start one and others can join."));
- }
- const actions = el("div", "form-actions");
- const start = el("button", "button" + (options.length || mine ? " outline" : ""), "Start a ride for this trip"); start.type = "button";
- start.addEventListener("click", () => { showView("rides"); openRideSheet({ destinationArea: req.destinationArea, departureDateTime: req.departureDateTime, restaurantId: req.restaurantId, restaurantName: req.restaurantName }, true); });
- const find = el("button", "button quiet", "See all rides there"); find.type = "button";
- find.addEventListener("click", () => findRidesFor(req.destinationArea, req.departureDateTime, req.flexMinutes));
- if (!mine) actions.append(start);
- actions.append(find);
- const url = safeUrl(r.transportUrl);
- if (url) {
-  const a = el("a", "plan-maps", "Train or bus instead — Google Maps");
-  a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
-  actions.append(a);
- }
- facts.append(actions);
- box.append(facts);
+ renderTravel(box, r, req, options, mine);
 }
 
 /** One of my active trips to the same area within an hour of this time, or null. */

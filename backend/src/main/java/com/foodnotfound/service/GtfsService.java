@@ -179,6 +179,18 @@ public class GtfsService {
   return new Stop(railStopIds[best], railStopNames[best], railStopLat[best], railStopLon[best], railStopRoute[best], bestD);
  }
 
+ /** Nearest rail stop on one line (stops.txt route_id, e.g. "KJ") within maxKm, or null. Added for the Plan page. */
+ public Stop nearestRailStopOnLine(double lat, double lon, double maxKm, String routeId) {
+  int best = -1; double bestD = maxKm;
+  for (int i = 0; i < railStopCount; i++) {
+   if (routeId == null || !routeId.equalsIgnoreCase(railStopRoute[i])) continue;
+   double d = distanceKm(lat, lon, railStopLat[i], railStopLon[i]);
+   if (d < bestD) { bestD = d; best = i; }
+  }
+  if (best < 0) return null;
+  return new Stop(railStopIds[best], railStopNames[best], railStopLat[best], railStopLon[best], railStopRoute[best], bestD);
+ }
+
  /** Nearest bus stop within maxKm, or null. */
  public Stop nearestBusStop(double lat, double lon, double maxKm) {
   int best = -1; double bestD = maxKm;

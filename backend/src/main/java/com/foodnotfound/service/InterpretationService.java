@@ -163,6 +163,18 @@ public class InterpretationService {
 
  public OutingPlanResult narrateOutingPlan(String restaurantName, String restaurantAddress,
                                            String departure, String[][] carpoolOptions, String transportUrl, String returnNote) {
+  return narrateOutingPlan(restaurantName, restaurantAddress, departure, carpoolOptions, transportUrl, returnNote, null);
+ }
+
+ /**
+  * Same, with the verified travel facts (TravelPlanner.facts). The AI may only repeat those facts:
+  * ReplyComposer.gate checks links, RM amounts and groups, TransportGate checks buses, lines, stations,
+  * minutes, distances and clock times. A malformed or rejected answer gets ONE retry that names the problem;
+  * after that the caller shows the Java-written summary instead (never an empty plan).
+  * Precondition: departure is a validated label. Postcondition: ok=true only for text that passed both gates.
+  */
+ public OutingPlanResult narrateOutingPlan(String restaurantName, String restaurantAddress, String departure,
+                                           String[][] carpoolOptions, String transportUrl, String returnNote, String[] travelFacts) {
   if(!isEnabled()) return new OutingPlanResult(false, null, null, true, "AI is not configured. See the structured plan sections below.");
   StringBuilder sb = new StringBuilder();
   sb.append("Restaurant: ").append(restaurantName).append(" (").append(restaurantAddress).append(")\n");
@@ -170,20 +182,34 @@ public class InterpretationService {
   sb.append("Verified compatible carpool groups (Java-validated):\n");
   if(carpoolOptions==null || carpoolOptions.length==0) sb.append("- none currently open\n");
   else for(String[] o:carpoolOptions) sb.append("- ").append(o[0]).append(" — ").append(o[1]).append("\n");
+  if(travelFacts!=null && travelFacts.length>0) {
+   sb.append("Verified travel facts (estimates, Java-computed):\n");
+   for(String f:travelFacts) sb.append("- ").append(f).append("\n");
+  }
   sb.append("Public transport link: ").append(transportUrl).append("\n");
   if(returnNote!=null) sb.append("Return requirement: ").append(returnNote).append("\n");
-  String raw;
-  try {
-   raw = ask(sb+"\n"+PLANNER_PROMPT);
-  } catch(RuntimeException e) { return new OutingPlanResult(false, null, null, true, AIServiceException.studentReason(e)+". The checked details below are complete."); }
-  JsonText.Value node = parseJson(stripCodeFence(raw));
-  if(node==null) return new OutingPlanResult(false, null, null, true, "AI returned malformed JSON. See the structured sections.");
-  String narrative = textOf(node,"narrative");
-  if(narrative==null || narrative.isBlank() || narrative.length()>1500) return new OutingPlanResult(false, null, null, true, "AI narrative failed validation. See the structured sections.");
-  // #9 the same grounding gate as the chat: no drivers/booking, no RM amounts or groups that aren't in the data
-  String why = com.foodnotfound.service.assistant.ReplyComposer.gate(narrative, sb.toString(), null, false);
-  if(why!=null) {
-   org.slf4j.LoggerFactory.getLogger(InterpretationService.class).info("Outing narrative rejected by the grounding gate ({})", why);
+  String data = sb.toString();
+  String problem = null, narrative = null;
+  JsonText.Value node = null;
+  for(int attempt=0; attempt<2; attempt++) {
+   String prompt = data+"\n"+PLANNER_PROMPT
+    + (problem==null ? "" : "\nYour previous answer was rejected ("+problem+"). Use ONLY the verified facts above, word for word for names and numbers.");
+   String raw;
+   try { raw = ask(prompt); }
+   catch(RuntimeException e) { return new OutingPlanResult(false, null, null, true, AIServiceException.studentReason(e)+". The checked details below are complete."); }
+   node = parseJson(stripCodeFence(raw));
+   if(node==null) { problem = "the answer was not the JSON object asked for"; continue; }
+   narrative = textOf(node,"narrative");
+   if(narrative==null || narrative.isBlank() || narrative.length()>1500) { problem = "the narrative was empty or longer than 1500 characters"; continue; }
+   // #9 the same grounding gate as the chat (drivers/booking, RM amounts, groups), then the transport gate
+   problem = com.foodnotfound.service.assistant.ReplyComposer.gate(narrative, data, null, false);
+   if(problem==null) problem = TransportGate.check(narrative, data);
+   if(problem==null) break;
+   org.slf4j.LoggerFactory.getLogger(InterpretationService.class).info("Outing narrative rejected ({}), attempt {}", problem, attempt+1);
+  }
+  if(problem!=null) {
+   if(problem.startsWith("the answer was not")) return new OutingPlanResult(false, null, null, true, "AI returned malformed JSON. See the structured sections.");
+   if(problem.startsWith("the narrative")) return new OutingPlanResult(false, null, null, true, "AI narrative failed validation. See the structured sections.");
    return new OutingPlanResult(false, null, null, true, "The AI text mentioned something that isn't in the verified data, so it was discarded. See the structured sections.");
   }
   JsonText.Value unresolved = node.get("unresolved");
@@ -260,6 +286,14 @@ public class InterpretationService {
   You are presenting VERIFIED data provided to you; you must not invent restaurants, times,
   routes, or availability, and you must never claim a ride, a route, or a return trip is
   confirmed — joining a carpool group always requires the student's own confirmation.
+  Transport rules (answers that break them are discarded):
+  - Name a bus number, train line, station, minutes, kilometres or a clock time ONLY if it appears
+    in the verified facts, written the same way. Otherwise say "the UM bus" or "the train".
+  - Times and fares are estimates: say "about" and never present them as live or exact.
+  - Recommend in the student's order: a ride in this app first (same drop-off is best), then public
+    transport (UM bus, then Moovit for live times), then driving (Waze). Mention SAPU, Drive2U or Grab
+    only as backups for sharing.
+  - Do not invent transfers, platforms, exits or walking directions.
   Answer with ONLY a JSON object:
   {"narrative": string, "unresolved": [string]}
   - narrative: the readable plan.

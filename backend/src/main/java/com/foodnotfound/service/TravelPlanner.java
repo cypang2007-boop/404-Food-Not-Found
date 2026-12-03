@@ -1,0 +1,290 @@
+package com.foodnotfound.service;
+
+import com.foodnotfound.model.FareEstimate;
+import com.foodnotfound.model.Restaurant;
+import com.foodnotfound.model.TransportJourney;
+import com.foodnotfound.util.AreaDirectory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import java.time.DayOfWeek;
+import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * The three ways to get to a meal, side by side, for the Plan page: carpool, public transport, drive.
+ *
+ * Everything here is an ESTIMATE built from data we hold, never a live time:
+ *   - where: the restaurant's coordinates (Member 2) or the zone centre; its 300 m drop-off cluster (DropoffDirectory)
+ *   - public transport: the rail station nearest the restaurant (GTFS, Prasarana via data.gov.my, CC BY 4.0)
+ *     plus Member 3's route guidance and fare range; live times and tracking are handed to Moovit / UM Touch
+ *   - drive: straight line × road factor, at a peak or off-peak city speed
+ *   - Grab: the same fare rates as the ride cards (rides.grab.*)
+ * facts() is the only transport text the AI may use (see TransportGate).
+ * Plain arrays and records only (course rule: no Collections for app data).
+ */
+@Service
+public class TravelPlanner {
+ /** Walk to a station counts as reasonable up to this straight-line distance. */
+ static final double STATION_WALK_KM = 1.2;
+ /** Walking takes longer than the straight line; streets add about a quarter. */
+ static final double WALK_FACTOR = 1.25;
+ static final double WALK_KMH = 4.5;
+ /** City driving speeds (km/h): rush hour, otherwise. Estimates only. */
+ static final double PEAK_KMH_SLOW = 16, PEAK_KMH_FAST = 24, CALM_KMH_SLOW = 24, CALM_KMH_FAST = 34;
+ /** Door-to-door public transport speed incl. waiting (km/h), used only when Member 3 gives no total. */
+ static final double TRANSIT_KMH_SLOW = 11, TRANSIT_KMH_FAST = 17;
+
+ /**
+  * Rail lines by GTFS stops.txt route_id: display name, official colour (routes.txt), and the station a UM bus
+  * reaches on that line (null = change trains from the Kelana Jaya Line at an interchange).
+  */
+ static final String[][] LINES = {
+  {"KJ", "Kelana Jaya Line", "#D50032", "LRT Universiti"},
+  {"MRT", "Kajang Line", "#047940", "MRT Phileo Damansara"},
+  {"PYL", "Putrajaya Line", "#FFCD00", null},
+  {"AG", "Ampang Line", "#E57200", null},
+  {"PH", "Sri Petaling Line", "#76232F", null},
+  {"MR", "KL Monorail", "#84BD00", null},
+  {"BRT", "Sunway BRT", "#115740", null},
+  {"SA", "Shah Alam Line", "#FF00FF", null}
+ };
+
+ public record Point(String name, double lat, double lon) {}
+ /** One coloured chip on the route strip: kind is walk, bus, rail or change. */
+ public record Leg(String kind, String label, String detail, String color) {}
+ public record Transit(Leg[] legs, String stationName, String lineName, String lineColor, Double stationLat, Double stationLon,
+                       Integer walkMeters, int minutesLow, int minutesHigh, String fare, String[] steps, String source) {}
+ public record Drive(double roadKm, int minutesLow, int minutesHigh, boolean rushHour) {}
+ public record Grab(String alone, String shared) {}
+ public record TravelOptions(Point from, Point to, Point dropoff, String clusterId, Transit transit, Drive drive, Grab grab,
+                             String[] facts) {}
+
+ private final TransportationManager transport;
+ private final GtfsService gtfs;          // optional: no station without it
+ private final DropoffDirectory dropoffs; // optional: no cluster without it
+ private final FareEstimate.Rates rates;
+
+ @Autowired
+ public TravelPlanner(TransportationManager transport, GtfsService gtfs,
+                      DropoffDirectory dropoffs, CarpoolManager carpools) {
+  this(transport, gtfs, dropoffs, carpools.getFareRates());
+ }
+
+ /** For tests: any of gtfs / dropoffs may be null. */
+ public TravelPlanner(TransportationManager transport, GtfsService gtfs, DropoffDirectory dropoffs, FareEstimate.Rates rates) {
+  this.transport = transport; this.gtfs = gtfs; this.dropoffs = dropoffs;
+  this.rates = rates == null ? FareEstimate.Rates.DEFAULT : rates;
+ }
+
+ /**
+  * Builds the options for one trip.
+  * Precondition: area is a cleaned destination area; departure is a validated future time.
+  * Postcondition: never null; unknown parts stay null (no coordinates → no map points, no station).
+  */
+ public TravelOptions plan(Restaurant restaurant, String area, String placeName, LocalDateTime departure) {
+  Point from = new Point("UM KL Gate", DropoffDirectory.GATE_LAT, DropoffDirectory.GATE_LON);
+  Point to = null, dropoff = null;
+  String clusterId = null;
+  if(restaurant != null && !(restaurant.getLatitude() == 0 && restaurant.getLongitude() == 0))
+   to = new Point(placeName, restaurant.getLatitude(), restaurant.getLongitude());
+  if(dropoffs != null) {
+   DropoffDirectory.Place p = dropoffs.resolve(restaurant == null ? null : restaurant.getId(), area);
+   if(p != null) {
+    if(p.clusterId() != null) { clusterId = p.clusterId(); dropoff = new Point("Drop-off", p.latitude(), p.longitude()); }
+    if(to == null) to = new Point(p.zoneName() + " (area centre)", p.latitude(), p.longitude());
+   }
+  }
+
+  Double roadKm = to != null ? round1(DropoffDirectory.haversineKm(from.lat(), from.lon(), to.lat(), to.lon()) * DropoffDirectory.ROAD_FACTOR)
+   : AreaDirectory.kmFromUM(area);
+  Drive drive = roadKm == null ? null : drive(roadKm, departure);
+  Grab grab = null;
+  if(roadKm != null) {
+   FareEstimate alone = FareEstimate.ofKm(roadKm, 1, 1, rates), four = FareEstimate.ofKm(roadKm, 4, 1, rates);
+   grab = new Grab(alone.label(), four.label());
+  }
+  Transit transit = transit(area, placeName, to, roadKm);
+  return new TravelOptions(from, to, dropoff, clusterId, transit, drive, grab,
+   facts(placeName, area, clusterId, transit, drive, grab, departure));
+ }
+
+ /** Driving estimate. Rush hour = weekdays 7–10 am and 5–8 pm. */
+ static Drive drive(double roadKm, LocalDateTime when) {
+  boolean rush = isRushHour(when);
+  double slow = rush ? PEAK_KMH_SLOW : CALM_KMH_SLOW, fast = rush ? PEAK_KMH_FAST : CALM_KMH_FAST;
+  int lo = (int)Math.ceil(roadKm / fast * 60) + 2;   // + finding parking
+  int hi = (int)Math.ceil(roadKm / slow * 60) + 5;
+  return new Drive(roadKm, lo, Math.max(hi, lo), rush);
+ }
+
+ static boolean isRushHour(LocalDateTime t) {
+  if(t == null) return false;
+  DayOfWeek d = t.getDayOfWeek();
+  if(d == DayOfWeek.SATURDAY || d == DayOfWeek.SUNDAY) return false;
+  int h = t.getHour();
+  return (h >= 7 && h < 10) || (h >= 17 && h < 20);
+ }
+
+ private static final Pattern TOTAL = Pattern.compile("Estimated total: (\\d{1,3})[–-](\\d{1,3}) min");
+ private static final Pattern FARE = Pattern.compile("ESTIMATE (RM\\d+(?:\\.\\d{2})?[–-]RM\\d+(?:\\.\\d{2})?)");
+
+ /** Public transport: the station nearest the restaurant, how a UM bus reaches its line, a time and fare range. */
+ Transit transit(String area, String placeName, Point to, Double roadKm) {
+  TransportJourney j;
+  try { j = transport.directions(null, area, null, null); } // Member 3's curated steps for known areas
+  catch(RuntimeException e) { j = null; }
+  String[] steps = j == null || j.getSteps() == null ? new String[0] : j.getSteps().toArray(new String[0]);
+  String all = String.join(" ", steps) + " " + (j == null || j.getSummary() == null ? "" : j.getSummary());
+
+  int lo = -1, hi = -1;
+  Matcher m = TOTAL.matcher(all);
+  if(m.find()) { lo = Integer.parseInt(m.group(1)); hi = Integer.parseInt(m.group(2)); }
+  else if(roadKm != null) {
+   lo = (int)Math.round(roadKm / TRANSIT_KMH_FAST * 60) + 8;
+   hi = (int)Math.round(roadKm / TRANSIT_KMH_SLOW * 60) + 15;
+  }
+  Matcher f = FARE.matcher(all);
+  String fare = f.find() ? f.group(1) : null;
+
+  GtfsService.Stop st = gtfs == null || !gtfs.isLoaded() || to == null ? null : bestStation(to);
+  if(st == null) {
+   if(lo < 0) return steps.length == 0 ? null : new Transit(new Leg[0], null, null, null, null, null, null, 0, 0, fare, steps, "Member 3 route guidance");
+   return new Transit(new Leg[]{new Leg("bus", "UM bus", "from campus", null), new Leg("walk", "Walk", "to " + placeName, null)},
+    null, null, null, null, null, null, lo, Math.max(hi, lo), fare, steps, "Member 3 route guidance");
+  }
+  String[] line = lineFor(st.line);
+  String station = titleCase(st.name.split(" - ")[0]); // "BANGSAR - BANK RAKYAT": drop the sponsor
+  int walkM = roundTo50(st.distanceKm * 1000 * WALK_FACTOR);
+  int walkMin = (int)Math.max(1, Math.round(walkM / 1000.0 / WALK_KMH * 60));
+  Leg[] legs;
+  if(line[3] != null) legs = new Leg[]{
+   new Leg("bus", "UM bus", "to " + line[3], null),
+   new Leg("rail", line[1], "to " + station, line[2]),
+   new Leg("walk", walkM + " m", walkMin + " min walk", null)};
+  else legs = new Leg[]{
+   new Leg("bus", "UM bus", "to LRT Universiti", null),
+   new Leg("rail", "Kelana Jaya Line", "to an interchange", "#D50032"),
+   new Leg("change", "Change", "trains", null),
+   new Leg("rail", line[1], "to " + station, line[2]),
+   new Leg("walk", walkM + " m", walkMin + " min walk", null)};
+  if(lo < 0) { lo = 20 + walkMin; hi = 40 + walkMin; }
+  return new Transit(legs, station, line[1], line[2], st.lat, st.lon, walkM, lo, Math.max(hi, lo), fare, steps,
+   "GTFS: Prasarana via data.gov.my (CC BY 4.0)");
+ }
+
+ /**
+  * The station to aim for: the nearest one, unless a station on a line a UM bus reaches (no change of trains)
+  * is at most DIRECT_BONUS_KM farther. KL Sentral is on both the Monorail and the Kelana Jaya Line.
+  */
+ GtfsService.Stop bestStation(Point to) {
+  GtfsService.Stop nearest = gtfs.nearestRailStop(to.lat(), to.lon(), STATION_WALK_KM);
+  if(nearest == null || lineFor(nearest.line)[3] != null) return nearest;
+  GtfsService.Stop direct = null;
+  for(String[] l : LINES) {
+   if(l[3] == null) continue;
+   GtfsService.Stop s = gtfs.nearestRailStopOnLine(to.lat(), to.lon(), STATION_WALK_KM, l[0]);
+   if(s != null && (direct == null || s.distanceKm < direct.distanceKm)) direct = s;
+  }
+  return direct != null && direct.distanceKm <= nearest.distanceKm + DIRECT_BONUS_KM ? direct : nearest;
+ }
+ /** How much farther a no-change station may be than the nearest one. */
+ static final double DIRECT_BONUS_KM = 0.4;
+
+ /** The LINES row for a GTFS route_id; unknown ids get a neutral row. */
+ static String[] lineFor(String routeId) {
+  for(String[] l : LINES) if(l[0].equalsIgnoreCase(routeId == null ? "" : routeId.trim())) return l;
+  return new String[]{routeId, "Rail", "#6B6B6B", null};
+ }
+
+ /**
+  * The verified transport facts, one per line. The AI may only use these (TransportGate rejects anything else);
+  * the Java summary is built from the same facts.
+  */
+ static String[] facts(String place, String area, String clusterId, Transit t, Drive d, Grab g, LocalDateTime when) {
+  String[] out = new String[8]; int n = 0;
+  if(clusterId != null) out[n++] = "Carpool drop-off: rides to any place within about a 300 m walk of " + place + " share one drop-off.";
+  if(t != null && t.stationName() != null) {
+   StringBuilder sb = new StringBuilder("Public transport (suggested route, not live): ");
+   for(int i = 0; i < t.legs().length; i++) {
+    Leg l = t.legs()[i];
+    if(i > 0) sb.append(", then ");
+    sb.append(l.kind().equals("walk") ? "walk about " + l.label() + " (" + l.detail() + ")" : l.label() + " " + l.detail());
+   }
+   sb.append(". Station nearest ").append(place).append(": ").append(t.stationName()).append(" (").append(t.lineName()).append(").");
+   out[n++] = sb.toString();
+  }
+  if(t != null && t.minutesHigh() > 0) out[n++] = "Public transport time: about " + t.minutesLow() + "–" + t.minutesHigh()
+   + " min door to door (estimate, not a live time)." + (t.fare() == null ? "" : " Fare ESTIMATE " + t.fare() + ".");
+  if(d != null) out[n++] = "Driving: about " + fmt(d.roadKm()) + " km, " + d.minutesLow() + "–" + d.minutesHigh() + " min"
+   + (d.rushHour() ? " in rush hour" : "") + " (estimate).";
+  if(g != null) out[n++] = "Grab: " + g.alone() + "; " + g.shared() + ".";
+  out[n++] = "Live times and tracking: UM Touch for the UM bus, Moovit for the whole trip; Lugo and Google Maps also work. Driving: Waze, then Google Maps.";
+  out[n++] = "The student's order of preference for sharing: rides in this app, then SAPU or the Drive2U Telegram group, then Grab alone.";
+  String[] kept = new String[n];
+  for(int i = 0; i < n; i++) kept[i] = out[i];
+  return kept;
+ }
+
+ /**
+  * The plan in plain words, written by Java from the same facts, so the Plan page always has a summary
+  * (the AI may be off, out of quota, or have its text discarded by the gates).
+  * Order follows the student's preference: a ride in this app first, then public transport, then driving.
+  * Precondition: o is from plan(). Postcondition: 1–4 sentences; claims only what o and rides contain.
+  */
+ public static String summary(TravelOptions o, com.foodnotfound.model.MatchResult[] rides) {
+  StringBuilder sb = new StringBuilder();
+  int n = rides == null ? 0 : rides.length;
+  if(n > 0) {
+   com.foodnotfound.model.MatchResult best = rides[0];
+   boolean same = "SAME_DROPOFF".equals(best.getMatchType());
+   sb.append(n == 1 ? "1 ride" : n + " rides").append(" already go").append(n == 1 ? "es" : "").append(" there around then");
+   sb.append(same ? ", the best one to the same drop-off (within about a 300 m walk)" : "");
+   if(best.getFareEstimate() != null) sb.append(": ").append(best.getFareEstimate().label());
+   sb.append(". Joining is your choice. ");
+  } else {
+   sb.append("No ride goes there around then yet. Start one and others heading nearby can join");
+   if(o.grab() != null) sb.append(" (").append(o.grab().shared()).append(")");
+   sb.append(". ");
+  }
+  Transit t = o.transit();
+  if(t != null && t.stationName() != null)
+   sb.append("By public transport: UM bus, then the ").append(t.lineName()).append(" to ").append(t.stationName())
+    .append(" and a ").append(t.walkMeters()).append(" m walk, about ").append(t.minutesLow()).append("–").append(t.minutesHigh())
+    .append(" min (estimate). Moovit shows live times. ");
+  else if(t != null && t.minutesHigh() > 0)
+   sb.append("By public transport: about ").append(t.minutesLow()).append("–").append(t.minutesHigh())
+    .append(" min (estimate). Moovit shows live times. ");
+  if(o.drive() != null)
+   sb.append("Driving yourself: about ").append(fmt(o.drive().roadKm())).append(" km, ").append(o.drive().minutesLow()).append("–")
+    .append(o.drive().minutesHigh()).append(" min").append(o.drive().rushHour() ? " in rush hour" : "").append(" (estimate), Waze works best.");
+  return sb.toString().trim();
+ }
+
+ /** "TAMAN BAHAGIA" → "Taman Bahagia". */
+ static String titleCase(String s) {
+  if(s == null) return null;
+  String[] words = s.trim().toLowerCase(Locale.ROOT).split("\\s+");
+  StringBuilder sb = new StringBuilder();
+  for(String w : words) {
+   if(w.isEmpty()) continue;
+   if(sb.length() > 0) sb.append(' ');
+   if(isAcronym(w) || w.matches(".*\\d.*")) sb.append(w.toUpperCase(Locale.ROOT)); // KL Sentral, SS15, USJ 7
+   else sb.append(Character.toUpperCase(w.charAt(0))).append(w.substring(1));
+  }
+  return sb.toString();
+ }
+
+ /** Station-name words that stay in capitals. */
+ private static final String[] ACRONYMS = {"kl", "klcc", "ttdi", "usj", "ioi", "pj", "um", "ktm", "mrt", "lrt", "brt", "hkl", "pwtc", "upm", "ukm", "trx"};
+ static boolean isAcronym(String w) {
+  for(String a : ACRONYMS) if(a.equals(w)) return true;
+  return false;
+ }
+
+ static int roundTo50(double metres) { return (int)(Math.max(50, Math.round(metres / 50.0) * 50)); }
+ static double round1(double v) { return Math.round(v * 10) / 10.0; }
+ static String fmt(double v) { return v == Math.floor(v) ? String.valueOf((long)v) : String.format(Locale.ROOT, "%.1f", v); }
+}

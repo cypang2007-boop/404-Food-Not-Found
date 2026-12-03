@@ -68,8 +68,13 @@ function renderAll(res) {
  if (res.summary) renderProfile(res.summary);
 }
 
+// The chips draw their own icon per kind (studio.css), so a leading emoji in the label would double it.
+const plainLabel = s => String(s || "").replace(/^\p{Extended_Pictographic}️?\s*/u, "");
+// Notes already on screen don't drop in again when the list re-renders after a save.
+const seenNotes = new Set();
+
 function tagChip(t) {
- const chip = el("span", `taste-tag taste-${String(t.kind || "note").replace(/[^a-z]/g, "")}`, String(t.label || t.value || ""));
+ const chip = el("span", `taste-tag taste-${String(t.kind || "note").replace(/[^a-z]/g, "")}`, plainLabel(t.label || t.value));
  if (t.source === "ai") {
   const ai = el("span", "taste-ai", "AI");
   ai.title = "Suggested by AI, then checked against our list";
@@ -93,7 +98,7 @@ function renderProfile(s) {
  groups.forEach(([name, labels, kind]) => {
   const dt = el("dt", null, name);
   const dd = el("dd");
-  labels.forEach(l => dd.append(el("span", `taste-tag taste-${kind}`, String(l))));
+  labels.forEach(l => dd.append(el("span", `taste-tag taste-${kind}`, plainLabel(l))));
   list.append(dt, dd);
  });
  box.replaceChildren(title, list);
@@ -115,6 +120,7 @@ function renderNotes(notes) {
 
 function noteCard(n) {
  const card = el("article", "card taste-note");
+ if (n.id != null && !seenNotes.has(n.id)) { seenNotes.add(n.id); card.classList.add("is-fresh"); }
  const quote = el("blockquote", "taste-text", `“${n.text}”`);
  const tags = el("div", "taste-tags");
  if (Array.isArray(n.tags) && n.tags.length) n.tags.forEach(t => tags.append(tagChip(t)));
@@ -259,6 +265,8 @@ $("pref-form").addEventListener("submit", e => {
    area.value = ""; updateCount(); previewSeq++; $("pref-preview").replaceChildren();
    area.removeAttribute("aria-invalid");
    say(st, res.message || "Saved.", res.conflicts && res.conflicts.length ? "info" : "ok");
+   const btn = $("pref-save");
+   btn.classList.remove("saved-pulse"); void btn.offsetWidth; btn.classList.add("saved-pulse");
   } catch (err) { say(st, err.message, "error"); }
  });
 });

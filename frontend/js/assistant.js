@@ -675,7 +675,7 @@ document.documentElement.classList.remove("assistant-first"); // the real open/c
   const KEY = "fnf_history_hidden";
   const LIST_KEY = "fnf_history_list_hidden";
   const isPhone = () => window.matchMedia("(max-width:960px)").matches;
-  function setRailCollapsed(c){
+  function setRailCollapsed(c, keep){
     if(isPhone()) {
       if(strip) { strip.classList.remove("hidden-panel"); strip.classList.toggle("phone-open", !c); }  // drawer logic only
     } else {
@@ -686,7 +686,7 @@ document.documentElement.classList.remove("assistant-first"); // the real open/c
       expandBtn.setAttribute("aria-expanded", String(c));
       expandBtn.setAttribute("aria-label", c ? "Show chat history" : "Hide chat history");
     }
-    localStorage.setItem(KEY, String(c));
+    if(keep !== false) localStorage.setItem(KEY, String(c));
   }
   function railIsCollapsed(){
     return isPhone() ? !strip.classList.contains("phone-open") : strip.classList.contains("hidden-panel");
@@ -695,7 +695,6 @@ document.documentElement.classList.remove("assistant-first"); // the real open/c
     if(list) list.hidden = c;
     if(btn) {
       btn.setAttribute("aria-expanded", String(!c));
-      btn.textContent = c ? "History ▸" : "History ▾";
     }
     localStorage.setItem(LIST_KEY, String(c));
   }
@@ -707,5 +706,7 @@ document.documentElement.classList.remove("assistant-first"); // the real open/c
     if(isPhone()) toggleRail();
   });
   if(!isPhone() && localStorage.getItem(KEY) === "true") setRailCollapsed(true);
+  // a guest has no history to show: start the rail collapsed so the chat gets the room (not remembered)
+  else if(!isPhone() && localStorage.getItem(KEY) === null && typeof currentUser === "function" && !currentUser()) setRailCollapsed(true, false);
   setListCollapsed(localStorage.getItem(LIST_KEY) === "true");
 })();

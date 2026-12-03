@@ -1,0 +1,902 @@
+@import url("https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap");
+/* 404 Food Not Found — "Ink & Bronze, evening light".
+   Builds on Member 1's identity (ink actions, bronze accents, Plus Jakarta Sans) and adds what it lacked:
+   depth (ambient light, layered surfaces, an elevation scale), a real type scale, refined controls and motion.
+   Glass is used only where something floats over the page: the rail, the phone tab bar, popovers, dialog backdrops.
+   Loaded after styles.css and member1-theme.css; it re-tokens and refines, markup and behaviour are unchanged. */
+
+/* =============================== tokens =============================== */
+:root{
+ /* type scale: major third (1.25), display steps fluid */
+ --t-2xs:.6875rem; --t-xs:.75rem; --t-sm:.8125rem; --t-base:.9375rem; --t-md:1.0625rem; --t-lg:1.3125rem; --t-xl:1.75rem;
+ --t-display:clamp(2rem,1.35rem + 2.1vw,2.85rem);
+ /* spacing keeps the 4-based scale; layout gaps follow the golden ratio (20 → 32 → 52) */
+ --g1:20px; --g2:32px; --g3:52px;
+ /* radii: nested corners stay concentric (outer = inner + padding) */
+ --r-xs:8px; --r-input:12px; --r-card:18px; --r-sheet:24px; --r-pill:999px;
+ /* motion */
+ --ease:cubic-bezier(.16,1,.3,1); --ease-in-out:cubic-bezier(.65,0,.35,1); --spring:cubic-bezier(.34,1.4,.64,1);
+ --fast:140ms; --med:240ms; --slow:420ms;
+ /* layers */
+ --z-rail:60; --z-tabbar:58; --z-pop:90; --z-toast:95;
+}
+:root:not([data-theme="dark"]){
+ /* neutrals: warm stone, a touch warmer than Member 1's grey so the bronze sits in it */
+ --paper:#F3F2EF; --surface:#FFFFFF; --sunken:#ECEAE5; --soft:#F5F3EF;
+ --line:rgba(28,25,21,.09); --line-strong:rgba(28,25,21,.17); --hairline:rgba(28,25,21,.06);
+ --ink:#1A1816; --ink-2:#3E3A34; --muted:#665F56;
+ /* brand: ink for action, bronze for accent (Member 1's #664d2c / #B79B72, tuned) */
+ --teal:#1A1816; --teal-ink:#7A5A2E; --teal-soft:#F1EBE0; --teal-line:#CDB58E;
+ --bronze-700:#7A5A2E; --bronze-500:#A8834F; --bronze-300:#D7C29E; --bronze-100:#F4EEE3;
+ --champagne:#ECDDBF;
+ /* secondary: a cool slate that answers the bronze (split-complementary), used for info and transit */
+ --slate:#3F5D78; --slate-soft:#E7EDF3;
+ --sambal:#A63A1F; --sambal-soft:#F8E6DE;
+ --ok:#256A3E; --ok-soft:#E4F1E7; --warn:#80590F; --warn-soft:#FAF0DA; --bad:#A12A2A; --bad-soft:#FAE7E4;
+ --info:#3F5D78; --info-soft:#E7EDF3;
+ --focus:#8A6A3A;
+ /* primary button material */
+ --btn-top:#2E2B27; --btn-bot:#161412; --btn-ink:#FFFFFF; --btn-edge:rgba(255,255,255,.14);
+ /* elevation */
+ --e0:0 1px 0 rgba(28,25,21,.03);
+ --e1:0 1px 2px rgba(28,25,21,.05),0 3px 10px -4px rgba(28,25,21,.08);
+ --e2:0 2px 4px rgba(28,25,21,.04),0 14px 30px -12px rgba(28,25,21,.20);
+ --e3:0 4px 10px rgba(28,25,21,.06),0 28px 64px -20px rgba(28,25,21,.38);
+ --lift:var(--e3);
+ /* atmosphere */
+ --glow-warm:rgba(196,152,88,.20); --glow-cool:rgba(76,108,140,.10);
+ --glass:rgba(255,255,255,.62); --glass-strong:rgba(255,255,255,.84); --glass-edge:rgba(255,255,255,.7);
+ --font-ui:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+ --font-display:"Instrument Serif","Iowan Old Style","Palatino Linotype",Georgia,serif;
+ --font-board:var(--font-ui);
+ color-scheme:light;
+}
+:root[data-theme="dark"]{
+ --line:rgba(239,233,225,.09); --line-strong:rgba(239,233,225,.17); --hairline:rgba(239,233,225,.06);
+ --btn-top:#D6A54C; --btn-bot:#B98A37; --btn-ink:#1E1607; --btn-edge:rgba(255,255,255,.25);
+ --bronze-700:#E0B465; --bronze-500:#C9973F; --bronze-300:#6B4F22; --bronze-100:#2B2214; --champagne:#3A2E1A;
+ --slate:#9DB6CC; --slate-soft:#1F262D;
+ --e0:none;
+ --e1:0 1px 2px rgba(0,0,0,.35),0 4px 12px -6px rgba(0,0,0,.5);
+ --e2:0 2px 6px rgba(0,0,0,.35),0 18px 36px -14px rgba(0,0,0,.6);
+ --e3:0 6px 14px rgba(0,0,0,.4),0 32px 70px -20px rgba(0,0,0,.75);
+ --lift:var(--e3);
+ --glow-warm:rgba(201,151,63,.13); --glow-cool:rgba(90,120,150,.08);
+ --glass:rgba(33,28,23,.66); --glass-strong:rgba(33,28,23,.9); --glass-edge:rgba(255,255,255,.06);
+ color-scheme:dark;
+}
+
+/* =============================== base & browser surfaces =============================== */
+html{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;scrollbar-color:var(--line-strong) transparent;accent-color:var(--ink)}
+body{background:
+  radial-gradient(1100px 680px at 105% -8%,var(--glow-warm),transparent 62%),
+  radial-gradient(900px 620px at -12% 108%,var(--glow-cool),transparent 60%),
+  var(--paper);
+ background-attachment:fixed;font-size:var(--t-base);line-height:1.55;letter-spacing:-.003em}
+/* film grain: keeps the large flat areas from looking digital */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;mix-blend-mode:multiply;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+:root[data-theme="dark"] body::before{mix-blend-mode:screen;opacity:.035}
+::selection{background:var(--champagne);color:var(--ink)}
+input,textarea{caret-color:var(--bronze-500)}
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:99px;border:4px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background-color:var(--muted)}
+::-webkit-scrollbar-track{background:transparent}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:6px}
+a{text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{text-decoration-thickness:2px}
+h1,h2,h3,h4{letter-spacing:-.02em;text-wrap:balance;font-weight:700}
+p{text-wrap:pretty}
+.ride-time,.leaves,.ride-seats,.social-counts strong,.count,.msg-meta,time,.restaurant-fact dd{font-variant-numeric:tabular-nums}
+
+/* =============================== type hierarchy =============================== */
+.view-head h1,.craving-hero h1{font-size:var(--t-display);font-weight:800;letter-spacing:-.04em;line-height:1.02}
+.view-head p,.craving-sub{font-size:var(--t-md);line-height:1.5;color:var(--muted);max-width:58ch}
+.view-head{margin-bottom:var(--g1);gap:var(--s4)}
+.view-head>div{display:grid;gap:8px}
+.view-head h2,.section-head h2,.saved-section h2,.social-section>h2,.social-section-head h2,#service-shortcuts-title{font-size:var(--t-lg);font-weight:700;letter-spacing:-.025em}
+.section-head p,.social-section-head p{color:var(--muted)}
+.board-section-head h3{font-size:var(--t-md);font-weight:700;letter-spacing:-.015em}
+.fine,.board-note,.chat-fine{color:var(--muted)}
+
+/* =============================== controls =============================== */
+.button{min-height:42px;padding:9px 18px;border-radius:var(--r-input);font-weight:650;font-size:var(--t-base);letter-spacing:-.005em;white-space:nowrap;
+ background:linear-gradient(180deg,var(--btn-top),var(--btn-bot));border:1px solid var(--btn-bot);color:var(--btn-ink);
+ box-shadow:inset 0 1px 0 var(--btn-edge),0 1px 2px rgba(0,0,0,.18),0 6px 14px -8px rgba(28,25,21,.55);
+ transition:transform var(--fast) var(--ease),box-shadow var(--med) var(--ease),background var(--med) var(--ease),border-color var(--med) var(--ease),color var(--fast) var(--ease)}
+.button:hover{background:linear-gradient(180deg,var(--btn-top),var(--btn-top));border-color:var(--btn-top);transform:translateY(-1px);
+ box-shadow:inset 0 1px 0 var(--btn-edge),0 2px 4px rgba(0,0,0,.16),0 12px 22px -10px rgba(28,25,21,.6)}
+.button:active{transform:translateY(0) scale(.98);transition-duration:60ms}
+.button.outline{background-image:none;background:var(--surface);color:var(--ink);border-color:var(--line-strong);box-shadow:var(--e0)}
+.button.outline:hover{background:var(--surface);border-color:var(--bronze-500);color:var(--bronze-700);box-shadow:0 0 0 3px color-mix(in srgb,var(--bronze-500) 14%,transparent)}
+.button.quiet{background-image:none;background:transparent;border-color:transparent;color:var(--ink-2);box-shadow:none}
+.button.quiet:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);transform:none}
+.button.danger{background-image:none;background:var(--surface);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent);box-shadow:var(--e0)}
+.button.danger:hover{background:var(--bad-soft)}
+.button.small{min-height:34px;padding:5px 12px;font-size:var(--t-sm);border-radius:10px}
+.button:disabled,button:disabled{opacity:.45;transform:none;box-shadow:none}
+:root[data-theme="dark"] .button.outline{background:transparent;color:var(--teal-ink);border-color:var(--line-strong)}
+.link-btn{color:var(--bronze-700)}
+.link{color:var(--muted)}
+.link:hover,.link-btn:hover{color:var(--ink)}
+
+label{font-weight:600;color:var(--ink-2);letter-spacing:-.003em}
+input,select,textarea{min-height:44px;padding:10px 13px;border:1px solid var(--line-strong);border-radius:var(--r-input);background:var(--surface);color:var(--ink);
+ box-shadow:inset 0 1px 2px rgba(28,25,21,.04);transition:border-color var(--fast) var(--ease),box-shadow var(--med) var(--ease)}
+input::placeholder,textarea::placeholder{color:#736C62}
+input:hover,select:hover,textarea:hover{border-color:color-mix(in srgb,var(--ink) 30%,transparent)}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:var(--bronze-500);box-shadow:0 0 0 4px color-mix(in srgb,var(--bronze-500) 18%,transparent)}
+input.prefilled,textarea.prefilled{background:#FFFBEF;border-color:#D8BB76}
+input:disabled,textarea:disabled{background:var(--soft);color:var(--muted)}
+select{appearance:none;padding-right:36px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23665F56' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
+input[type=file]{padding:6px;min-height:auto}
+input[type=file]::file-selector-button{margin-right:10px;padding:6px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);color:var(--ink);font:600 var(--t-sm) var(--font-ui);cursor:pointer}
+input[type=file]::file-selector-button:hover{border-color:var(--bronze-500);color:var(--bronze-700)}
+
+.chip{min-height:36px;padding:5px 14px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);font-weight:600;box-shadow:var(--e0);
+ transition:background var(--fast) var(--ease),border-color var(--fast) var(--ease),color var(--fast) var(--ease),transform var(--fast) var(--ease)}
+.chip:hover{border-color:var(--bronze-500);color:var(--bronze-700);background:var(--surface)}
+.chip:active{transform:scale(.97)}
+.chip[aria-pressed="true"],.chip[aria-checked="true"]{background:var(--ink);border-color:var(--ink);color:var(--champagne)}
+:root[data-theme="dark"] .chip[aria-pressed="true"],:root[data-theme="dark"] .chip[aria-checked="true"]{background:var(--bronze-500);border-color:var(--bronze-500);color:#1E1607}
+.icon-btn{border-color:var(--line);background:var(--surface);border-radius:10px;box-shadow:var(--e0);transition:background var(--fast) var(--ease),border-color var(--fast) var(--ease)}
+.icon-btn:hover{border-color:var(--line-strong);background:var(--soft)}
+.ico{width:18px;height:18px;flex:none;vertical-align:-4px}
+.button .ico,.link-btn .ico{margin-right:6px}
+.icon-btn .ico,.chat-back .ico{margin:0}
+.tag{font-weight:650;letter-spacing:.005em}
+.pill{font-weight:650}
+
+/* =============================== surfaces =============================== */
+.panel,.card,.trip-card,.plan-facts,.plan-narrative,.plan-empty,.chat-panel,.social-highlights-section{
+ background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--e1)}
+.list-empty{background:color-mix(in srgb,var(--surface) 55%,transparent);border:1px solid var(--line);border-radius:var(--r-card)}
+.welcome,.outing-next-step{background:linear-gradient(120deg,var(--bronze-100),color-mix(in srgb,var(--surface) 70%,var(--bronze-100)));border:1px solid color-mix(in srgb,var(--bronze-500) 22%,transparent);border-radius:var(--r-card);color:var(--ink-2)}
+.ai-banner{border-radius:var(--r-input)}
+dialog.sheet,.sheet{border-radius:var(--r-sheet);box-shadow:var(--e3);border:1px solid var(--line)}
+.sheet::backdrop{background:rgba(20,18,15,.34);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.auth-pop,.me-menu{background:var(--glass-strong);-webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--e3)}
+.auth-toast{border-radius:var(--r-input);box-shadow:var(--e3)}
+.skeleton{position:relative;overflow:hidden;background:var(--sunken);border-radius:var(--r-card)}
+.skeleton::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--surface) 70%,transparent),transparent);animation:shimmer 1.4s var(--ease-in-out) infinite}
+
+/* =============================== the rail (frosted, floats over the ambient light) =============================== */
+.sidebar{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(1.5);backdrop-filter:blur(24px) saturate(1.5);
+ border-right:1px solid var(--line);box-shadow:inset -1px 0 0 var(--glass-edge);padding:var(--s4) 14px}
+.brand{align-items:center;gap:10px}
+.brand-code{display:inline-grid;place-items:center;min-width:44px;height:30px;padding:0 8px;border-radius:9px;font-family:var(--font-ui);font-weight:800;font-size:.95rem;letter-spacing:-.02em;line-height:1;
+ color:var(--champagne);background:linear-gradient(160deg,#34302A,#141210);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 2px 6px -2px rgba(0,0,0,.4)}
+:root[data-theme="dark"] .brand-code{color:#1E1607;background:linear-gradient(160deg,#E0B465,#B98A37)}
+.brand-name{font-weight:750;letter-spacing:-.03em;font-size:1.0625rem}
+.nav-group-label{font-size:var(--t-2xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:0 12px}
+.sidebar .side-nav .tab{position:relative;min-height:42px;border-radius:12px;color:var(--ink-2);font-weight:600;font-size:var(--t-base);
+ transition:background var(--fast) var(--ease),color var(--fast) var(--ease),box-shadow var(--med) var(--ease)}
+.side-nav .tab svg{color:var(--muted);transition:color var(--fast) var(--ease),transform var(--med) var(--spring)}
+.side-nav .tab:hover{background:color-mix(in srgb,var(--surface) 70%,transparent);color:var(--ink)}
+.side-nav .tab:hover svg{transform:translateX(1px) scale(1.06)}
+.side-nav .tab[aria-current="page"]{background:var(--surface);color:var(--ink);box-shadow:var(--e1),inset 0 0 0 1px var(--hairline)}
+.side-nav .tab[aria-current="page"] svg{color:var(--bronze-700)}
+.side-nav .tab[aria-current="page"]::after{content:"";position:absolute;right:12px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--bronze-500);box-shadow:0 0 0 3px color-mix(in srgb,var(--bronze-500) 18%,transparent)}
+.sidebar.collapsed .side-nav .tab[aria-current="page"]::after{display:none}
+.side-collapse{border-radius:10px}
+.side-collapse .ico{transition:transform var(--med) var(--ease)}
+.sidebar.collapsed .side-collapse{transform:none}
+.sidebar.collapsed .side-collapse .ico{transform:rotate(180deg)}
+.ask-btn{border-radius:12px;background:var(--ink);color:var(--champagne);border-color:var(--ink);font-weight:650;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),var(--e1);
+ transition:transform var(--fast) var(--ease),box-shadow var(--med) var(--ease)}
+.ask-btn:hover{border-color:var(--ink);transform:translateY(-1px);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),var(--e2)}
+.ask-btn[aria-expanded="true"]{background:var(--surface);color:var(--ink);border-color:var(--line-strong)}
+:root[data-theme="dark"] .ask-btn{background:var(--bronze-500);color:#1E1607;border-color:var(--bronze-500)}
+.assistant-dot{background:var(--sambal);box-shadow:0 0 0 2px var(--surface)}
+.side-account .auth-open{width:100%}
+.me-btn:hover,.me-btn[aria-expanded="true"]{background:color-mix(in srgb,var(--surface) 70%,transparent)}
+@media(max-width:860px){
+ .sidebar{background:var(--glass-strong);box-shadow:var(--e3)}
+ .tabbar{background:var(--glass-strong);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);border-top:1px solid var(--line);box-shadow:0 -10px 30px -18px rgba(28,25,21,.35)}
+ .tabbar a,.tabbar button{font-weight:650;color:var(--muted);transition:color var(--fast) var(--ease)}
+ .tabbar svg{transition:transform var(--med) var(--spring)}
+ .tabbar [aria-current="page"],.tabbar [aria-expanded="true"]{color:var(--ink)}
+ .tabbar [aria-current="page"] svg{transform:translateY(-1px);color:var(--bronze-700)}
+ .tabbar [aria-current="page"]::before{background:var(--bronze-500);left:34%;right:34%;height:3px;border-radius:0 0 4px 4px}
+}
+
+/* =============================== Food =============================== */
+/* the hero is a stage: framed, lit from the top right, with the search as the one floating object */
+.craving-hero{position:relative;isolation:isolate;gap:var(--s3);margin-bottom:var(--g2);padding:var(--g2) var(--g2) var(--g1);
+ border-radius:calc(var(--r-card) + 6px);border:1px solid var(--line);overflow:hidden;
+ background:
+  radial-gradient(520px 260px at 92% 0%,color-mix(in srgb,var(--bronze-500) 22%,transparent),transparent 70%),
+  linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--surface) 55%,var(--paper)));
+ box-shadow:var(--e1)}
+/* a faint street grid: the place you're about to go */
+.craving-hero::before{content:"";position:absolute;inset:0;z-index:-1;opacity:.5;pointer-events:none;
+ background-image:linear-gradient(var(--hairline) 1px,transparent 1px),linear-gradient(90deg,var(--hairline) 1px,transparent 1px);background-size:32px 32px;
+ -webkit-mask-image:radial-gradient(70% 90% at 85% 10%,#000,transparent 75%);mask-image:radial-gradient(70% 90% at 85% 10%,#000,transparent 75%)}
+.craving-form{width:min(680px,100%);gap:6px;padding:6px;border:1px solid var(--line-strong);border-radius:16px;background:var(--glass-strong);
+ -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:var(--e2);transition:box-shadow var(--med) var(--ease),border-color var(--med) var(--ease)}
+.craving-form:focus-within{border-color:var(--bronze-500);box-shadow:var(--e2),0 0 0 4px color-mix(in srgb,var(--bronze-500) 15%,transparent)}
+#craving-input{border:0;background:transparent;box-shadow:none;min-height:46px;font-size:var(--t-md);padding-inline:12px}
+#craving-input:focus-visible{box-shadow:none}
+.craving-form .button{min-height:46px}
+.craving-chips{gap:8px;margin-top:2px}
+.craving-chips .chip{background:color-mix(in srgb,var(--surface) 80%,transparent)}
+#food-head{margin:0 0 var(--s3);padding-top:0}
+#food-filters-title{font-size:var(--t-md);font-weight:700;letter-spacing:-.015em;color:var(--ink)}
+.search-form{gap:var(--s3) var(--s4);padding:var(--g1)}
+.search-form-actions{display:flex;gap:var(--s2);align-items:end}
+#search-status{margin:var(--s4) 2px var(--s3);color:var(--muted)}
+
+.cards{gap:12px}
+.cards>.card{transition:transform var(--med) var(--ease),box-shadow var(--med) var(--ease),border-color var(--med) var(--ease)}
+.cards>.restaurant-card{padding:14px;gap:var(--s2) var(--g1)}
+.cards>.restaurant-card:hover{transform:translateY(-2px);box-shadow:var(--e2);border-color:color-mix(in srgb,var(--bronze-500) 35%,var(--line))}
+.restaurant-card h3{font-size:var(--t-md);font-weight:700;letter-spacing:-.02em}
+.restaurant-cuisine{text-transform:none;font-size:var(--t-sm);color:var(--muted)}
+.restaurant-photo{border:0;border-radius:12px;background:var(--soft)}
+.restaurant-photo img{transition:transform var(--slow) var(--ease)}
+.restaurant-card:hover .restaurant-photo img{transform:scale(1.04)}
+/* no photo: a quiet place-setting mark instead of a grey "unavailable" box */
+.restaurant-photo-fallback{position:relative;align-content:end;gap:6px;padding:10px;font-size:var(--t-2xs);color:var(--muted);
+ background:repeating-linear-gradient(135deg,transparent 0 9px,var(--hairline) 9px 10px),linear-gradient(160deg,var(--bronze-100),var(--soft))}
+.restaurant-photo-fallback::before{content:"";position:absolute;left:50%;top:44%;width:30px;height:30px;transform:translate(-50%,-50%);background:var(--bronze-500);opacity:.7;
+ -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3v7.5M5 3v4a2 2 0 0 0 4 0V3M7 10.5V21'/%3E%3Cpath d='M17 3c-1.8 0-3 2-3 4.5S15.2 11 17 11s3-1.5 3-3.5S18.8 3 17 3ZM17 11v10'/%3E%3C/svg%3E") center/contain no-repeat;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 3v7.5M5 3v4a2 2 0 0 0 4 0V3M7 10.5V21'/%3E%3Cpath d='M17 3c-1.8 0-3 2-3 4.5S15.2 11 17 11s3-1.5 3-3.5S18.8 3 17 3ZM17 11v10'/%3E%3C/svg%3E") center/contain no-repeat}
+.restaurant-photo-badge{background:var(--glass-strong);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-weight:600}
+.restaurant-photo-credit{position:absolute;inset:auto 0 0 0;padding:2px 6px;background:rgba(20,18,15,.55);color:#fff;font-size:10px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.restaurant-facts{gap:10px var(--s4);padding-top:10px;border-top:1px solid var(--hairline)}
+.restaurant-fact dt{font-size:var(--t-2xs);font-weight:600;color:var(--muted);letter-spacing:.01em}
+.restaurant-fact dd{font-size:var(--t-sm);color:var(--ink-2)}
+.restaurant-fact:first-child dd{font-size:var(--t-md);font-weight:750;color:var(--ink);letter-spacing:-.02em}
+.restaurant-map-link{color:var(--bronze-700);font-weight:600}
+.restaurant-why{font-size:var(--t-sm);color:var(--warn);background:var(--warn-soft);padding:4px 10px;border-radius:8px;justify-self:start}
+.restaurant-card .card-actions{align-items:stretch;gap:6px;padding-left:var(--s4);border-left:1px solid var(--hairline)}
+.restaurant-card .card-actions .button{justify-content:flex-start}
+.restaurant-review{border-inline-start:0;border-radius:12px;background:var(--soft);padding:10px 14px}
+.review-summary,.reviews-drawer{border-radius:12px}
+.food-more{justify-self:center;margin-top:var(--s3)}
+.transport-panel{background:linear-gradient(160deg,var(--surface),color-mix(in srgb,var(--slate-soft) 60%,var(--surface)))}
+.transport-panel h3{font-size:var(--t-md);font-weight:700}
+
+/* =============================== Rides =============================== */
+.rides-layout{grid-template-columns:minmax(0,1.618fr) minmax(280px,1fr);gap:var(--g2)}
+.filters{border-bottom:1px solid var(--line)}
+.ride-list{gap:10px}
+.ride-card{border-radius:var(--r-card);padding:14px var(--s4);border-color:var(--line);background:var(--surface);box-shadow:var(--e1);
+ transition:transform var(--med) var(--ease),box-shadow var(--med) var(--ease),border-color var(--med) var(--ease)}
+.ride-card:hover{transform:translateY(-2px);box-shadow:var(--e2);border-color:color-mix(in srgb,var(--bronze-500) 35%,var(--line))}
+.ride-card.is-full{box-shadow:none;background:color-mix(in srgb,var(--surface) 45%,transparent)}
+.ride-card.is-full:hover{transform:none}
+.ride-card.is-mine{border-color:color-mix(in srgb,var(--bronze-500) 45%,var(--line));background:linear-gradient(120deg,var(--bronze-100),var(--surface) 60%)}
+.ride-time{font-weight:800;letter-spacing:-.04em;font-size:1.625rem}
+.ride-dest{font-weight:750;letter-spacing:-.02em}
+.ride-when{padding-right:var(--s3);border-right:1px solid var(--hairline)}
+.leaves.soon{color:var(--sambal)}
+.seat{border-color:var(--bronze-500)}
+.seat.taken{background:var(--bronze-500)}
+.tag-mine{background:var(--ink);color:var(--champagne)}
+.board-empty{position:relative;justify-items:start;padding:var(--g2);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--e1);
+ background:radial-gradient(420px 200px at 100% 0%,color-mix(in srgb,var(--bronze-500) 14%,transparent),transparent 70%),var(--surface)}
+.board-empty::before{content:"";width:44px;height:44px;border-radius:14px;background:var(--bronze-100) center/24px no-repeat;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bronze-500) 25%,transparent);
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237A5A2E' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 15.5 5.7 10a2 2 0 0 1 1.9-1.4h8.8a2 2 0 0 1 1.9 1.4l1.7 5.5v2.7a.8.8 0 0 1-.8.8h-1.6a.8.8 0 0 1-.8-.8V17H7.2v1.2a.8.8 0 0 1-.8.8H4.8a.8.8 0 0 1-.8-.8Z'/%3E%3Cpath d='M7.5 14h.01M16.5 14h.01'/%3E%3C/svg%3E")}
+.board-empty h3{font-size:var(--t-lg);font-weight:750;letter-spacing:-.025em}
+.trips-col{gap:var(--s3)}
+.trips-head h2{font-size:var(--t-md);font-weight:700}
+#my-rides-status:not(:empty),.trip-list .list-empty{border-style:dashed}
+.trip-card.highlight{box-shadow:0 0 0 3px var(--bronze-500),var(--e2)}
+.msg-mine .msg-bubble,.a-user .a-bubble{background:linear-gradient(180deg,var(--btn-top),var(--btn-bot));color:var(--btn-ink)}
+.msg-other .msg-bubble{border-color:var(--line);box-shadow:var(--e0)}
+.chat-log{background:var(--soft)}
+.chat-head{border-bottom:1px solid var(--line)}
+
+/* =============================== Plan =============================== */
+.plan-layout{grid-template-columns:minmax(360px,1fr) minmax(0,1.272fr);gap:var(--g1)} /* √φ: the form keeps room for its two-up fields */
+.plan-form{padding:var(--g1);align-content:start}
+.plan-empty{position:relative;align-content:start;gap:var(--s3);padding:var(--g2);overflow:hidden;
+ background:radial-gradient(460px 240px at 100% 0%,color-mix(in srgb,var(--slate) 12%,transparent),transparent 70%),var(--surface)}
+.plan-empty::before{content:"";width:44px;height:44px;border-radius:14px;background:var(--slate-soft) center/24px no-repeat;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--slate) 22%,transparent);
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233F5D78' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11Z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E%3C/svg%3E")}
+.plan-empty h2{margin:0;font-size:var(--t-lg);font-weight:750;letter-spacing:-.025em;color:var(--ink)}
+.taste-notes-title{font-size:var(--t-md);font-weight:700}
+.a-history-note{font-size:var(--t-xs)}
+.plan-empty ul{list-style:none;padding:0;gap:10px;counter-reset:step}
+.plan-empty li{display:flex;gap:12px;align-items:baseline;counter-increment:step}
+.plan-empty li::before{content:counter(step);flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:var(--t-2xs);font-weight:750;color:var(--slate);background:var(--slate-soft);transform:translateY(-1px)}
+.plan-narrative{line-height:1.6}
+.plan-facts-title{font-weight:700;letter-spacing:-.015em}
+.plan-dl dt{color:var(--muted)}
+.plan-maps{color:var(--bronze-700);font-weight:600}
+.service-shortcut{border-bottom-color:var(--line);padding-inline:10px;transition:background var(--fast) var(--ease)}
+.service-shortcut:hover{background:color-mix(in srgb,var(--surface) 75%,transparent)}
+.service-shortcut-icon{color:var(--bronze-700)}
+.service-store-link{border-radius:10px}
+
+/* =============================== Tastes / Saved / Social / Settings =============================== */
+.taste-form textarea{min-height:96px;font-size:var(--t-md);line-height:1.5;background:var(--surface)}
+.saved-gate{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--e1)}
+.saved-section .saved-card{padding:var(--s4) var(--g1)}
+.social-counts{border-radius:var(--r-card);box-shadow:var(--e1);border-color:var(--line)}
+.social-counts strong{font-weight:800;letter-spacing:-.03em}
+.social-person .social-highlight-avatar{border-color:color-mix(in srgb,var(--bronze-500) 55%,transparent);background:conic-gradient(from 210deg,var(--bronze-300),var(--bronze-500),var(--bronze-300))}
+.avatar-preview-row:has(#st-avatar-img:empty){display:none}
+#st-avatar-status:empty{display:none}
+.sheet-head h2{font-size:var(--t-lg);font-weight:750;letter-spacing:-.025em}
+
+/* =============================== assistant =============================== */
+.assistant-panel{background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--e3)}
+.assistant-head{background:var(--glass-strong);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.assistant-head h2{font-weight:750;letter-spacing:-.02em}
+.a-history{background:var(--soft)}
+.a-history-collapse{display:inline-flex;align-items:center;gap:4px}
+.a-history-collapse .chev{width:14px;height:14px;transition:transform var(--fast) var(--ease)}
+.a-history-collapse[aria-expanded="false"] .chev{transform:rotate(-90deg)}
+.assistant-form .button{padding-inline:14px;min-height:40px}
+/* the history rail adds width instead of squeezing the chat (main content reserves the same room) */
+@media(min-width:961px){
+ :root:has(.a-history:not(.hidden-panel)){--history-w:216px}
+ .assistant-panel{width:calc(var(--assistant-w) + var(--history-w,0px))}
+ .a-main{min-width:300px}
+}
+@media(min-width:1200px){
+ body.assistant-open .app-main,html.assistant-first .app-main{width:calc(100% - var(--assistant-w) - var(--history-w,0px));margin-right:calc(var(--assistant-w) + var(--history-w,0px))}
+}
+.more-options>summary{display:flex;align-items:center;gap:6px;list-style:none}
+.more-options>summary::-webkit-details-marker{display:none}
+.more-options>summary::before{content:"";flex:none;width:14px;height:14px;background:currentColor;transform:rotate(-90deg);transition:transform var(--fast) var(--ease);
+ -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat}
+.more-options[open]>summary::before{transform:none}
+
+/* =============================== motion =============================== */
+@keyframes view-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:none}}
+@keyframes shimmer{to{transform:translateX(100%)}}
+@keyframes pop-in{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+/* one choreography: the view settles, then its list deals in from the top */
+[data-view-panel]{animation:view-in var(--slow) var(--ease) both}
+.cards>.card,.ride-list>.ride-card,.trip-list>*{animation:rise 520ms var(--ease) both}
+.cards>.card:nth-child(2),.ride-list>.ride-card:nth-child(2){animation-delay:40ms}
+.cards>.card:nth-child(3),.ride-list>.ride-card:nth-child(3){animation-delay:80ms}
+.cards>.card:nth-child(4),.ride-list>.ride-card:nth-child(4){animation-delay:120ms}
+.cards>.card:nth-child(5),.ride-list>.ride-card:nth-child(5){animation-delay:160ms}
+.cards>.card:nth-child(6),.ride-list>.ride-card:nth-child(6){animation-delay:200ms}
+.cards>.card:nth-child(n+7){animation-delay:240ms}
+.auth-pop:not([hidden]),.me-menu:not([hidden]){animation:pop-in var(--med) var(--ease) both}
+dialog.sheet[open]{animation:pop-in var(--slow) var(--ease) both}
+.review-summary,.reviews-drawer,.confirm-row{animation:pop-in var(--med) var(--ease) both}
+@media(prefers-reduced-motion:reduce){
+ [data-view-panel],.cards>.card,.ride-list>.ride-card,.trip-list>*,dialog.sheet[open],.auth-pop,.me-menu{animation:none}
+ .skeleton::after{animation:none}
+ .button:hover,.ride-card:hover,.cards>.restaurant-card:hover,.ask-btn:hover{transform:none}
+}
+
+/* dark: the old dark-theme link colour must not reach the rail */
+:root[data-theme="dark"] .sidebar .brand{color:var(--ink)}
+:root[data-theme="dark"] .sidebar .side-nav .tab{color:var(--ink-2)}
+:root[data-theme="dark"] .sidebar .side-nav .tab[aria-current="page"]{color:var(--ink)}
+
+/* datalist fields: the browser's raw triangle becomes the same drawn chevron as selects */
+input[list]::-webkit-calendar-picker-indicator{color:transparent;opacity:.55;width:16px;height:16px;cursor:pointer;
+ background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23665F56' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center/16px no-repeat}
+input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
+
+/* Food follows its own width, not the viewport: the assistant panel can take a third of the screen */
+#food{container-type:inline-size;container-name:food}
+@container food (max-width:760px){
+ .search-form{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .search-form-actions{grid-column:1/-1}
+ .craving-form{flex-wrap:wrap}
+ #craving-input{flex:1 1 100%}
+ .craving-form .button{flex:1}
+ .craving-hero{padding:var(--g1)}
+ .cards>.restaurant-card{grid-template-columns:96px minmax(0,1fr);grid-template-areas:"photo info" "review review" "actions actions" "status status"}
+ .restaurant-photo{width:96px;height:96px;min-height:96px;align-self:start}
+ .restaurant-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .restaurant-card .card-actions{grid-column:1/-1;grid-row:auto;flex-direction:row;flex-wrap:wrap;padding:10px 0 0;border-left:0;border-top:1px solid var(--hairline)}
+}
+
+/* =============================== responsive =============================== */
+@media(max-width:1100px){ .rides-layout{grid-template-columns:minmax(0,1fr)} }
+@media(max-width:1100px){ .plan-layout{grid-template-columns:minmax(0,1fr)} }
+@media(max-width:860px){
+ .craving-hero{padding:var(--g1) var(--s4) var(--s4);margin-bottom:var(--g1)}
+}
+@media(max-width:650px){
+ .service-shortcut-app .service-shortcut-actions{flex-basis:calc(100% - 32px)} /* indent under the icon without running past the edge */
+ .craving-hero{margin-inline:-4px;border-radius:var(--r-card)}
+ .craving-form{flex-wrap:wrap;border-radius:14px}
+ #craving-input{flex:1 1 100%}
+ .craving-form .button{flex:1}
+ .craving-chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:calc(-1 * var(--s4));padding:2px var(--s4) 6px;scrollbar-width:none}
+ .craving-chips .chip{flex:none}
+ .search-form{padding:var(--s4)}
+ .restaurant-card .card-actions{padding-left:0;border-left:0;padding-top:10px;border-top:1px solid var(--hairline)}
+ .ride-when{border-right:0;padding-right:0}
+ .ride-time{font-size:1.3rem;letter-spacing:-.035em}
+ .ride-time small{font-size:.75rem}
+ .plan-empty,.board-empty{padding:var(--g1)}
+}
+
+
+/* ======================================================================================
+   ACT II — the evening edition
+   One serif voice for the moments that matter (page titles, the time you leave, the price you pay,
+   your counts) set against the sans that runs the machinery; light that answers the hand;
+   ride cards that read like the boarding pass they are.
+   ====================================================================================== */
+:root[data-theme="dark"]{--font-display:"Instrument Serif","Iowan Old Style","Palatino Linotype",Georgia,serif}
+:root{--page-bg:radial-gradient(1100px 680px at 105% -8%,var(--glow-warm),transparent 62%),radial-gradient(900px 620px at -12% 108%,var(--glow-cool),transparent 60%),var(--paper)}
+
+/* ---------- editorial display ---------- */
+.view-head h1,.craving-hero h1{font-family:var(--font-display);font-weight:400;font-size:clamp(2.75rem,1.7rem + 3.2vw,4.5rem);letter-spacing:-.018em;line-height:.92;
+ font-feature-settings:"kern","liga","dlig"}
+.view-head p,.craving-sub{margin-top:4px}
+.board-empty h3,.plan-empty h2{font-family:var(--font-display);font-weight:400;font-size:clamp(1.75rem,1.4rem + 1vw,2.1rem);letter-spacing:-.01em;line-height:1.02}
+.social-counts strong{font-family:var(--font-display);font-weight:400;font-size:2.15rem;letter-spacing:-.01em;line-height:1}
+.restaurant-fact:first-child dd{font-family:var(--font-display);font-weight:400;font-size:1.5rem;letter-spacing:-.005em;line-height:1.05}
+
+/* ---------- Food: the evening light drifts across the stage ---------- */
+.craving-hero{box-shadow:var(--e1),inset 0 1px 0 color-mix(in srgb,#fff 70%,transparent)}
+:root[data-theme="dark"] .craving-hero{box-shadow:var(--e1),inset 0 1px 0 rgba(255,255,255,.05)}
+.craving-hero::after{content:"";position:absolute;z-index:-2;top:-55%;right:-12%;width:68%;height:190%;pointer-events:none;border-radius:50%;
+ background:radial-gradient(closest-side,color-mix(in srgb,var(--bronze-500) 26%,transparent),color-mix(in srgb,var(--bronze-300) 10%,transparent) 55%,transparent);
+ filter:blur(8px);animation:dusk 26s var(--ease-in-out) infinite alternate}
+@keyframes dusk{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-14%,6%) scale(1.12)}100%{transform:translate(-26%,-4%) scale(.96)}}
+
+/* ---------- cards answer the hand: a warm light under the pointer, its edge catching the rim ---------- */
+@media (hover:hover) and (pointer:fine){
+ .restaurant-card,.ride-card,.trip-card,.saved-card{position:relative;isolation:isolate}
+ .restaurant-card::before,.ride-card::before,.trip-card::before,.saved-card::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:0;
+  background:radial-gradient(380px circle at var(--mx,50%) var(--my,0%),color-mix(in srgb,var(--bronze-500) 11%,transparent),transparent 62%);transition:opacity var(--slow) var(--ease)}
+ .restaurant-card::after,.ride-card::after,.trip-card::after,.saved-card::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;opacity:0;
+  background:radial-gradient(220px circle at var(--mx,50%) var(--my,0%),color-mix(in srgb,var(--bronze-500) 75%,transparent),transparent 70%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  transition:opacity var(--slow) var(--ease)}
+ .restaurant-card:hover::before,.ride-card:not(.is-full):hover::before,.trip-card:hover::before,.saved-card:hover::before,
+ .restaurant-card:hover::after,.ride-card:not(.is-full):hover::after,.trip-card:hover::after,.saved-card:hover::after{opacity:1}
+}
+
+/* ---------- Rides: each card is a boarding pass, torn between when and where ---------- */
+.ride-card{--pad-y:14px;--pad-x:var(--s4);--col:100px;--col-gap:var(--s4);--tear:calc(var(--pad-x) + var(--col) + var(--col-gap) / 2);
+ position:relative;grid-template-columns:var(--col) minmax(0,1fr) auto;column-gap:var(--col-gap);padding:var(--pad-y) var(--pad-x);overflow:hidden}
+.ride-when{position:static;align-content:start;padding:2px 0 0;border-right:0}
+/* notches: half-circles bitten out of the top and bottom edge, painted with the page itself */
+.ride-when::before,.ride-when::after{content:"";position:absolute;left:calc(var(--tear) - 8px);width:16px;height:16px;border-radius:50%;
+ background:var(--page-bg);background-attachment:fixed;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.ride-when::before{top:-9px}
+.ride-when::after{bottom:-9px}
+/* the tear: a dashed rule between them */
+.ride-main{position:static}
+.ride-main::before{content:"";position:absolute;left:calc(var(--tear) - 1px);top:9px;bottom:9px;border-left:1.5px dashed var(--line-strong)}
+/* a confirm row or a message spans the full width under the pass: no tear through it */
+.ride-card:has(>.confirm-row) .ride-when::before,.ride-card:has(>.confirm-row) .ride-when::after,.ride-card:has(>.confirm-row) .ride-main::before,
+.ride-card:has(>.status:not(:empty)) .ride-when::before,.ride-card:has(>.status:not(:empty)) .ride-when::after,.ride-card:has(>.status:not(:empty)) .ride-main::before{display:none}
+.ride-time{font-family:var(--font-display);font-weight:400;font-size:2.15rem;letter-spacing:-.01em;line-height:.95}
+.ride-time small{font-family:var(--font-ui);font-size:.72rem;font-weight:650;letter-spacing:.02em;color:var(--muted);margin-left:3px;text-transform:uppercase}
+.ride-day{text-transform:uppercase;letter-spacing:.07em;font-size:var(--t-2xs);font-weight:700}
+.ride-card.is-full .ride-time small{color:var(--muted)}
+
+/* ---------- navigation: the active pill slides, the page dissolves ---------- */
+@media (min-width:861px){ .vt-nav .side-nav .tab[aria-current="page"]{view-transition-name:nav-pill} }
+@media (max-width:860px){ .vt-nav .tabbar [aria-current="page"]{view-transition-name:tab-pill} }
+::view-transition-group(nav-pill),::view-transition-group(tab-pill){animation-duration:460ms;animation-timing-function:cubic-bezier(.2,.9,.25,1.08)}
+::view-transition-old(nav-pill),::view-transition-new(nav-pill),::view-transition-old(tab-pill),::view-transition-new(tab-pill){height:100%;animation-duration:300ms}
+::view-transition-old(root),::view-transition-new(root){animation-duration:220ms}
+
+/* ---------- the brand chip catches the light on hover ---------- */
+.brand-code{position:relative;overflow:hidden}
+.brand-code::after{content:"";position:absolute;inset:0;transform:translateX(-120%);background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.35) 50%,transparent 70%)}
+.brand:hover .brand-code::after{transform:translateX(120%);transition:transform 900ms var(--ease)}
+
+/* ---------- phones ---------- */
+@media(max-width:650px){
+ .view-head h1,.craving-hero h1{font-size:clamp(2.6rem,9vw + .5rem,3.2rem)}
+ .ride-card{--pad-y:var(--s3);--pad-x:var(--s3);--col:84px;--col-gap:var(--s3)}
+ .ride-time{font-size:1.7rem}
+ .ride-time small{font-size:.62rem;margin-left:2px}
+ .social-counts strong{font-size:1.75rem}
+}
+@media(prefers-reduced-motion:reduce){
+ .craving-hero::after{animation:none}
+ .brand:hover .brand-code::after{transition:none}
+}
+
+/* the rail is frosted (backdrop-filter makes it its own layer): give that layer a place above the page,
+   or its account menu and sign-in panel open underneath any positioned card in the content */
+@media(min-width:861px){ .sidebar{z-index:var(--z-rail)} }
+
+/* ---------- Rides, empty: a blank boarding pass waiting for its time ---------- */
+.board-empty.is-pass{--pad-y:var(--g1);--pad-x:var(--g1);--col:100px;--col-gap:var(--g1);--tear:calc(var(--pad-x) + var(--col) + var(--col-gap) / 2);
+ position:relative;display:grid;grid-template-columns:var(--col) minmax(0,1fr);column-gap:var(--col-gap);align-items:start;justify-items:stretch;gap:0 var(--col-gap);
+ padding:var(--pad-y) var(--pad-x);border:1.5px dashed var(--line-strong);border-radius:var(--r-card);box-shadow:none;overflow:hidden;
+ background:radial-gradient(420px 220px at 100% 0%,color-mix(in srgb,var(--bronze-500) 10%,transparent),transparent 70%),color-mix(in srgb,var(--surface) 55%,transparent)}
+.board-empty.is-pass::before,.board-empty.is-pass::after{content:"";position:absolute;left:calc(var(--tear) - 8px);width:16px;height:16px;border-radius:50%;
+ background:var(--page-bg);background-attachment:fixed;box-shadow:inset 0 0 0 1.5px var(--line-strong);background-image:var(--page-bg)}
+.board-empty.is-pass::before{top:-9.5px}
+.board-empty.is-pass::after{bottom:-9.5px}
+.pass-stub{display:grid;gap:6px;padding-top:4px}
+.pass-time{font-family:var(--font-display);font-size:2.15rem;line-height:.95;letter-spacing:.02em;color:color-mix(in srgb,var(--muted) 55%,transparent)}
+.pass-body{position:static;display:grid;gap:10px;justify-items:start}
+.pass-body::before{content:"";position:absolute;left:calc(var(--tear) - 1px);top:10px;bottom:10px;border-left:1.5px dashed var(--line-strong)}
+.pass-body h3{margin:0;font-family:var(--font-display);font-weight:400;font-size:clamp(1.55rem,1.3rem + .8vw,1.9rem);letter-spacing:-.01em;line-height:1.04}
+.pass-body p{margin:0;color:var(--muted);max-width:44ch}
+.pass-body .form-actions{margin-top:6px;display:flex;flex-wrap:wrap;gap:8px}
+/* one call to action: the pass carries it, so the header button steps back while the board is empty */
+#rides:has(.board-empty.is-pass) #start-ride-btn{display:none}
+@media(max-width:650px){
+ .board-empty.is-pass{--pad-y:var(--s4);--pad-x:var(--s4);--col:74px;--col-gap:var(--s4)}
+ .pass-time{font-size:1.7rem}
+}
+
+/* taste chips: a long favourite ("★ favourite: Nasi Lemak Wanja (DEMO)") wraps inside its card instead of running out of it */
+.taste-tag{max-width:100%;white-space:normal;overflow-wrap:anywhere;line-height:1.35;text-align:left}
+.taste-groups dd,.taste-tags,.taste-note,.taste-profile{min-width:0}
+.taste-groups{grid-template-columns:auto minmax(0,1fr)}
+
+/* ======================================================================================
+   ACT III — the order pad: solid menus, taste chits, drawn icons, a little life
+   ====================================================================================== */
+/* icons: one stroke family (24 grid, 1.9 stroke, round), drawn with currentColor through a mask */
+:root{
+ --i-heart:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z'/%3E%3C/svg%3E");
+ --i-ban:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m5.7 5.7 12.6 12.6'/%3E%3C/svg%3E");
+ --i-leaf:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z'/%3E%3Cpath d='M2 21c0-3 1.9-5.4 5.1-6 2.4-.5 4.9-2 5.9-3'/%3E%3C/svg%3E");
+ --i-wallet:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2'/%3E%3Cpath d='M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4'/%3E%3C/svg%3E");
+ --i-star:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z'/%3E%3C/svg%3E");
+ --i-spark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9Z'/%3E%3Cpath d='M19 15v5M16.5 17.5h5'/%3E%3C/svg%3E");
+ --i-bookmark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linejoin='round'%3E%3Cpath d='m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z'/%3E%3C/svg%3E");
+ --i-quote:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12H9l-5 4Z'/%3E%3Cpath d='M8 9h8M8 12h5'/%3E%3C/svg%3E");
+ --i-pen:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20h9'/%3E%3Cpath d='M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z'/%3E%3C/svg%3E");
+ --i-trash:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5'/%3E%3C/svg%3E");
+ --i-pin:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11Z'/%3E%3Ccircle cx='12' cy='10' r='2.3'/%3E%3C/svg%3E");
+ --i-notebook:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6Z'/%3E%3Cpath d='M3 7h3M3 12h3M3 17h3M10 8h5M10 12h5'/%3E%3C/svg%3E");
+ --i-lock:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E");
+}
+.taste-tag::before,.taste-groups dt::before,.taste-actions .link-btn::before,.taste-notes-title::before,
+.taste-profile-title::before,.taste-form label[for="pref-text"]::before,.taste-footnote::before,.ride-meta::before,.ride-fare::before{
+ content:"";display:inline-block;flex:none;width:1em;height:1em;background:currentColor;vertical-align:-.14em;
+ -webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+
+/* ---------- the account menu: a solid card, not glass. A blur nested inside the frosted rail
+   can't reach the page behind it, so the glass read as see-through. ---------- */
+.auth-pop,.me-menu{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--line-strong);
+ box-shadow:0 0 0 1px var(--hairline),var(--e3)}
+
+/* ---------- taste chips: a drawn icon per kind replaces the leading emoji ---------- */
+.taste-tag{gap:6px;padding:5px 12px 5px 10px;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 16%,transparent);
+ transition:transform var(--med) var(--spring),box-shadow var(--fast) var(--ease)}
+.taste-tag::before{--ico:var(--i-quote);opacity:.9}
+.taste-like::before{--ico:var(--i-heart)} .taste-avoid::before{--ico:var(--i-ban)} .taste-diet::before{--ico:var(--i-leaf)}
+.taste-budget::before{--ico:var(--i-wallet)} .taste-rating::before{--ico:var(--i-star)} .taste-vibe::before{--ico:var(--i-spark)}
+.taste-fav::before{--ico:var(--i-bookmark)} .taste-note-only::before{--ico:var(--i-quote)}
+.taste-ai::before{content:none}
+@media (hover:hover){ .taste-tag:hover{animation:wiggle 420ms var(--ease) both} }
+
+/* ---------- Add a note: an order pad with ruled lines ---------- */
+.taste-form{position:relative;overflow:hidden;padding:var(--g1);
+ background:radial-gradient(420px 200px at 100% 0%,color-mix(in srgb,var(--bronze-300) 22%,transparent),transparent 70%),var(--surface)}
+.taste-form label[for="pref-text"]{display:grid;gap:10px;font-family:var(--font-display);font-size:1.6rem;font-weight:400;letter-spacing:-.01em;color:var(--ink)}
+.taste-form label[for="pref-text"]::before{--ico:var(--i-pen);position:absolute;right:var(--g1);top:calc(var(--g1) + 4px);width:22px;height:22px;color:var(--bronze-700)}
+.taste-form textarea{font-family:var(--font-ui);line-height:1.6;padding:6px 14px 10px;border-radius:var(--r-input);
+ background:linear-gradient(to bottom,transparent calc(1.6em - 1px),var(--line) 0) 0 6px/100% 1.6em local,var(--soft);
+ border:1px solid var(--line);transition:background-color var(--fast) var(--ease),box-shadow var(--fast) var(--ease)}
+.taste-form textarea:focus{background-color:var(--surface)}
+#pref-save{gap:8px}
+#pref-save.is-busy,#pref-save[aria-busy="true"]{animation:none}
+
+/* ---------- section heads get their own marks ---------- */
+.taste-notes-title{display:flex;align-items:center;gap:10px;margin-top:var(--g2);font-family:var(--font-display);font-size:1.9rem;font-weight:400;letter-spacing:-.015em}
+.taste-notes-title::before{--ico:var(--i-notebook);width:22px;height:22px;color:var(--bronze-700)}
+.taste-footnote{display:flex;gap:8px;align-items:baseline}
+.taste-footnote::before{--ico:var(--i-lock);transform:translateY(2px)}
+
+/* ---------- your notes: food-stall order chits with a torn bottom, pinned at a slight angle ---------- */
+.taste-notes{counter-reset:chit;gap:28px var(--g1);padding:4px 2px 12px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.taste-note{--note-bg:color-mix(in srgb,var(--surface) 90%,var(--bronze-100));--tilt:-.7deg;
+ counter-increment:chit;position:relative;gap:10px;padding:14px var(--s4) 18px;border:0;border-radius:4px 4px 0 0;box-shadow:none;
+ background:var(--note-bg);rotate:var(--tilt);filter:drop-shadow(0 1px 1px rgba(28,25,21,.08)) drop-shadow(0 10px 14px rgba(28,25,21,.10));
+ transition:rotate var(--slow) var(--spring),translate var(--slow) var(--spring),filter var(--med) var(--ease)}
+.taste-note:nth-child(3n+2){--tilt:.6deg} .taste-note:nth-child(3n){--tilt:-.25deg}
+:root[data-theme="dark"] .taste-note{filter:drop-shadow(0 1px 1px rgba(0,0,0,.4)) drop-shadow(0 12px 16px rgba(0,0,0,.45))}
+/* the header strip: chit number, then a perforation */
+.taste-note::before{content:"Note \2116\00a0" counter(chit,decimal-leading-zero);padding-bottom:9px;border-bottom:1.5px dashed var(--line-strong);
+ font-size:var(--t-2xs);font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:var(--bronze-700);font-variant-numeric:tabular-nums}
+/* the torn edge */
+.taste-note::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:8px;
+ background:conic-gradient(from -45deg at 50% 100%,var(--note-bg) 90deg,#0000 0) 0 0/14px 100% repeat-x}
+.taste-note>*{min-width:0}
+.taste-text{font-family:var(--font-display);font-size:1.5rem;line-height:1.15;letter-spacing:-.005em;color:var(--ink)}
+.taste-meta{font-variant-numeric:tabular-nums}
+.taste-actions{gap:var(--s4);padding-top:8px;border-top:1px solid var(--hairline)}
+.taste-actions .link-btn{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.taste-actions .link-btn::before{--ico:var(--i-pen);width:14px;height:14px;transition:transform var(--med) var(--spring)}
+.taste-actions .link-btn.danger::before{--ico:var(--i-trash)}
+.taste-actions .link-btn:hover::before{transform:rotate(-12deg) scale(1.15)}
+@media (hover:hover){ .taste-note:hover{rotate:0deg;translate:0 -3px;filter:drop-shadow(0 2px 2px rgba(28,25,21,.08)) drop-shadow(0 18px 22px rgba(28,25,21,.14))} }
+.taste-note:has(form.taste-edit){rotate:0deg}
+.taste-note.is-fresh{animation:chit-drop 640ms var(--spring) both}
+.taste-note.is-fresh:nth-child(2){animation-delay:60ms} .taste-note.is-fresh:nth-child(3){animation-delay:120ms}
+.taste-note.is-fresh:nth-child(4){animation-delay:180ms} .taste-note.is-fresh:nth-child(n+5){animation-delay:240ms}
+.taste-empty{border-style:dashed;background:color-mix(in srgb,var(--surface) 55%,transparent)}
+
+/* ---------- What the assistant knows: a till receipt with leader dots ---------- */
+.taste-profile{--rc-bg:var(--surface);padding:var(--g1) var(--g1) calc(var(--g1) + 6px);border-radius:var(--r-card) var(--r-card) 0 0;border-bottom:0}
+.taste-profile::after{content:"";position:absolute;left:-1px;right:-1px;bottom:-7px;height:8px;
+ background:conic-gradient(from -45deg at 50% 100%,var(--rc-bg) 90deg,#0000 0) 0 0/12px 100% repeat-x}
+.taste-profile-title{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1.5px dashed var(--line-strong);
+ font-family:var(--font-display);font-size:1.6rem;font-weight:400;letter-spacing:-.01em}
+.taste-profile-title::before{--ico:var(--i-spark);width:20px;height:20px;color:var(--bronze-700);animation:twinkle 3.2s var(--ease-in-out) infinite}
+.taste-groups{grid-template-columns:minmax(0,1fr);gap:12px}
+.taste-groups dt{display:flex;align-items:center;gap:8px;font-size:var(--t-2xs);font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.taste-groups dt::after{content:"";flex:1;border-bottom:2px dotted var(--line-strong);transform:translateY(-2px)}
+.taste-groups dt::before{--ico:var(--i-quote);width:14px;height:14px;color:var(--bronze-700)}
+/* label icon follows the chips beneath it, whichever groups the student has */
+.taste-groups dt:has(+dd .taste-like)::before{--ico:var(--i-heart)} .taste-groups dt:has(+dd .taste-avoid)::before{--ico:var(--i-ban)}
+.taste-groups dt:has(+dd .taste-diet)::before{--ico:var(--i-leaf)} .taste-groups dt:has(+dd .taste-budget)::before{--ico:var(--i-wallet)}
+.taste-groups dt:has(+dd .taste-rating)::before{--ico:var(--i-star)} .taste-groups dt:has(+dd .taste-vibe)::before{--ico:var(--i-spark)}
+.taste-groups dt:has(+dd .taste-fav)::before{--ico:var(--i-bookmark)}
+:root[data-theme="dark"] .taste-vibe{background:color-mix(in srgb,#a98be0 16%,transparent);color:#cbb8f0}
+:root[data-theme="dark"] .taste-fav{background:color-mix(in srgb,#e2b93b 15%,transparent);color:#ecd27e}
+.taste-groups dd{margin-top:-4px}
+.taste-count{font-variant-numeric:tabular-nums;border-top:1.5px dashed var(--line-strong);padding-top:10px}
+
+/* ---------- more marks elsewhere ---------- */
+.ride-meta,.ride-fare{display:flex;gap:6px;align-items:baseline}
+.ride-meta::before{--ico:var(--i-pin);color:var(--bronze-700);transform:translateY(2px)}
+.ride-fare::before{--ico:var(--i-wallet);color:var(--bronze-700);transform:translateY(2px)}
+
+/* ---------- a little life ---------- */
+@keyframes chit-drop{0%{opacity:0;transform:translateY(-22px) rotate(-3deg) scale(.97)}55%{opacity:1;transform:translateY(4px) rotate(.6deg)}100%{transform:none}}
+@keyframes wiggle{0%,100%{transform:none}25%{transform:rotate(-4deg) scale(1.04)}55%{transform:rotate(3deg) scale(1.04)}80%{transform:rotate(-1deg)}}
+@keyframes twinkle{0%,100%{transform:none;opacity:1}50%{transform:rotate(18deg) scale(1.12);opacity:.75}}
+@keyframes hop{0%,100%{transform:none}40%{transform:translateY(-3px) scale(1.12)}70%{transform:translateY(1px) scale(.96)}}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:.15}}
+@keyframes seat-pop{0%{transform:scale(0)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
+@media (hover:hover){
+ .side-nav .tab:hover svg,.tabbar a:hover svg{animation:hop 480ms var(--spring) both}
+}
+.side-nav .tab[aria-current="page"] svg,.tabbar [aria-current="page"] svg{animation:hop 520ms var(--spring) both}
+.pass-colon{animation:blink 1.2s steps(1) infinite}
+.seats .seat{animation:seat-pop 380ms var(--spring) both}
+.seats .seat:nth-child(2){animation-delay:50ms} .seats .seat:nth-child(3){animation-delay:100ms}
+.seats .seat:nth-child(4){animation-delay:150ms} .seats .seat:nth-child(n+5){animation-delay:200ms}
+.ride-list>.ride-card:nth-child(2) .seat{animation-delay:120ms}
+#pref-save.saved-pulse{animation:hop 520ms var(--spring) both}
+
+@media(prefers-reduced-motion:reduce){
+ .taste-note,.taste-note.is-fresh,.taste-tag:hover,.taste-profile-title::before,.side-nav .tab svg,.tabbar svg,
+ .pass-colon,.seats .seat,#pref-save.saved-pulse{animation:none!important;transition:none}
+ .taste-note:hover{translate:none}
+}
+@media(max-width:860px){ .taste-profile{position:relative} }
+@media(max-width:650px){
+ .taste-notes{grid-template-columns:minmax(0,1fr)}
+ .taste-text{font-size:1.35rem}
+ .taste-form label[for="pref-text"]{font-size:1.4rem}
+}
+/* dark theme gives every .button dark ink for the gold fill; the outlined danger button needs its own red back */
+:root[data-theme="dark"] .button.danger:not(.account-delete-form .button){color:var(--bad)}
+
+/* ======================================================================================
+   ACT IV — every page becomes a thing you'd find on a student's food run:
+   Food a kopitiam chalkboard and meal coupons · Plan a transit line and a station board ·
+   Social polaroids · Saved index cards and ticket stubs · sign-in a student pass
+   ====================================================================================== */
+:root{
+ --i-bowl:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11h18a9 9 0 0 1-18 0Z'/%3E%3Cpath d='M9 20h6'/%3E%3C/svg%3E");
+ --i-clock:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E");
+ --i-target:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Ccircle cx='12' cy='12' r='4.5'/%3E%3Ccircle cx='12' cy='12' r='.6'/%3E%3C/svg%3E");
+ --i-arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14M13 6l6 6-6 6'/%3E%3C/svg%3E");
+ --i-users:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='9' cy='8' r='3.5'/%3E%3Cpath d='M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8'/%3E%3C/svg%3E");
+ --i-ticket:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.1' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 8a2 2 0 0 0 0 4v-4Zm0 0V6h18v2a2 2 0 0 0 0 4v6H3v-6a2 2 0 0 0 0-4'/%3E%3Cpath d='M14 6v12' stroke-dasharray='2 2.5'/%3E%3C/svg%3E");
+ --i-steam:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M7 21c-1.6-1.8 1.6-3.6 0-5.4s1.6-3.6 0-5.4'/%3E%3Cpath d='M12 19c-1.6-1.8 1.6-3.6 0-5.4S13.6 10 12 8.2s1.6-3.6 0-5.4'/%3E%3Cpath d='M17 21c-1.6-1.8 1.6-3.6 0-5.4s1.6-3.6 0-5.4'/%3E%3C/svg%3E");
+ --chalk:#F1EBDF; --chalk-2:rgba(241,235,223,.72); --board:#22201C; --board-2:#2C2924;
+}
+.search-form>label::before,.restaurant-fact dt::before,.plan-empty>h2::before,.saved-section>h2::before,.social-section-head h2::before,
+.social-highlights-section h2::before,#service-shortcuts-title::before,.saved-gate::before,.a-starters .chip::after{
+ content:"";display:inline-block;flex:none;width:1em;height:1em;background:currentColor;vertical-align:-.14em;
+ -webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+
+/* ================= Food: the kopitiam chalkboard ================= */
+.craving-hero{--frame:linear-gradient(135deg,#8a6440,#5e4027 40%,#7d5735 70%,#553a22);
+ border:7px solid transparent;color:var(--chalk);
+ background:
+  radial-gradient(60% 50% at 78% 70%,rgba(255,255,255,.035),transparent 70%),
+  radial-gradient(45% 40% at 12% 20%,rgba(255,255,255,.04),transparent 70%),
+  radial-gradient(130% 100% at 20% 0%,var(--board-2),var(--board) 70%) padding-box,
+  var(--frame) border-box;
+ box-shadow:var(--e2),inset 0 0 0 1px rgba(0,0,0,.35),inset 0 0 40px rgba(0,0,0,.35)}
+:root[data-theme="dark"] .craving-hero{box-shadow:var(--e2),inset 0 0 0 1px rgba(0,0,0,.5),inset 0 0 40px rgba(0,0,0,.45)}
+/* a bowl drawn in chalk, and its steam actually rising */
+.craving-hero::before{content:"";position:absolute;inset:auto clamp(20px,5%,56px) 26px auto;width:132px;height:132px;z-index:-1;opacity:.82;
+ background:var(--chalk);-webkit-mask:var(--i-bowl) center/contain no-repeat;mask:var(--i-bowl) center/contain no-repeat;filter:none}
+.craving-hero::after{content:"";position:absolute;top:auto;right:calc(clamp(20px,5%,56px) + 30px);bottom:112px;width:72px;height:96px;z-index:-1;border-radius:0;
+ background:var(--chalk);-webkit-mask:var(--i-steam) center/contain no-repeat;mask:var(--i-steam) center/contain no-repeat;filter:none;
+ opacity:.55;transform:none;animation:steam 3.6s var(--ease-in-out) infinite}
+@keyframes steam{0%{opacity:0;transform:translateY(14px) scaleY(.85)}35%{opacity:.6}70%{opacity:.35}100%{opacity:0;transform:translateY(-16px) scaleY(1.08) skewX(-6deg)}}
+.craving-hero h1{color:var(--chalk);text-shadow:0 0 1px rgba(241,235,223,.45),0 0 18px rgba(241,235,223,.08)}
+.craving-sub{color:var(--chalk-2)}
+.craving-form{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:transparent;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.craving-form:focus-within{border-color:var(--bronze-300);box-shadow:0 10px 30px rgba(0,0,0,.35),0 0 0 4px color-mix(in srgb,var(--bronze-300) 30%,transparent)}
+.craving-chips .chip{background:transparent;color:var(--chalk);border:1.5px dashed rgba(241,235,223,.36);
+ transition:border-color var(--fast) var(--ease),background var(--fast) var(--ease),transform var(--med) var(--spring)}
+.craving-chips .chip:hover{background:rgba(241,235,223,.08);border-style:solid;border-color:rgba(241,235,223,.7);transform:rotate(-1.5deg)}
+.craving-chips .chip:focus-visible{outline:2px solid var(--chalk);outline-offset:2px}
+
+/* the filter form: every field has its mark */
+.search-form>label{display:grid;align-content:start}
+.search-form>label::before{position:absolute;width:13px;height:13px;color:var(--bronze-700);transform:translateY(3px)}
+.search-form>label{position:relative;padding-left:0;text-indent:19px}
+.search-form>label>*{text-indent:0}
+.search-form>label:nth-of-type(1)::before{--ico:var(--i-bowl)} .search-form>label:nth-of-type(2)::before{--ico:var(--i-pin)}
+.search-form>label:nth-of-type(3)::before,.search-form>label:nth-of-type(4)::before{--ico:var(--i-wallet)}
+.search-form>label:nth-of-type(5)::before{--ico:var(--i-target)} .search-form>label:nth-of-type(6)::before{--ico:var(--i-star)}
+
+/* each result is a meal coupon: the actions are the stub you tear off */
+.cards>.restaurant-card{position:relative;overflow:hidden}
+.restaurant-card .card-actions{border-left:1.5px dashed var(--line-strong)}
+.restaurant-card .card-actions::before,.restaurant-card .card-actions::after{content:"";position:absolute;right:calc(14px + 156px - 8px);width:16px;height:16px;border-radius:50%;
+ background:var(--page-bg);background-attachment:fixed;box-shadow:inset 0 0 0 1px var(--line-strong);pointer-events:none}
+.restaurant-card .card-actions::before{top:-9px} .restaurant-card .card-actions::after{bottom:-9px}
+.restaurant-card .card-actions .button{transition:transform var(--med) var(--spring),background var(--fast) var(--ease),border-color var(--fast) var(--ease)}
+.restaurant-card .card-actions .button:hover{transform:translateX(3px)}
+.restaurant-fact dt{display:flex;align-items:center;gap:5px}
+.restaurant-fact dt::before{width:12px;height:12px;color:var(--bronze-700)}
+.restaurant-fact:nth-child(1) dt::before{--ico:var(--i-wallet)} .restaurant-fact:nth-child(2) dt::before{--ico:var(--i-star)}
+.restaurant-fact:nth-child(3) dt::before{--ico:var(--i-clock)} .restaurant-fact:nth-child(4) dt::before{--ico:var(--i-pin)}
+/* no photo: a plate set on a gingham kopitiam tablecloth */
+.restaurant-photo-fallback{
+ background:
+  radial-gradient(circle at 50% 44%,var(--surface) 0 27px,color-mix(in srgb,var(--line-strong) 70%,transparent) 28px 29px,var(--surface) 30px 37px,var(--line-strong) 38px 39px,transparent 40px),
+  repeating-linear-gradient(0deg,color-mix(in srgb,var(--bronze-500) 13%,transparent) 0 8px,transparent 8px 16px),
+  repeating-linear-gradient(90deg,color-mix(in srgb,var(--bronze-500) 13%,transparent) 0 8px,transparent 8px 16px),
+  var(--bronze-100)}
+.restaurant-photo-fallback::before{width:24px;height:24px;opacity:.85;transition:transform var(--slow) var(--spring)}
+.restaurant-card:hover .restaurant-photo-fallback::before{transform:translate(-50%,-50%) rotate(-14deg) scale(1.1)}
+:root[data-theme="dark"] .restaurant-photo-fallback{background:
+  radial-gradient(circle at 50% 44%,#2b2520 0 27px,rgba(255,255,255,.08) 28px 29px,#2b2520 30px 37px,rgba(255,255,255,.14) 38px 39px,transparent 40px),
+  repeating-linear-gradient(0deg,rgba(214,164,92,.10) 0 8px,transparent 8px 16px),repeating-linear-gradient(90deg,rgba(214,164,92,.10) 0 8px,transparent 8px 16px),#1f1a15}
+@container food (max-width:760px){
+ .restaurant-card .card-actions{border-top:1.5px dashed var(--line-strong);border-left:0}
+ .restaurant-card .card-actions::before,.restaurant-card .card-actions::after{display:none}
+ .craving-hero::before{width:84px;height:84px;top:22px;bottom:auto;right:18px}
+ .craving-hero::after{width:46px;height:62px;top:-26px;bottom:auto;right:36px}
+}
+
+/* ================= Plan: the outing is a transit line ================= */
+.plan-empty>h2{display:flex;align-items:center;gap:12px}
+.plan-empty>h2::before{--ico:var(--i-pin);width:26px;height:26px;color:var(--bronze-700)}
+.plan-empty::before{display:none}
+.plan-empty ul{gap:0;margin:6px 0 4px;position:relative}
+.plan-empty li{position:relative;display:block;padding:0 0 22px 46px;min-height:30px;line-height:1.45}
+.plan-empty li:last-child{padding-bottom:4px}
+.plan-empty li::before{position:absolute;left:0;top:-3px;width:30px;height:30px;border-radius:50%;transform:none;font-size:var(--t-xs);
+ color:var(--bronze-700);background:var(--surface);box-shadow:inset 0 0 0 3px var(--bronze-500);z-index:1}
+.plan-empty li:not(:last-child)::after{content:"";position:absolute;left:13px;top:24px;bottom:-4px;width:4px;border-radius:2px;
+ background:linear-gradient(var(--bronze-500),var(--bronze-300));transform-origin:top;animation:line-draw 700ms var(--ease) both}
+.plan-empty li:nth-child(2)::after{animation-delay:260ms}
+.plan-empty li:first-child::before{background:var(--bronze-500);color:#fff}
+@keyframes line-draw{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+#service-shortcuts-title{display:flex;align-items:center;gap:10px}
+#service-shortcuts-title::before{--ico:var(--i-ticket);width:22px;height:22px;color:var(--bronze-700)}
+/* the travel services hang on a station board */
+.service-shortcut-list{position:relative;padding:44px 18px 10px;border-radius:var(--r-card);background:linear-gradient(180deg,#26231F,#1C1A17);
+ box-shadow:var(--e2),inset 0 1px 0 rgba(255,255,255,.06);color:#EDE6D8}
+.service-shortcut-list::before{content:"TRAVEL SERVICES";position:absolute;left:18px;top:14px;font:700 .72rem/1 "Bahnschrift","DIN Alternate","Roboto Condensed",var(--font-ui);
+ letter-spacing:.22em;color:#F2C467}
+.service-shortcut{border-bottom-color:rgba(255,255,255,.08);border-radius:10px;color:#EDE6D8}
+.service-shortcut:hover{background:rgba(255,255,255,.05)}
+.service-shortcut-copy strong{font-family:"Bahnschrift","DIN Alternate","Roboto Condensed",var(--font-ui);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#F2C467}
+.service-shortcut-copy span{color:rgba(237,230,216,.68)}
+.service-shortcut-icon,.service-shortcut-external{color:#F2C467}
+.service-store-link{color:#EDE6D8;border-color:rgba(237,230,216,.25);background:transparent}
+.service-store-link:hover{background:rgba(255,255,255,.08);border-color:rgba(237,230,216,.5)}
+.service-shortcut:hover .service-shortcut-external{transform:translate(2px,-2px)}
+.service-shortcut-external{transition:transform var(--med) var(--spring)}
+
+/* ================= signed-out gates: a guest pass, not a box ================= */
+.saved-gate{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 18px;max-width:560px;
+ padding:22px 22px 22px 22px;border:0;border-radius:14px;background:var(--surface);box-shadow:var(--e2);overflow:hidden}
+.saved-gate::before{--ico:var(--i-lock);grid-row:1/span 2;width:58px;height:58px;padding:15px;border-radius:50%;box-sizing:border-box;
+ color:var(--bronze-700);background:var(--bronze-100) ;-webkit-mask:none;mask:none;
+ background-image:none}
+.saved-gate::before{background:var(--bronze-700);-webkit-mask:var(--ico) center/28px no-repeat,linear-gradient(#000 0 0);mask:var(--ico) center/28px no-repeat,linear-gradient(#000 0 0);
+ -webkit-mask-composite:xor;mask-composite:exclude;opacity:.9}
+#social-signed-out::before{--ico:var(--i-users)} #saved-signed-out::before{--ico:var(--i-bookmark)}
+.saved-gate::after{content:"GUEST PASS";position:absolute;top:0;right:0;padding:6px 14px 6px 18px;border-bottom-left-radius:12px;
+ font-size:.66rem;font-weight:800;letter-spacing:.2em;color:var(--bronze-700);background:var(--bronze-100)}
+.saved-gate p{margin:0;font-family:var(--font-display);font-size:1.45rem;line-height:1.15;color:var(--ink);padding-right:70px}
+.saved-gate .button{justify-self:start}
+:root[data-theme="dark"] .saved-gate::after{background:color-mix(in srgb,var(--bronze-500) 18%,transparent)}
+
+/* ================= Social: your people, pinned up as polaroids ================= */
+.social-section-head h2,.social-highlights-section h2,.saved-section>h2{display:flex;align-items:center;gap:10px;font-family:var(--font-display);font-weight:400;font-size:1.8rem;letter-spacing:-.012em}
+.social-section-head h2::before,.social-highlights-section h2::before{--ico:var(--i-users);width:20px;height:20px;color:var(--bronze-700)}
+#social-requests-title::before{--ico:var(--i-heart)} #social-suggestions-title::before{--ico:var(--i-ticket)} #social-discovery-title::before{--ico:var(--i-pin)}
+.social-feed.cards{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:30px var(--g1);padding:14px 4px 8px}
+.social-post{--tilt:-1.2deg;position:relative;display:flex;flex-direction:column;margin:0;padding:12px 12px 6px;border:0;border-radius:3px;overflow:visible;
+ background:var(--surface);rotate:var(--tilt);box-shadow:0 1px 2px rgba(28,25,21,.12),0 12px 24px rgba(28,25,21,.12);
+ transition:rotate var(--slow) var(--spring),translate var(--slow) var(--spring),box-shadow var(--med) var(--ease)}
+.social-post:nth-child(3n+2){--tilt:1deg} .social-post:nth-child(3n){--tilt:-.4deg}
+.social-post::before{content:"";position:absolute;left:50%;top:-11px;width:84px;height:24px;translate:-50% 0;rotate:calc(var(--tilt) * -2.5);
+ background:color-mix(in srgb,var(--bronze-300) 45%,transparent);box-shadow:0 1px 2px rgba(0,0,0,.08);
+ -webkit-mask:linear-gradient(90deg,transparent 0 3px,#000 3px calc(100% - 3px),transparent 0);mask:linear-gradient(90deg,transparent 0 3px,#000 3px calc(100% - 3px),transparent 0)}
+@media (hover:hover){ .social-post:hover{rotate:0deg;translate:0 -4px;box-shadow:0 2px 4px rgba(28,25,21,.12),0 20px 34px rgba(28,25,21,.16)} }
+.social-post-media{order:-1;border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.social-post-header{padding:12px 2px 2px;gap:10px}
+.social-post-username{font-family:var(--font-display);font-weight:400;font-size:1.35rem;letter-spacing:-.005em}
+.social-post-avatar{width:30px;height:30px}
+.social-post-actions{padding:2px 0}
+.social-post-action{width:36px;height:36px;font-size:1.05rem}
+.social-post-likes,.social-post-caption,.social-post-time{padding-inline:2px}
+.social-card-actions{padding:6px 2px 10px!important;border-top:1px dashed var(--line)}
+:root[data-theme="dark"] .social-post{background:#2A241E;box-shadow:0 1px 2px rgba(0,0,0,.4),0 14px 26px rgba(0,0,0,.45)}
+.social-person .social-highlight-avatar{transition:transform var(--med) var(--spring)}
+.social-person:hover .social-highlight-avatar{transform:rotate(-6deg) scale(1.06)}
+
+/* ================= Saved: favourites on index cards, trips as ticket stubs ================= */
+.saved-section>h2::before{--ico:var(--i-bookmark);width:20px;height:20px;color:var(--bronze-700)}
+#saved-trips-title::before{--ico:var(--i-ticket)}
+#saved-restaurants.cards{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:22px var(--g1)}
+#saved-restaurants .saved-card{position:relative;padding:30px var(--g1) 16px;border:0;border-radius:4px;
+ background:linear-gradient(transparent 26px,color-mix(in srgb,#C2463A 55%,transparent) 26px 27.5px,transparent 27.5px),
+  repeating-linear-gradient(transparent 0 25px,color-mix(in srgb,#5B7FA6 22%,transparent) 25px 26px) 0 28px,var(--surface);
+ box-shadow:0 1px 2px rgba(28,25,21,.1),0 10px 20px rgba(28,25,21,.08);transition:translate var(--med) var(--spring),box-shadow var(--med) var(--ease)}
+#saved-restaurants .saved-card h3{font-family:var(--font-display);font-weight:400;font-size:1.5rem;line-height:26px;letter-spacing:-.005em}
+#saved-restaurants .saved-card>p{line-height:26px}
+@media (hover:hover){ #saved-restaurants .saved-card:hover{translate:0 -4px;box-shadow:0 2px 4px rgba(28,25,21,.1),0 18px 28px rgba(28,25,21,.12)} }
+:root[data-theme="dark"] #saved-restaurants .saved-card{background:linear-gradient(transparent 26px,rgba(217,124,108,.45) 26px 27.5px,transparent 27.5px),
+  repeating-linear-gradient(transparent 0 25px,rgba(140,170,210,.12) 25px 26px) 0 28px,#2A241E}
+#saved-trips .saved-card{--tear:118px;position:relative;padding-left:calc(var(--tear) + 20px);overflow:hidden}
+#saved-trips .saved-card::before{content:"TRIP";position:absolute;inset:0 auto 0 0;width:var(--tear);display:grid;place-items:center;opacity:1;z-index:0;border-radius:0;
+ font-family:var(--font-display);font-size:1.6rem;letter-spacing:.06em;color:var(--bronze-700);background:var(--bronze-100);border-right:1.5px dashed var(--line-strong)}
+#saved-trips .saved-card h3{font-family:var(--font-display);font-weight:400;font-size:1.5rem}
+
+/* ================= sign-in: a student pass with a punched slot ================= */
+.auth-pop{padding-top:30px;overflow:hidden}
+.auth-pop::before{content:"";position:absolute;left:50%;top:11px;width:46px;height:8px;translate:-50% 0;border-radius:5px;
+ background:var(--paper);box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
+.auth-pop-head h2{font-family:var(--font-display);font-weight:400;font-size:1.55rem;letter-spacing:-.008em;line-height:1.05}
+
+/* ================= assistant: the starters are a short menu ================= */
+.a-empty h3{font-family:var(--font-display);font-weight:400;font-size:1.9rem;letter-spacing:-.01em;line-height:1}
+.a-empty::before{content:"";width:46px;height:46px;background:var(--bronze-700);-webkit-mask:var(--i-bowl) center/contain no-repeat;mask:var(--i-bowl) center/contain no-repeat;
+ animation:hop 2.8s var(--spring) 600ms infinite}
+.a-starters{gap:0;justify-items:stretch;border-top:1.5px dashed var(--line-strong)}
+.a-starters .chip{display:flex;align-items:center;gap:10px;justify-content:space-between;min-height:48px;padding:10px 4px;border:0;border-bottom:1.5px dashed var(--line-strong);
+ border-radius:0;background:transparent;font-family:var(--font-display);font-size:1.2rem;transition:padding var(--med) var(--spring),color var(--fast) var(--ease)}
+.a-starters .chip::after{--ico:var(--i-arrow);width:16px;height:16px;color:var(--bronze-700);transition:transform var(--med) var(--spring)}
+.a-starters .chip:hover{background:transparent;padding-left:10px;color:var(--bronze-700)}
+.a-starters .chip:hover::after{transform:translateX(4px)}
+
+@media(max-width:650px){
+ .saved-gate{grid-template-columns:minmax(0,1fr);padding-top:44px}
+ .saved-gate::before{grid-row:auto;width:48px;height:48px;-webkit-mask-size:22px,auto;mask-size:22px,auto}
+ .saved-gate p{padding-right:0;font-size:1.3rem}
+ .social-feed.cards{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 14px}
+ #saved-trips .saved-card{--tear:74px}
+ #saved-trips .saved-card::before{font-size:1.2rem}
+ .service-shortcut-list{padding-inline:12px}
+}
+@media(prefers-reduced-motion:reduce){
+ .craving-hero::after,.plan-empty li::after,.a-empty::before{animation:none!important}
+ .social-post,.social-post:hover,#saved-restaurants .saved-card:hover{translate:none;transition:none}
+}
+/* ---- Act IV fixes after the first look ---- */
+.cards:has(>.restaurant-card){gap:20px}
+#saved-restaurants .saved-card{grid-template-columns:minmax(0,1fr);align-content:start}
+#saved-restaurants .saved-card .card-actions{grid-column:1;grid-row:auto;flex-direction:row;flex-wrap:wrap;gap:8px;margin-top:6px}
+.social-post-media .avatar{border-radius:2px}
+.plan-empty li{padding-bottom:26px}
+@container food (max-width:760px){
+ .craving-sub{max-width:calc(100% - 56px)}
+ .craving-hero::before{width:54px;height:54px;top:30px;right:16px}
+ .craving-hero::after{width:34px;height:40px;top:-6px;right:26px}
+}
+/* the polaroid photo stays a pastel print in both themes, so its initials keep dark ink (the builder sets light ink inline) */
+.social-post-media .avatar{color:#2A241E!important}
+@media(max-width:650px){
+ .social-feed.cards{grid-template-columns:minmax(0,1fr);gap:30px}
+ .social-post-media{aspect-ratio:16/10}
+}
+.social-post-avatar .avatar,.social-highlight-avatar .avatar{color:#2A241E}

@@ -371,12 +371,18 @@ function renderBoard(data, force) {
 }
 
 function boardEmpty() {
- const wrap = el("div", "board-empty");
- const where = board.area || "anywhere";
+ // drawn as an empty boarding pass: a blank stub waiting for the next ride's time
+ const wrap = el("div", "board-empty is-pass");
+ const stub = el("div", "pass-stub");
+ stub.setAttribute("aria-hidden", "true");
+ const time = el("span", "pass-time");
+ time.append("—", el("span", "pass-colon", ":"), "—");
+ stub.append(el("span", "ride-day", "Next ride"), time);
+ const body = el("div", "pass-body");
  const when = board.day === "today" ? (nowKL().getHours() >= 17 ? "tonight" : "today") : board.day === "tomorrow" ? "tomorrow" : "in the next two weeks";
  const timeNote = board.time === "evening" ? " after 6 pm" : board.time === "day" ? " before 6 pm" : "";
- wrap.append(el("h3", null, `Nobody's heading to ${where} ${when}${timeNote} yet`),
-  el("p", null, "Start a ride and others will see it here. Most rides fill up within a few hours of being posted."));
+ body.append(el("h3", null, board.area ? `No rides to ${board.area} ${when}${timeNote} yet` : `No rides ${when}${timeNote} yet`),
+  el("p", null, "Start one and anyone heading the same way can join."));
  const row = el("div", "form-actions");
  const start = el("button", "button", board.area ? `Start a ride to ${board.area}` : "Start a ride"); start.type = "button";
  start.addEventListener("click", () => openRideSheet(sheetDefaults()));
@@ -384,7 +390,8 @@ function boardEmpty() {
  if (board.area || board.day !== "any" || board.time !== "any") {
   row.append(smallButton("Show all rides", () => setBoardFilter({ area: null, day: "any", time: "any" }), "button quiet"));
  }
- wrap.append(row);
+ body.append(row);
+ wrap.append(stub, body);
  return wrap;
 }
 

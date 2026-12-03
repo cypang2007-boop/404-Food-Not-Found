@@ -55,6 +55,7 @@ $("auth-open").addEventListener("click", () => authPanelOpen() ? closeAuthPanel(
 $("auth-close").addEventListener("click", () => closeAuthPanel(true));
 const welcomeBtn = $("welcome-signin"); if (welcomeBtn) welcomeBtn.addEventListener("click", openAuthPanel);
 const savedSignInBtn = $("saved-signin-open"); if (savedSignInBtn) savedSignInBtn.addEventListener("click", openAuthPanel);
+const socialSignInBtn = $("social-signin-open"); if (socialSignInBtn) socialSignInBtn.addEventListener("click", openAuthPanel);
 $("auth-pop").addEventListener("keydown", e => {
  // auth.js uses Esc inside the code form to go back to sign-in (it calls preventDefault)
  if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); closeAuthPanel(true); }

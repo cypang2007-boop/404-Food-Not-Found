@@ -78,6 +78,7 @@ class EnrichmentEndpointTest {
     void datasetInfoCarriesEnrichmentCoverage() throws Exception {
         int expectedItems = countDataRows("price_items.txt");
         int expectedProfiles = countDataRows("price_profile.txt");
+        int expectedContacts = countDataRows("restaurant_contacts.txt");
         mockMvc.perform(get("/api/dataset/info"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.enrichmentPriceItems").value(expectedItems))
@@ -85,7 +86,7 @@ class EnrichmentEndpointTest {
                 .andExpect(jsonPath("$.enrichmentHalalRows").value(0))
                 .andExpect(jsonPath("$.enrichmentMenuAssets").value(0))
                 .andExpect(jsonPath("$.enrichmentStorefrontPhotos").value(0))
-                .andExpect(jsonPath("$.enrichmentContacts").value(0))
+                .andExpect(jsonPath("$.enrichmentContacts").value(expectedContacts))
                 .andExpect(jsonPath("$.enrichmentMenuRanges").value(0))
                 .andExpect(jsonPath("$.enrichmentOrphans").value(0))
                 .andExpect(jsonPath("$.enrichmentPriceConflicts").value(0));
@@ -106,6 +107,27 @@ class EnrichmentEndpointTest {
             }
             return count;
         }
+    }
+
+    @Test
+    void independentMenuSourceSurvivesTxtLoaderAndDetailApi() throws Exception {
+        Fixture.restaurantsFile(fixtureDir, Fixture.ROW_TEMPLATE);
+        Fixture.referencePoints(fixtureDir);
+        Files.writeString(fixtureDir.resolve("price_items.txt"), "#schema=price_items.v1|source=fixture\n"
+                + "itemId|restaurantId|dishId|dishName|dishType|mealType|variantLabel|portionClass|portionEvidence|servesPeople|priceSen|isPromo|promoUntil|scope|scopeNote|sourceType|sourceRef|menuAssetId|checkedAt|checkedBy\n"
+                + "R00001-I001|R00001|R00001-D001|Synthetic meal||MAIN||STANDARD_SINGLE|LABELLED_ON_MENU||1200|false||OUTLET||INDEPENDENT_MENU|fixture||2026-12-03|tester\n");
+        RestaurantManager manager = new RestaurantManager();
+        manager.setDataDir(fixtureDir.toString());
+        manager.load();
+        EnrichmentService enrichment = new EnrichmentService(manager);
+        var bundle = new EnrichmentFileManager().loadAll(fixtureDir.toString(),fixtureDir.toString(),
+                new String[]{"R00001"},1);
+        assertEquals(1,bundle.itemCount);
+        ReflectionTestUtils.setField(enrichment,"data",bundle);
+        manager.setEnrichmentService(enrichment);
+        MockMvcBuilders.standaloneSetup(new RestaurantController(manager,enrichment)).build()
+                .perform(get("/api/restaurants/R00001")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.enrichment.price.sourceType").value("INDEPENDENT_MENU"));
     }
 
     @Test

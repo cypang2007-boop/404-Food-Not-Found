@@ -13,6 +13,7 @@ INPUTS = ('candidate.csv', 'flags.csv', 'quality_flags.csv', 'portion_proposals.
 QUALITY_FIELDS = ('rowRef', 'itemId', 'check', 'severity', 'note', 'observations')
 EXCEPTION_FIELDS = ('itemId', 'rowRef', 'exceptionType', 'observations', 'sourceRef', 'status', 'ownerNote')
 METHOD = 'OWNER_BATCH_CONFIRMATION'
+MEDIA_INPUTS = ('asset_info.csv','media_manifest.csv','storefront.csv')
 ATTESTATION = ('Owner attests prior review outside this tool; per-row decisions were not '
                'recorded in the tool; no per-row verification is claimed.')
 
@@ -89,7 +90,26 @@ def verify_manifest(folder, rid, token):
             raise ValueError('Stale batch: changed ' + name)
     if pack_hashes(folder, rid)[0] != manifest['packSha256']:
         raise ValueError('Stale batch: changed pack evidence')
+    if manifest.get('mediaFiles',{}) != media_inputs(folder):
+        raise ValueError('Stale batch: changed approved media evidence')
     return manifest
+
+
+def media_inputs(folder):
+    from import_working_sheet import MANIFEST, media_file
+
+    options = {name:local_file(folder,name) for name in MEDIA_INPUTS}
+    present = {name:digest(path) for name,path in options.items() if path.is_file()}
+    if present and ('media_manifest.csv' not in present or len(present)<2):
+        raise ValueError('Media evidence requires a manifest and an asset or storefront sheet')
+    if present:
+        for row in csv_rows(options['media_manifest.csv'],MANIFEST):
+            file = media_file(folder,row['compressed'])
+            name = file.relative_to(folder).as_posix()
+            if name in present or not name.lower().endswith(('.jpg','.jpeg','.png')):
+                raise ValueError('Unexpected or duplicate media evidence path')
+            present[name] = digest(file)
+    return present
 
 
 def collective_entries(ids, work_dir=None):
@@ -133,6 +153,52 @@ def verify_collective(path, token, work_dir=None):
 SUPPLEMENT_FILES = ('field_supplements.csv', 'restaurant_contacts.txt')
 SUPPLEMENT_FIELDS = ('restaurantId', 'field', 'currentValue', 'proposedValue', 'sourceUrl', 'sourceType',
                      'evidenceSnippet', 'capturedAt', 'action', 'sourceRef', 'qc')
+WEB_FACT_TYPES = {'OFFICIAL_SITE','INDEPENDENT_WEBSITE','INDEPENDENT_MENU'}
+
+
+def clean_facts(records):
+    passing, review = [], []
+    for original in records:
+        row = dict(original)
+        if row.get('field') == 'openingHours':
+            row['field'] = 'openingHoursRaw'
+        target = passing if row.get('qc')=='PASS' and row.get('action')=='FILL_EMPTY' else review
+        target.append(row)
+    return passing, review
+
+
+def reviewed_evidence(stage, records):
+    from datetime import datetime
+    from discover_sources import access_reason, approval_host, domain, load_approvals, path_scopes
+    from run_wave1 import normalized_phone
+
+    approved = local_file(stage,'approved_hosts.csv')
+    scope = local_file(stage,'path_scope.csv')
+    approvals = load_approvals([approved])
+    scopes = path_scopes(scope) if scope.exists() else None
+    hashes = {approved.name:digest(approved)}
+    if scope.exists():
+        hashes[scope.name] = digest(scope)
+    for row in records:
+        rid,url,ref = (row[k] for k in ('restaurantId','sourceUrl','sourceRef'))
+        if (row['action']!='FILL_EMPTY' or row['currentValue'] or not re.fullmatch(r'sha256:[0-9a-f]{64}',ref)
+                or access_reason(rid,url,approvals,scopes)):
+            raise ValueError('Web fact lacks an empty field and approved outlet, URL or snapshot')
+        name = 'fact_snapshot_'+ref.split(':')[1]+'.json'
+        path = local_file(stage,name)
+        evidence = json.loads(path.read_bytes())
+        approved_class = approvals[rid,approval_host(domain(url))]['sourceClass']
+        timestamp = datetime.fromisoformat(row['capturedAt'])
+        if (digest(path)!=ref.split(':')[1] or evidence.get('restaurantId')!=rid or evidence.get('sourceUrl')!=url
+                or evidence.get('capturedAt')!=row['capturedAt'] or not timestamp.tzinfo
+                or evidence.get('matchConfidence')!='HIGH' or not evidence.get('branchEvidence')
+                or evidence.get('facts',{}).get(row['field'])!=row['proposedValue']
+                or not re.fullmatch(r'[0-9a-f]{64}',evidence.get('contentSha256',''))
+                or ((row['sourceType']=='OFFICIAL_SITE') != (approved_class=='OFFICIAL'))
+                or (row['field']=='phone' and not normalized_phone(row['proposedValue']))):
+            raise ValueError('Web fact is not bound to HIGH branch evidence and captured content')
+        hashes[name] = digest(path)
+    return hashes
 
 
 def supplement_body(stage, baseline):
@@ -143,11 +209,11 @@ def supplement_body(stage, baseline):
     stage = safe_path(stage)
     files = {name: digest(local_file(stage, name)) for name in SUPPLEMENT_FILES}
     rows = csv_rows(local_file(stage, SUPPLEMENT_FILES[0]), SUPPLEMENT_FIELDS)
-    if not rows or any(row['qc'] != 'PASS' or row['sourceType'] != 'OSM'
+    if not rows or any(row['qc'] != 'PASS' or row['sourceType'] not in {'OSM',*WEB_FACT_TYPES}
                        or row['action'] not in {'FILL_EMPTY', 'UPGRADE'}
                        or row['field'] not in {'address', 'website', 'openingHoursRaw', 'phone'}
                        or not row['proposedValue'] or not row['capturedAt']
-                       or not re.fullmatch(r'(node|way|relation)/[1-9]\d*/[1-9]\d*', row['sourceRef'])
+                       or (row['sourceType']=='OSM' and not re.fullmatch(r'(node|way|relation)/[1-9]\d*/[1-9]\d*', row['sourceRef']))
                        for row in rows):
         raise ValueError('Expected nonempty, versioned OSM candidates that passed field QC')
     keys = [(row['restaurantId'], row['field']) for row in rows]
@@ -156,22 +222,25 @@ def supplement_body(stage, baseline):
     live = restaurants(baseline)
     for row in rows:
         outlet = live.get(row['restaurantId'])
-        if (outlet is None or '/'.join(row['sourceRef'].split('/')[:2]) != outlet['osmType'] + '/' + outlet['osmId']
+        if (outlet is None or (row['sourceType']=='OSM' and '/'.join(row['sourceRef'].split('/')[:2]) != outlet['osmType'] + '/' + outlet['osmId'])
                 or row['currentValue'] != outlet.get(row['field'], '')
                 or (row['action'] == 'FILL_EMPTY' and row['currentValue'].strip())
                 or (row['action'] == 'UPGRADE' and row['field'] != 'address')):
             raise ValueError('Supplement disagrees with the live outlet identity or field')
     phone_candidates = {row['restaurantId']: row for row in rows if row['field'] == 'phone'}
+    web = [row for row in rows if row['sourceType'] in WEB_FACT_TYPES]
+    web_hashes = reviewed_evidence(stage,web) if web else {}
     contact_lines = local_file(stage, SUPPLEMENT_FILES[1]).read_text(encoding='utf-8').splitlines()
     header = 'contactId|restaurantId|contactType|valueRaw|valueNormalized|scope|sourceType|sourceRef|checkedAt|checkedBy'
-    if contact_lines[:2] != ['#schema=restaurant_contacts.v1|source=OpenStreetMap contributors (ODbL)', header]:
+    provenance = 'reviewed source facts' if web else 'OpenStreetMap contributors (ODbL)'
+    if contact_lines[:2] != ['#schema=restaurant_contacts.v1|source='+provenance, header]:
         raise ValueError('Bad OSM contact table headers')
     seen_ids, seen_outlets = set(), set()
     for line in contact_lines[2:]:
         cid, rid, kind, raw, normalized, scope, source, ref, date, reviewer = line.split('|')
         row = phone_candidates.get(rid)
         if (row is None or not cid or cid in seen_ids or rid in seen_outlets or kind != 'PHONE'
-                or scope != 'BRANCH' or source != 'OSM' or ref != row['sourceRef'] or raw != row['proposedValue']
+                or scope != 'BRANCH' or source != row['sourceType'] or ref != row['sourceRef'] or raw != row['proposedValue']
                 or date != row['capturedAt'][:10] or reviewer or not normalized or normalized != normalized_phone(raw)):
             raise ValueError('OSM contacts and passing phone candidates disagree')
         seen_ids.add(cid)
@@ -180,8 +249,13 @@ def supplement_body(stage, baseline):
         raise ValueError('Passing phone candidates are missing from the contact table')
     if any(digest(local_file(stage, name)) != value for name, value in files.items()):
         raise ValueError('Supplement files changed during validation')
-    return dict(format='osm-field-candidates.v1', baselineSha256=digest(baseline), staged=files,
+    body = dict(format='osm-field-candidates.v1', baselineSha256=digest(baseline), staged=files,
                 counts=dict(Counter(row['field'] for row in rows)), attribution='OpenStreetMap contributors (ODbL)')
+    if web:
+        body.update(format='reviewed-field-candidates.v1',reviewedEvidence=web_hashes)
+        if all(row['sourceType']!='OSM' for row in rows):
+            body['attribution']='Reviewed official or independent sources; see individual source URLs'
+    return body
 
 
 def prepare_supplements(stage, baseline):

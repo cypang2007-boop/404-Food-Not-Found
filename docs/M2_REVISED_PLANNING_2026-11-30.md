@@ -170,7 +170,7 @@ Rules: use the narrowest existing facet value; `NAME_INFERRED` never satisfies e
 ---
 
 ## 8. Menu and price evidence strategy (Phase 3e) `[PROPOSED]`
-- **Sources, in order:** official restaurant/brand site or menu PDF → official social page → on-site menu or receipt (checker's initials and date) → usable OSM `charge`-style tags if present (check; none expected). **[Superseded by A20, plan v1.8 §15.8: receipts are accepted only when outlet, item, price and date are established; OSM price tags are research candidates only, not accepted in `menus.txt`.]** **Rejected:** Google `priceLevel`, delivery platforms, review sites, blogs, UGC.
+- **Sources, in order:** official restaurant/brand site or menu PDF → official social page → on-site menu or receipt (checker's initials and date) → usable OSM `charge`-style tags if present (check; none expected). **[Superseded by A20, plan v1.8 §15.8: receipts are accepted only when outlet, item, price and date are established; OSM price tags are research candidates only, not accepted in `menus.txt`.]** **Rejected:** Google `priceLevel`, delivery platforms, review sites, and UGC. Blogs, news and directories are conditional under A21.
 - **Bases:** `MEAL`, `ITEM`, `DRINK` kept separate; a row never mixes them; group sets and promotions excluded.
 - **Scope:** `OUTLET`, `BRAND` (official Malaysia menu applies to every listed branch), `BRANCH_LIST`; brand fan-out only on exact OSM `brand`/`brand:wikidata` or an owner-approved alias, and only when the page says pricing is not branch-specific.
 - **Sample:** 40 outlets + 15 reserves (owner's 30–50 range), ≥4 per primary category, mixed chains/independents, ≥8 independents without a website, up to 5 high-footprint chains.

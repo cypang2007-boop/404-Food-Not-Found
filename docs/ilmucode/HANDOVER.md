@@ -347,3 +347,15 @@ Offline Maven passed 311 tests (315 total, four opt-in skips, zero failures), in
 On feature/restaurant at b142e47, all 40 protected data files matched before and after (excluding data/dryrun and .bak files). The restaurants.txt SHA-256 is a297c542965e2ae9b5b4de5c4c5c3f2298e290397a7cc3692dadbf273e607ea0. Overpass failed, and the public OSM API returned versioned records for all 2,248 outlets. Of 257 phone-tag records, 231 passed quality checks including three in the ten-outlet batch. The OSM contact review token is `8e30f66915cb`. The Java rehearsal loaded 231 contacts from a disposable data copy. No approval, production write or Wave 1 promotion token was generated. No outlet or menu capture ran because the only available host approvals cover the excluded R01148 pilot. Media and item-price collection remain pending.
 
 The finalized cluster check found 2,248 assignments in 367 clusters, a maximum diameter of 299.201001 m, zero mapped major-road crossings and 30 clusters spanning zones. The original R01272 waiver remains in force. Walking access is unverified. The cluster dry run issued `c4f0dd237113` for separate owner confirmation. See [Restaurant fields for Members 1 and 4](../integration/RESTAURANT_FIELDS_FOR_MEMBERS.md). Offline Maven passed 313 tests (318 total, 5 skipped), Python passed 187, and Node passed three. No Git staging, tag, commit or push occurred.
+
+
+### Wave 1 scale run — 3 Dec 2026
+
+The current data matched Wave 1 promotion receipt `2fdcd92c7af8` on all 56 files. Prompt 6 kept the published 231 contacts and checked 175 unique Wave 1 rows (eight duplicate queue entries omitted), the next 100 Wave 1b rows, and 20 recovered OSM candidates outside those queues. The Malaysian 011 validator correction recovered 21 of 26 previously held phone candidates. The cumulative review token is `ee7af348d759`. Java loaded 252 contacts in a disposable simulation. No owner approval or promotion token was generated, and live data was unchanged.
+
+Official capture remains pending. Existing approvals cover only the R01148 pilot, and menu, media, and range-only stages gained zero rows. Python passed 188 tests and Node passed three. Maven ran 318 tests with 312 passed, five skipped, and one failure. `EnrichmentEndpointTest.datasetInfoCarriesEnrichmentCoverage` expects zero contacts and live data has 231. See the local Wave 1 coverage audit, per-outlet outcomes and host proposals.
+
+
+### Wave 1 Version 1 authorised collection — 3 Dec 2026
+
+Gate A passed (Maven 314 passed, 6 skipped, Python 194 passed, Node three passed). The nine-outlet proof passed and the authorised HTML run ended after 27 outlets across 10 distinct URLs. One collective review token `8986a3427fb4` covers 19 validated branch facts. Names-only and reference observations stay separate. No confirmed dine-in prices, hosted assets or new approvals. The Java simulation was token-free and all 56 live data files were unchanged. See collection_work/wave1/v1_staging for source outcomes, the cumulative review package and the PDF audit.

@@ -3,9 +3,9 @@
 ## Source rules
 
 - Robots path rules apply only to matching User-agent groups, falling back to wildcard groups.
-- Fetch only the verified official domain of the outlet or brand, without login, with robots.txt allowing the path and a dated owner terms review: the terms page does not forbid automated access, or no terms page exists (record the exact phrase "no terms page found"). Explicit prohibition means stop and record AUTOMATION_PROHIBITED. Wait at least two seconds between requests and use `FOP-404NotFound-student-project` as the User-Agent. Never bypass login, access controls or CAPTCHAs.
+- Fetch only a verified official domain or a reviewed independent domain (`sourceClass=INDEPENDENT`), without login, with robots.txt allowing the path and a dated owner terms review: the terms page does not forbid automated access, or no terms page exists (record the exact phrase "no terms page found"). Explicit prohibition means stop and record AUTOMATION_PROHIBITED. Wait at least two seconds between requests and use `FOP-404NotFound-student-project` as the User-Agent. Never bypass login, access controls or CAPTCHAs.
 - Facebook, Instagram, TikTok and WhatsApp URLs are hints only. Record `NEEDS_HUMAN` and never scrape them. Never use images or prices from Google, Xiaohongshu or TikTok. Never use Grab, Foodpanda or ShopeeFood prices as dine-in evidence.
-- Aggregators, directories, blogs, news and review sites may point to official pages. Google Maps, TripAdvisor, Burpple, Zomato, Foodpanda, Grab, Time Out and similar sites are excluded as evidence.
+- Google Maps, TripAdvisor, Burpple, Zomato, Foodpanda, Grab, ShopeeFood, Time Out and similar remain excluded as evidence. Other independent pages may be evidence under A21.
 - Every later capture must record `sourceUrl`, `retrievedAt`, `restaurantId`, branch applicability and `menuKind` (`DINE_IN`, `TAKEAWAY`, `DELIVERY`, `UNKNOWN`). Unreliable sources need human review. Match evidence by permanent restaurantId. Keep unverified material in collection_work.
 
 ## Priority and branches

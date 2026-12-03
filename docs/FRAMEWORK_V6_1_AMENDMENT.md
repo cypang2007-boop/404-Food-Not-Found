@@ -97,6 +97,7 @@ Test counts, label distributions, hashes and the known mapping-row defect are in
 | Restaurant or brand website, official online menu or PDF | `OFFICIAL_WEBSITE` / `OFFICIAL_MENU` | Yes |
 | Restaurant's own verified social page menu | `OFFICIAL_SOCIAL` | Yes |
 | Menu independently seen on site, checker initials and date | `IN_PERSON_MENU` | Yes |
+| Reviewed independent page or menu | `INDEPENDENT_WEBSITE`, `INDEPENDENT_MENU` | Yes (A21 conditions) |
 | In-person receipt | `IN_PERSON_RECEIPT` | Yes, only if **outlet, item, price and date** can all be established. `OUTLET` scope only (never brand fan-out). Store numbers, a short `itemsSummary` and "on-site" as `sourceRef`; **no receipt image, no card digits, no personal data.** |
 | OSM price-like tags | `OSM_TAG` | **No.** Research candidates only (`data/research/osm_price_candidates.csv`); the loader rejects them in `menus.txt` until an independent source above confirms the figure. Until then the outlet stays PX. |
 | Google `priceLevel`, delivery platforms, review sites, blogs, user content, aggregators | — | **Rejected.** Never fabricate or estimate a price. |

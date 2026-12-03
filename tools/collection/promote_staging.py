@@ -24,7 +24,8 @@ from promote_integration import (BRANCH, MANIFEST, PLAN, RECEIPT, RUN_STATUS, SA
 from run_geo_pipeline import tool
 from batch_common import ATTESTATION as BATCH_ATTESTATION
 from batch_common import METHOD, SUPPLEMENT_FIELDS, csv_rows, json_bytes, supplement_body
-from automation_common import restaurants
+from automation_common import restaurants, rows as read_rows
+from capture_menu import MAX_BYTES, media_type, usable_image
 from make_review_page import safe_path
 from record_approval import record_approval
 from stage_approved import approval_paths, stage_approved
@@ -94,12 +95,12 @@ def build_appends(live, staged, rid):
     return result, counts
 
 
-def replay_approval(work, root, staged):
+def replay_approval(work, root, staged, *, pilot=True):
     approval_bytes = read_regular(work / 'approval.json')
     approval = json.loads(approval_bytes)
     rid = work.name
-    require(approval['restaurantId'] == rid and approval['approvalMethod'] == METHOD
-            and approval['token'] == APPROVAL_TOKEN and approval['rowCount'] == TARGETS['price_items.txt'],
+    require(approval['restaurantId'] == rid and approval['approvalMethod'] == METHOD and approval['rowCount']>0
+            and (not pilot or (approval['token'] == APPROVAL_TOKEN and approval['rowCount'] == TARGETS['price_items.txt'])),
             'Wrong owner batch approval')
     approved, profile, *_ = approval_paths(rid)
     # The original receipt binds approved CSVs rather than exporter paths. Replaying
@@ -113,6 +114,14 @@ def replay_approval(work, root, staged):
             if name == 'charge_notes.txt' and not original.exists():
                 continue
             (copy / name).write_bytes(read_regular(original))
+        for name,digest_value in read_json(work/'batch_manifest.json').get('mediaFiles',{}).items():
+            original = (work/name).resolve()
+            destination = (copy/name).resolve()
+            require(original.is_relative_to(work) and destination.is_relative_to(copy), 'Unsafe media review path')
+            blob = read_regular(original)
+            require(price_hash(blob)==digest_value, 'Media review bytes changed')
+            destination.parent.mkdir(parents=True,exist_ok=True)
+            destination.write_bytes(blob)
         pack = work / 'pack'
         require(pack.is_dir() and pack.resolve() == pack, 'Invalid review pack path')
         (copy / 'pack').mkdir()
@@ -457,7 +466,7 @@ def patch_wave_fields(live, rows, known):
     return b''.join(lines)
 
 
-def wave_inputs(root, stage):
+def supplement_inputs(root, stage):
     require(git(root,'branch','--show-current') == BRANCH, 'Unexpected working branch')
     before = snapshot(root)
     baseline = root/'data/restaurants.txt'
@@ -494,6 +503,85 @@ def wave_inputs(root, stage):
                 after={**before, **{f'data/{name}':price_hash(blob) for name,blob in changes.items()}}), changes
 
 
+ENRICHMENT_KEYS = {'price_items.txt':b'itemId','price_profile.txt':b'restaurantId',
+                   'menu_assets.txt':b'assetId','storefront_photos.txt':b'photoId'}
+
+
+def approved_exports(root, stage):
+    index = stage/'approved_exports.csv'
+    source = root/'collection_work'
+    exports, binding = [], {'index':digest(index)}
+    for entry in csv_rows(index, ('restaurantId','stagingDirectory')):
+        rid, name = entry['restaurantId'],entry['stagingDirectory']
+        require(rid not in binding and rid.startswith('R') and rid[1:].isdigit() and len(rid)==6,
+                'Invalid or duplicate export restaurant')
+        require(name.startswith('staging_') and Path(name).name==name, 'Expected an intact staging directory name')
+        work = safe_path(source/rid)
+        folder = safe_path(work/name)
+        require(work.parent==source and folder.parent==work, 'Unsafe approved export path')
+        staged = {name:read_regular(folder/name) for name in STAGED_FILES}
+        require(staged['import_report.txt'].splitlines()[0]==b'IMPORT_STATUS=OK','Staged importer failed')
+        receipt = replay_approval(work,root,staged,pilot=False)
+        exports.append((rid,staged))
+        binding[rid] = dict(receipt=receipt,staging={key:price_hash(value) for key,value in staged.items()})
+    require(exports,'No approved enrichment exports were listed')
+    return exports,binding
+
+
+def referenced_media(root, name, records):
+    hashes = {}
+    if name not in {'menu_assets.txt','storefront_photos.txt'}:
+        return hashes
+    media = root/'media'
+    for record in records:
+        if name=='menu_assets.txt' and record[b'displayMode']==b'OFFICIAL_LINK':
+            require(record[b'sourceUrl'].startswith(b'https://'), 'A link-only asset requires an HTTPS source')
+            continue
+        relative = record[b'path'].decode()
+        path = (media/relative).resolve()
+        require(relative and path.is_relative_to(media) and path.is_file()
+                and record[b'permission'] in {b'OWNER_PERMISSION',b'TEAM_TAKEN_WITH_PERMISSION',b'LICENSED'},
+                'Hosted media requires existing, permission-checked media bytes')
+        blob = read_regular(path)
+        require(len(blob)<=MAX_BYTES and media_type(blob)[0] in {'image/png','image/jpeg'} and usable_image(blob),
+                'Hosted media size, type or image validation failed')
+        hashes[relative] = price_hash(blob)
+    return hashes
+
+
+def wave_inputs(root, stage):
+    has_facts = (stage/'supplement_batch_manifest.json').exists()
+    if has_facts:
+        body, changes = supplement_inputs(root,stage)
+    else:
+        require(git(root,'branch','--show-current') == BRANCH, 'Unexpected working branch')
+        body, changes = dict(before=snapshot(root),evidence={},approvalSha256=None), {}
+    index = stage/'approved_exports.csv'
+    if index.exists():
+        exports, binding = approved_exports(root,stage)
+        ids = {rid.encode() for rid in restaurants(root/'data/restaurants.txt')}
+        for rid,staged in exports:
+            for name,key in ENRICHMENT_KEYS.items():
+                _, added = split_table(staged[name],name)
+                if not added:
+                    continue
+                require(all(row[b'restaurantId']==rid.encode() for row in added), 'Export contains an unreviewed outlet')
+                live = changes.get(name) or read_regular(root/'data'/name)
+                _, existing = split_table(live,name)
+                require(not any(row[b'restaurantId']==rid.encode() for row in existing), 'This outlet already has published rows')
+                binding[rid].setdefault('media',{}).update(referenced_media(root,name,added))
+                changes[name] = append_wave_table(name,live,staged[name],ids,key)
+        body['evidence'] = dict(supplements=body['evidence'],approvedExports=binding)
+        if not has_facts or body['approvalSha256']:
+            body['approvalSha256'] = price_hash(canonical(dict(supplement=body['approvalSha256'],exports=binding)))
+    require(changes and snapshot(root)==body['before'], 'No eligible append or data changed')
+    backend = root/'backend'
+    paths = [backend/'pom.xml', *(path for path in (backend/'src').rglob('*') if path.is_file())]
+    body['backendSha256'] = price_hash(canonical({p.relative_to(backend).as_posix():digest(p) for p in paths}))
+    body['after'] = {**body['before'], **{f'data/{name}':price_hash(blob) for name,blob in changes.items()}}
+    return body,changes
+
+
 def smoke_wave(root, state, changes=None):
     with tempfile.TemporaryDirectory(prefix='wave-supplement-check-', dir=outside_temp(root)) as directory:
         copy = Path(directory).resolve()
@@ -502,7 +590,7 @@ def smoke_wave(root, state, changes=None):
             put(copy/'data',name,blob,allowed=changes)
         require(snapshot(copy)==state['after'], 'Wave temporary data input did not match the reviewed hashes')
         run = subprocess.run([tool('mvn'),'-o','-q','-Dtest=WaveSupplementCompatibilityTest','-Dwave.supplements=true',
-                              f'-Dapp.data-dir={copy/"data"}','test'],
+                              f'-Dapp.data-dir={copy/"data"}', f'-Dapp.media-dir={root/"media"}', 'test'],
                              cwd=root/'backend', stdout=subprocess.PIPE, stderr=subprocess.STDOUT,timeout=300)
         require(snapshot(copy)==state['after'], 'Wave temporary data changed during verification')
         return run.returncode, run.stdout

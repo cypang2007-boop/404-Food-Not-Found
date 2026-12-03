@@ -15,13 +15,14 @@ import subprocess
 import tempfile
 import unicodedata
 
-from batch_common import (INPUTS, QUALITY_FIELDS, csv_rows, digest, json_bytes, outlet_folder,
+from batch_common import (INPUTS, QUALITY_FIELDS, csv_rows, digest, json_bytes, media_inputs, outlet_folder,
                           pack_hashes, prepare_collective, prepare_supplements, replace_outputs, token_for, write_csv)
 from build_extraction_pack import page_files, source_ref
 from check_candidate import ALLOWED_FLAGS
 from make_review_page import ROOT, load_pack, local_file, unknown_plus
 from validate_working_sheet import FIELDS, validate
 from portion_proposals import DISQUALIFY, FIELDS as PORTION_FIELDS, UNSUITABLE, parse_note
+from capture_menu import freshness
 
 WEIGHT = re.compile(r'(?:\bper\s*|/\s*)(?:\d+(?:\.\d+)?\s*)?(?:g|gms?|grams?|kg|kgs|kilograms?|oz|lbs?)\b', re.I)
 PROMO = re.compile(r'\b(?:promo(?:tion)?|weekends?|special|sets?|until|only\s+(?:on|with|when)|conditional)\b', re.I)
@@ -311,6 +312,9 @@ def prepare_batch(rid, work_dir=None, include=(), exclude=(), restaurants=None, 
     rows = csv_rows(local_file(folder, 'candidate.csv'), FIELDS)
     flags = csv_rows(local_file(folder, 'flags.csv'), ('rowRef', 'flag', 'note'))
     pack_digests, capture = pack_hashes(folder, rid)
+    source_date = capture.get('evidenceDate') or None
+    retrieved = capture.get('retrievedAt') or capture.get('capturedAt') or ''
+    age = freshness(source_date,retrieved) if source_date and retrieved else 'UNKNOWN'
     images, _, _ = load_pack(folder, rid)
     captured_pages = {entry['name'] for entry in page_files(capture)}
     texts, text_note = local_pdf_text(folder, rid, capture)
@@ -394,6 +398,14 @@ def prepare_batch(rid, work_dir=None, include=(), exclude=(), restaurants=None, 
             add(ref, 'UNREADABLE', 'BLOCKING', 'Missing or invalid positive integer sen amount')
         if row['sourcePhoto'] not in images or row['sourceRef'] != source_ref(rid, capture, row['sourcePhoto']):
             add(ref, 'MISSING_EVIDENCE', 'BLOCKING', 'Missing verified page image or incorrect capture reference')
+        if capture.get('menuKind')!='DINE_IN':
+            add(ref, 'REFERENCE_ONLY', 'BLOCKING', 'Only dine-in prices may enter the priced batch')
+        if age=='STALE':
+            add(ref, 'STALE', 'REVIEW', 'Evidence older than six months needs corroboration or owner review')
+        if row['sourceType'] in {'INDEPENDENT_WEBSITE','INDEPENDENT_MENU'} and (
+                age in {'UNKNOWN','INVALID_DATE'} or not capture.get('sourceUrl') or not retrieved
+                or capture.get('sourceClass')!='INDEPENDENT' or capture.get('branchApplicability')!='OUTLET_CONFIRMED'):
+            add(ref,'INDEPENDENT_EVIDENCE','BLOCKING','Independent evidence needs a dated reviewed capture for the matched outlet')
         if (row['restaurantId'] != rid or not re.fullmatch(rid + r'-D\d{3,}', row['dishId'])
                 or row['verifiedBy'] or row['verifiedDate'] or row['scope'] != 'OUTLET'):
             add(ref, 'INVALID_ROW', 'BLOCKING', 'Expected an unverified draft row for this outlet only')
@@ -485,8 +497,11 @@ def prepare_batch(rid, work_dir=None, include=(), exclude=(), restaurants=None, 
                                              'charge_notes.txt': hashlib.sha256(note_bytes).hexdigest() if note_bytes is not None else None}),
                 packSha256=pack_digests, included=included, excluded=excluded, held=held,
                 overrides=dict(include=sorted(include), exclude=sorted(exclude)), outletProfile=draft,
-                menuSourceDate=None, staleness=None, branchApplicability=capture.get('branchApplicability'),
+                menuSourceDate=source_date, staleness=age if source_date else None, branchApplicability=capture.get('branchApplicability'),
                 unresolved=unresolved, portions=portions, clearAddons=clear_addons, clearedAddons=dict(cleared_addons))
+    media_files = media_inputs(folder)
+    if media_files:
+        body['mediaFiles'] = media_files
     manifest = dict(body, confirmationToken=token_for(body))
     replace_outputs(folder, {'quality_flags.csv': encoded, 'portion_proposals.csv': portion_csv,
                              'batch_manifest.json': json_bytes(manifest)})

@@ -1,6 +1,7 @@
 """Capture reviewed menu URLs into immutable, numbered raw capture folders."""
 import argparse
 from collections import Counter
+from calendar import monthrange
 import csv
 from datetime import date
 from http.client import HTTPException
@@ -21,7 +22,8 @@ from urllib.robotparser import RobotFileParser
 from automation_common import (ACCESS_CONTROL, ROOT, SOCIAL, WORK, MULTI_VENUE,
                                MenuLinks, MenuPage, menu_file, image_source, blocked, domain, matches,
                                now, rows)
-from discover_sources import NoRedirect, UA, robots_allows, terms_reason
+from discover_sources import NoRedirect, UA, access_reason, approval_host, robots_allows, terms_reason
+from batch_common import json_bytes, replace_outputs
 
 VERSION = '2.0'
 MAX_BYTES = 25 * 1024 * 1024
@@ -200,6 +202,142 @@ def apply_robot_delay(fetch, robot):
         rate = robot.request_rate(UA)
         fetch.interval = max(fetch.interval, 2, robot.crawl_delay(UA) or 0,
                              rate.seconds / rate.requests if rate and rate.requests else 0)
+
+
+class PageFacts(VisibleText):
+    """Collect plain visible text and schema.org data without requesting linked resources."""
+    def __init__(self, body):
+        super().__init__()
+        self.structured, self.alt, self.script = [], [], None
+        self.feed(body.decode('utf-8-sig', errors='replace'))
+
+    def handle_starttag(self, tag, pairs):
+        attrs = dict(pairs)
+        if tag == 'script' and attrs.get('type','').lower() == 'application/ld+json':
+            self.script = []
+        if tag == 'img' and attrs.get('alt'):
+            self.alt.append(attrs['alt'].strip())
+        super().handle_starttag(tag,pairs)
+
+    def handle_data(self, data):
+        if self.script is not None:
+            self.script.append(data)
+        super().handle_data(data)
+
+    def handle_endtag(self, tag):
+        if tag=='script' and self.script is not None:
+            try:
+                self.structured.append(json.loads(''.join(self.script)))
+            except ValueError:
+                pass
+            self.script = None
+        super().handle_endtag(tag)
+
+
+def objects(json_value):
+    if isinstance(json_value,dict):
+        yield json_value
+        for value in json_value.values():
+            yield from objects(value)
+    elif isinstance(json_value,list):
+        for value in json_value:
+            yield from objects(value)
+
+
+def freshness(evidence_date, captured_at):
+    if not evidence_date:
+        return 'UNKNOWN'
+    evidence, captured = date.fromisoformat(evidence_date), date.fromisoformat(captured_at[:10])
+    if evidence > captured:
+        return 'INVALID_DATE'
+    months = captured.year*12+captured.month-1-6
+    year,index = divmod(months,12)
+    month = index+1
+    return 'STALE' if evidence < date(year,month,min(captured.day,monthrange(year,month)[1])) else 'CURRENT'
+
+
+def menu_facts(page, meta):
+    """Read unambiguous names/prices. Dates, outlet applicability and channel come from evidence."""
+    prices = r'[0-9]{1,5}(?:\.[0-9]{1,2})?'
+    line = re.compile(rf'(?P<name>.+?)\s+(?P<promo>from\s+)?(?:RM|MYR)\s*(?P<price>{prices})(?P<extra>\s*\+\+)?$',re.I)
+    amount = re.compile(rf'(?P<promo>from\s+)?(?:RM|MYR)\s*(?P<price>{prices})(?P<extra>\s*\+\+)?$',re.I)
+    noise = re.compile(r'\b(tax|sst|service charge|market price|per person|buffet package|set lunch|^from)\b',re.I)
+    facts = []
+    for index,value in enumerate(page.text+page.alt):
+        found = line.fullmatch(value)
+        name = found['name'].strip(' :-') if found else ''
+        if not found and 0<index<len(page.text):
+            found = amount.fullmatch(value)
+            name = page.text[index-1]
+        if found and 2<len(name)<=110 and not noise.search(name) and not re.search(r'\b(?:RM|MYR)\b',name,re.I):
+            facts.append((name, found['price'], bool(found['promo']), bool(found['extra']),''))
+    for node in objects(page.structured):
+        if node.get('@type')=='MenuItem' and isinstance(node.get('offers'),dict):
+            offer = node['offers']
+            price = str(offer.get('price',''))
+            if isinstance(node.get('name'),str) and offer.get('priceCurrency')=='MYR' and re.fullmatch(prices,price):
+                facts.append((node['name'],price,False,False,str(node.get('servingSize',''))))
+    age = freshness(meta.get('evidenceDate',''),meta['capturedAt'])
+    kind = meta.get('menuKind','UNKNOWN')
+    charges = ' | '.join(t for t in page.text if re.search(r'\b(?:service charge|sales tax|sst)\b',t,re.I) and len(t)<=180)
+    seen = set()
+    for name,price,promo,extra,portion in facts:
+        if (name.casefold(),price) in seen or not float(price)>0:
+            continue
+        seen.add((name.casefold(),price))
+        candidate = (kind=='DINE_IN' and not promo and age=='CURRENT' and meta.get('branchApplicability')=='OUTLET_CONFIRMED')
+        yield dict(itemName=name,priceRM=price,category=meta.get('category',''),menuKind=kind,
+                   portionText=portion,charges=charges if meta.get('branchApplicability')=='OUTLET_CONFIRMED' else '',
+                   chargeStatus='UNKNOWN' if extra or not charges else 'REVIEW_WORDING',staleness=age,
+                   disposition='DINE_IN_CANDIDATE' if candidate else 'REFERENCE_ONLY')
+
+
+class PageSession:
+    """Reuse the capture client and live robots guards, with in-memory page deduplication."""
+    def __init__(self, approvals, scopes=None, client=None):
+        self.approvals, self.scopes = approvals, scopes
+        self.client = client or Client()
+        self.robots, self.pages = {}, {}
+
+    def read(self, rid, url):
+        reason = access_reason(rid,url,self.approvals,self.scopes)
+        if reason:
+            raise CaptureIssue(reason,'Source URL failed the owner access gate')
+        if url not in self.pages:
+            if menu_file(url) or re.search(r'\.(?:webp|gif|svg)(?:\?|$)',url,re.I):
+                raise CaptureIssue('FILE_REQUIRES_PERMISSION','The page authorisation covers HTML facts only')
+            status,mime,body = checked_get(self.client,url,self.robots)[:3]
+            if status!=200 or mime not in HTML_TYPES or access_control(body):
+                raise CaptureIssue('PAGE_BLOCKED',f'Expected public HTML; got HTTP {status} and {mime}')
+            self.pages[url] = dict(sourceUrl=url,capturedAt=now(),contentSha256=hashlib.sha256(body).hexdigest(),
+                                   page=PageFacts(body))
+        return self.pages[url]
+
+
+def capture_pages(rid, entries, session, snapshot_dir=None):
+    """Extract a bounded same-host menu manifest; retain text only with explicit storage permission."""
+    urls = [row['sourceUrl'] for row in entries]
+    if (not 1<=len(urls)<=12 or len(set(urls))!=len(urls)
+            or len({approval_host(domain(url)) for url in urls})!=1):
+        raise ValueError('Menu manifest needs 1–12 distinct pages on one approved host')
+    for row in entries:
+        url = row['sourceUrl']
+        approval = session.approvals.get((rid,approval_host(domain(url))),{})
+        if snapshot_dir and approval.get('storagePermission')!='TEXT_SNAPSHOT_ALLOWED':
+            raise ValueError('No permission to retain full text snapshots')
+        captured = session.read(rid,url)
+        audit = {k:v for k,v in captured.items() if k!='page'}
+        page = captured['page']
+        if snapshot_dir:
+            snapshot_dir = Path(snapshot_dir).resolve()
+            if any(part.casefold() in {'data','raw'} for part in snapshot_dir.parts):
+                raise ValueError('Snapshot directory must be outside data/ and raw/')
+            snapshot_dir.mkdir(parents=True,exist_ok=True)
+            content = ('\n'.join(page.text)+'\n').encode()
+            key = hashlib.sha256(url.encode()).hexdigest()
+            replace_outputs(snapshot_dir,{key+'.txt':content,key+'.json':json_bytes(dict(
+                audit,textSha256=hashlib.sha256(content).hexdigest()))})
+        yield dict(audit,evidenceDate=row.get('evidenceDate',''),items=list(menu_facts(page,dict(row,**audit))))
 
 
 def http_details(url, response):
@@ -383,6 +521,7 @@ def save_capture(row, raw, assets, method, robots_status, notes):
     manifest = dict(restaurantId=rid, captureId=f'{number:03d}',
                     folder=folder.relative_to(target).as_posix(), retrievedAt=retrieved_at,
                     sourceUrl=row['sourceUrl'], menuUrl=row.get('menuUrl', row['sourceUrl']),
+                    evidenceDate=row.get('evidenceDate',''), sourceClass=row.get('sourceClass','OFFICIAL'),
                     menuKind=row['menuKind'], robotsStatus=robots_status, captureMethod=method,
                     branchApplicability=row.get('branchApplicability', 'UNCONFIRMED'),
                     files=files, notes=' '.join(notes), extractionAllowed=allowed, toolVersion=VERSION)

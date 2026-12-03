@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import time
 from urllib.error import HTTPError
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
@@ -16,6 +16,71 @@ from automation_common import (ACCESS_CONTROL, ROOT, WORK, SOCIAL, MULTI_VENUE,
 
 UA = 'FOP-404NotFound-student-project'
 MENU = re.compile(r'\b(?:menus?|food|dine[- _]?in)\b|\.pdf\b', re.I)
+REVIEW_BLOCKED = ('mcdonalds.com.my', 'dominos.com.my', 'subway.com', 'subway.com.my',
+                  'wix.com', 'wixsite.com', 'wixstatic.com', 'filesusr.com')
+
+
+def approval_host(host):
+    return host.strip().lower().removeprefix('www.')
+
+
+def load_approvals(paths):
+    result = {}
+    for path in paths:
+        for row in rows(path):
+            key = row['restaurantId'], approval_host(row['hostname'])
+            kind = row.get('sourceClass', 'OFFICIAL') or 'OFFICIAL'
+            reason = (terms_reason(row['termsEvidence']) if row['officialEvidence'].strip()
+                      else 'Missing source identity review')
+            previous = result.get(key)
+            if kind not in {'OFFICIAL', 'INDEPENDENT'} or (previous and previous['sourceClass'] != kind):
+                reason = 'Invalid or conflicting sourceClass'
+            result[key] = dict(row, sourceClass=kind, reason=(previous or {}).get('reason') or reason)
+    return result
+
+
+def path_scopes(path):
+    if not path:
+        return None
+    scopes = {}
+    for row in rows(path):
+        key = row['restaurantId'], approval_host(row['hostname'])
+        prefixes = tuple(p.strip() for p in row['allowedPathPrefixes'].split(';') if p.strip())
+        if (key in scopes or not prefixes or any(not re.fullmatch(r'/[A-Za-z0-9_./-]*', p)
+                or {'..', '.'}.intersection(p.split('/')) or '//' in p for p in prefixes)):
+            raise ValueError(f'Invalid or duplicate path scope for {key[0]} {key[1]}')
+        scopes[key] = prefixes
+    return scopes
+
+
+def access_reason(rid, url, approvals, scopes=None):
+    host = domain(url)
+    key = rid, approval_host(host)
+    if not host or blocked(host) or matches(host, SOCIAL + REVIEW_BLOCKED):
+        return 'AUTOMATION_PROHIBITED'
+    review = approvals.get(key)
+    if not review:
+        return 'HOST_APPROVAL_REQUIRED'
+    if review['reason']:
+        return 'AUTOMATION_PROHIBITED' if 'AUTOMATION_PROHIBITED' in review['reason'] else 'NEEDS_HUMAN'
+    parts = urlsplit(url)
+    path = parts.path or '/'
+    decoded = unquote(path)
+    if (parts.hostname.lower()!=host or decoded != path or '\\' in path or '//' in path or {'.', '..'}.intersection(path.split('/'))
+            or any(ord(c) < 32 for c in path)):
+        return 'PATH_SCOPE_BLOCKED'
+    if any(re.search(r'token|key|secret|password|auth|session',key,re.I) for key,_ in parse_qsl(parts.query)):
+        return 'PATH_SCOPE_BLOCKED'
+    if key[1] == 'pizzahut.com.my':
+        query = parse_qsl(parts.query, keep_blank_values=True)
+        if (re.match(r'^/(api|cart|checkout|order|account|search|product)(/|$)', path, re.I)
+                or (parts.query and not (path.rstrip('/') == '/sections/localization'
+                    and query == [('hutlocator','true')] and parts.query == 'hutlocator=true'))):
+            return 'PATH_SCOPE_BLOCKED'
+    if scopes is not None and not any(path == '/' if p == '/' else
+            path.rstrip('/') == p.rstrip('/') or path.startswith(p.rstrip('/') + '/') for p in scopes.get(key, ())):
+        return 'PATH_SCOPE_BLOCKED'
+    return ''
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -228,13 +293,16 @@ def discover(args, work=None, fetch=None):
         selected = selected[:args.limit]
     hints = rows(args.search_hints or work / 'search_hints_checked.csv')
     contacts = rows(args.osm_contacts)
-    approvals = {}
-    for row in rows(args.approved_hosts):
-        key = (row.get('restaurantId', ''), (row.get('hostname') or '').strip().lower())
-        reason = (terms_reason(row.get('termsEvidence') or '') if (row.get('officialEvidence') or '').strip()
-                  else 'Official domain evidence is missing')
-        # A failing duplicate approval must not be hidden by a later valid row.
-        approvals[key] = approvals.get(key) or reason
+    files = args.approved_hosts or []
+    approvals = load_approvals(files if isinstance(files, list) else [files])
+    scopes = path_scopes(getattr(args, 'path_scope', None))
+    def reason_for(rid, url):
+        review = approvals.get((rid, approval_host(domain(url))), {})
+        gate = access_reason(rid, url, approvals, scopes)
+        return review.get('reason') or {
+            'HOST_APPROVAL_REQUIRED':'Official domain and terms need review before fetching',
+            'PATH_SCOPE_BLOCKED':'Path is outside the owner scope',
+        }.get(gate, gate)
     path = work / 'source_log.csv'
     output = rows(path)
     fields = header('source_log')
@@ -244,8 +312,7 @@ def discover(args, work=None, fetch=None):
                 fields.append(field)
         if existing['restaurantId'] in selected:
             host = domain(existing['sourceUrl'])
-            reason = approvals.get((existing['restaurantId'], host),
-                                   'Official domain and terms need review before fetching')
+            reason = reason_for(existing['restaurantId'], existing['sourceUrl'])
             if reason and host and not (blocked(host) or matches(host, SOCIAL)):
                 existing.update(automationStatus='NEEDS_HUMAN', notes=reason)
     prior = {(row['restaurantId'], row['sourceUrl']) for row in output}
@@ -277,7 +344,7 @@ def discover(args, work=None, fetch=None):
             output.append(dict(zip(header('source_log'), [rid, '', 'OTHER', '', 'UNKNOWN', 'UNCHECKED',
                 'NO_SOURCE', 'UNCONFIRMED', now(), 'No stored website or checked hint'])))
         for url, (kind, hint_type) in candidates.items():
-            reason = approvals.get((rid, domain(url)), 'Official domain and terms need review before fetching')
+            reason = reason_for(rid, url)
             existing = next((r for r in output if r['restaurantId'] == rid and r['sourceUrl'] == url), None)
             if existing is not None:
                 if reason and not (blocked(domain(url)) or matches(domain(url), SOCIAL)):
@@ -306,7 +373,8 @@ def main(argv=None):
     parser.add_argument('--work-dir', type=Path, default=WORK)
     parser.add_argument('--search-hints', type=Path)
     parser.add_argument('--osm-contacts', type=Path)
-    parser.add_argument('--approved-hosts', type=Path)
+    parser.add_argument('--approved-hosts', type=Path, action='append')
+    parser.add_argument('--path-scope', type=Path)
     for status, count in sorted(discover(parser.parse_args(argv)).items()):
         print(f'{status}: {count}')
 

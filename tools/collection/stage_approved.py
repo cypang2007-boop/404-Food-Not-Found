@@ -65,7 +65,11 @@ def stage_approved(rid, work_dir=None, restaurants=None):
         errors = validate(sheet, registry, adapter)
         if errors:
             raise ValueError('Normal validation failed:\n' + '\n'.join(errors))
-        ok, report = run_import(sheet, registry, adapter, staging, profiles=profile_csv)
+        media = manifest.get('mediaFiles',{})
+        ok, report = run_import(sheet, registry, adapter, staging, profiles=profile_csv,
+                                assets=folder/'asset_info.csv' if 'asset_info.csv' in media else None,
+                                manifest=folder/'media_manifest.csv' if 'media_manifest.csv' in media else None,
+                                storefront=folder/'storefront.csv' if 'storefront.csv' in media else None)
         print((staging / 'import_report.txt').read_text(encoding='utf-8'))
         if not ok:
             raise ValueError(f'Staging importer rejected the batch: {report}')

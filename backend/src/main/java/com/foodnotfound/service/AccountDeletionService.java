@@ -51,7 +51,6 @@ public class AccountDeletionService {
  }
 
  private void deleteAvatarFiles(String user) throws IOException {
-  for(String extension : new String[]{"jpg", "png", "webp", "gif"})
-   Files.deleteIfExists(avatarDir.resolve(user+"."+extension));
+  com.foodnotfound.controller.AvatarController.deleteAvatarsOf(avatarDir, user, null);
  }
 }

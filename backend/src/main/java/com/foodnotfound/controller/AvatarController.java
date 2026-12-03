@@ -52,16 +52,32 @@ public class AvatarController {
   byte[] head = new byte[Math.min(12, (int)file.getSize())];
   try(java.io.InputStream in = file.getInputStream()) { in.read(head); }
   if(!looksLikeImage(head, ext)) throw new IllegalArgumentException("That file doesn't look like a real image");
-  // one avatar per student: remove any previous one of another extension
-  for(String e : new String[]{"jpg","png","webp","gif"}) {
-   Path old = avatarDir.resolve(user+"."+e);
-   if(!e.equals(ext)) Files.deleteIfExists(old);
-  }
-  Path dest = avatarDir.resolve(user+"."+ext);
-  file.transferTo(dest);
-  String savedAvatar = user+"."+ext;
+  // Unguessable name: avatars are public by name, so the student ID alone must not fetch someone's photo.
+  String savedAvatar = user+"-"+randomHex(8)+"."+ext;
+  file.transferTo(avatarDir.resolve(savedAvatar));
+  deleteAvatarsOf(avatarDir, user, savedAvatar);
   profiles.save(user, java.util.Map.of("avatar", savedAvatar));
   return new AvatarResult(savedAvatar);
+ }
+
+ /** Deletes every avatar file of this student (both the old "<id>.ext" and the new "<id>-<random>.ext" names) except keep. */
+ public static void deleteAvatarsOf(Path dir, String user, String keep) throws java.io.IOException {
+  if(!Files.isDirectory(dir)) return;
+  try(java.util.stream.Stream<Path> files = Files.list(dir)) {
+   for(Path p : (Iterable<Path>) files::iterator) {
+    String name = p.getFileName().toString();
+    if(name.equals(keep)) continue;
+    if(name.startsWith(user+".") || name.startsWith(user+"-")) Files.deleteIfExists(p);
+   }
+  }
+ }
+
+ private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+ private static String randomHex(int bytes) {
+  byte[] b = new byte[bytes];
+  RANDOM.nextBytes(b);
+  return java.util.HexFormat.of().formatHex(b);
  }
 
  private static boolean looksLikeImage(byte[] head, String ext) {
@@ -82,6 +98,6 @@ public class AvatarController {
   String ext = file.endsWith(".png") ? "image/png" : file.endsWith(".webp") ? "image/webp"
    : file.endsWith(".gif") ? "image/gif" : "image/jpeg";
   return ResponseEntity.status(HttpStatus.OK).header("Content-Type", ext)
-   .header("Cache-Control","public, max-age=3600").body(Files.readAllBytes(p));
+   .header("Cache-Control","public, max-age=3600").header("X-Content-Type-Options","nosniff").body(Files.readAllBytes(p));
  }
 }

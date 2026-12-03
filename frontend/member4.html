@@ -87,57 +87,7 @@
    <span class="spacer"></span>
    <button id="assistant-toggle" class="ask-btn" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="assistant-dot" class="assistant-dot" hidden></span><span class="sr-only"> the assistant</span></button>
   </header>
-  <!-- #79 the ONE sign-in panel — top-level (never inside the sticky header, audit #1) -->
-  <div id="auth-pop" class="auth-pop" role="dialog" aria-labelledby="auth-pop-title" hidden>
-   <div class="auth-pop-head">
-    <h2 id="auth-pop-title">Sign in with your student ID</h2>
-    <button id="auth-close" class="icon-btn" type="button" aria-label="Close sign-in">✕</button>
-   </div>
-   <form id="signin-form" class="signin-form" novalidate>
-    <label for="signin-id">Student ID
-     <input id="signin-id" name="username" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="username" placeholder="e.g. 26005281" required>
-    </label>
-    <label for="signin-pin">6-digit PIN
-     <input id="signin-pin" name="password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="current-password" placeholder="6 digits" required>
-    </label>
-    <button id="signin-btn" class="button" type="submit">Sign in</button>
-    <p class="signin-hint">New here? <button id="create-account-link" class="link-btn" type="button">Create account</button> · <button id="forgot-pin-link" class="link-btn" type="button">Forgot PIN?</button></p>
-   </form>
-   <!-- #18 create account / forgot PIN: a 6-digit code is emailed to <studentId>@siswa.um.edu.my -->
-   <form id="code-form" class="code-form" novalidate hidden aria-labelledby="code-title">
-    <p id="code-title" class="code-title">Create your account</p>
-    <p id="code-intro" class="code-intro">We'll email a 6-digit code to <strong id="code-email">your siswamail</strong>.</p>
-    <label for="code-id">Student ID
-     <input id="code-id" name="username" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="username" placeholder="e.g. 26005281" required>
-    </label>
-    <button id="code-send-btn" class="button" type="button">Send code</button>
-    <p id="code-send-status" class="status" role="status" aria-live="polite"></p>
-    <div id="code-step2" class="code-step2" hidden>
-     <label for="code-input">Code from email
-      <input id="code-input" name="one-time-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="6 digits">
-     </label>
-     <label for="code-name">Your name <span class="muted">(what others see)</span>
-      <input id="code-name" maxlength="30" autocomplete="name" placeholder="e.g. Wei Bin">
-     </label>
-     <label for="code-pin"><span id="code-pin-label">Choose a 6-digit PIN</span>
-      <input id="code-pin" name="new-password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" placeholder="6 digits">
-     </label>
-     <label for="code-pin2">Confirm PIN
-      <input id="code-pin2" name="confirm-password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" placeholder="again">
-     </label>
-     <button id="code-submit-btn" class="button" type="submit">Create account</button>
-    </div>
-    <p id="code-status" class="status" role="status" aria-live="polite"></p>
-    <p class="code-back"><button id="code-back-btn" class="link-btn" type="button">← Back to sign in</button> (or press Esc)</p>
-   </form>
-   <p id="signin-status" class="status" role="status" aria-live="polite"></p>
-  </div>
- <p id="auth-toast" class="auth-toast" role="status" aria-live="polite" hidden></p>
- <div id="net-banner" class="net-banner" role="status" aria-live="polite" hidden>
-  <span><strong>Can't reach the server.</strong> We'll keep trying — anything on screen may be out of date.</span>
-  <button id="net-retry" class="button small outline" type="button">Retry now</button>
- </div>
-
+ 
  <main id="main" class="app-main">
   <h1 class="sr-only">404 Food Not Found — food and shared rides for UM students</h1>
 
@@ -359,6 +309,56 @@
   </section>
  </main>
  </div><!-- /app-shell -->
+ <!-- #79 the ONE sign-in panel — top-level (never inside the sticky header, audit #1) -->
+  <div id="auth-pop" class="auth-pop" role="dialog" aria-labelledby="auth-pop-title" hidden>
+   <div class="auth-pop-head">
+    <h2 id="auth-pop-title">Sign in with your student ID</h2>
+    <button id="auth-close" class="icon-btn" type="button" aria-label="Close sign-in">✕</button>
+   </div>
+   <form id="signin-form" class="signin-form" novalidate>
+    <label for="signin-id">Student ID
+     <input id="signin-id" name="username" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="username" placeholder="e.g. 26005281" required>
+    </label>
+    <label for="signin-pin">6-digit PIN
+     <input id="signin-pin" name="password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="current-password" placeholder="6 digits" required>
+    </label>
+    <button id="signin-btn" class="button" type="submit">Sign in</button>
+    <p class="signin-hint">New here? <button id="create-account-link" class="link-btn" type="button">Create account</button> · <button id="forgot-pin-link" class="link-btn" type="button">Forgot PIN?</button></p>
+   </form>
+   <!-- #18 create account / forgot PIN: a 6-digit code is emailed to <studentId>@siswa.um.edu.my -->
+   <form id="code-form" class="code-form" novalidate hidden aria-labelledby="code-title">
+    <p id="code-title" class="code-title">Create your account</p>
+    <p id="code-intro" class="code-intro">We'll email a 6-digit code to <strong id="code-email">your siswamail</strong>.</p>
+    <label for="code-id">Student ID
+     <input id="code-id" name="username" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="username" placeholder="e.g. 26005281" required>
+    </label>
+    <button id="code-send-btn" class="button" type="button">Send code</button>
+    <p id="code-send-status" class="status" role="status" aria-live="polite"></p>
+    <div id="code-step2" class="code-step2" hidden>
+     <label for="code-input">Code from email
+      <input id="code-input" name="one-time-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="6 digits">
+     </label>
+     <label for="code-name">Your name <span class="muted">(what others see)</span>
+      <input id="code-name" maxlength="30" autocomplete="name" placeholder="e.g. Wei Bin">
+     </label>
+     <label for="code-pin"><span id="code-pin-label">Choose a 6-digit PIN</span>
+      <input id="code-pin" name="new-password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" placeholder="6 digits">
+     </label>
+     <label for="code-pin2">Confirm PIN
+      <input id="code-pin2" name="confirm-password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" placeholder="again">
+     </label>
+     <button id="code-submit-btn" class="button" type="submit">Create account</button>
+    </div>
+    <p id="code-status" class="status" role="status" aria-live="polite"></p>
+    <p class="code-back"><button id="code-back-btn" class="link-btn" type="button">← Back to sign in</button> (or press Esc)</p>
+   </form>
+   <p id="signin-status" class="status" role="status" aria-live="polite"></p>
+  </div>
+ <p id="auth-toast" class="auth-toast" role="status" aria-live="polite" hidden></p>
+ <div id="net-banner" class="net-banner" role="status" aria-live="polite" hidden>
+  <span><strong>Can't reach the server.</strong> We'll keep trying — anything on screen may be out of date.</span>
+  <button id="net-retry" class="button small outline" type="button">Retry now</button>
+ </div>
 
  <!-- ===================== Start a ride ===================== -->
  <dialog id="ride-sheet" class="sheet" aria-labelledby="ride-sheet-title">

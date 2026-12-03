@@ -662,13 +662,14 @@ html.is-signed-in #welcome-strip{display:none}
 /* the board column decides the filter layout (phones AND a narrow column next to the assistant panel) */
 .board-col{container-type:inline-size;container-name:board}
 @container board (max-width:700px){
-  /* rides head: title + Start a ride on one line, the line of help under it */
-  #rides-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px var(--s3);margin-bottom:var(--s3)}
-  #rides-head h2{overflow-wrap:anywhere}  /* never clip a word to 'out' again */
+  /* rides head: title, subtitle, then the button on its own full-width row —
+     never a squeezed 2-column split (the old grid put the button beside a
+     40px-wide title at mid widths and wrapped the heading per-character) */
+  #rides-head{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:4px;margin-bottom:var(--s3)}
   #rides-head>div{display:contents}
-  #rides-head h2{grid-column:1;grid-row:1}
-  #rides-head p{grid-column:1/-1;grid-row:2;margin-top:0;font-size:var(--t-sm)}
-  #start-ride-btn{grid-column:2;grid-row:1;min-height:40px;padding:6px 14px;white-space:nowrap}
+  #rides-head h2{grid-column:1;grid-row:1;overflow-wrap:break-word}
+  #rides-head p{grid-column:1;grid-row:2;margin-top:0;font-size:var(--t-sm)}
+  #start-ride-btn{grid-column:1;grid-row:3;min-height:40px;padding:6px 14px;white-space:nowrap;justify-self:start}
   /* one filter row: When + scrolling areas (fade = more to scroll) */
   .filters{gap:0;padding-bottom:var(--s3);margin-bottom:var(--s3)}
   .when-btn{display:inline-flex}
@@ -743,8 +744,8 @@ html.is-signed-in #welcome-strip{display:none}
 
 
 /* ---------- spec v3 #4: collapsible sidebar navigation ---------- */
-.app-shell{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;min-height:100vh;
- grid-template-areas:"sidebar topbar" "sidebar main"}
+.app-shell{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:100vh;
+ grid-template-areas:"sidebar topbar" "sidebar main";grid-auto-flow:row}  /* main's track can never be squeezed to 1-char by stray children */
 .sidebar{grid-area:sidebar;display:flex;flex-direction:column;gap:var(--s3);width:224px;padding:var(--s3) var(--s2);
  background:var(--surface);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;transition:width var(--fast) var(--ease)}
 .sidebar.collapsed{width:64px}

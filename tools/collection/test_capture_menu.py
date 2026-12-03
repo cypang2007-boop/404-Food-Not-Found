@@ -4,7 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from capture_menu import capture
+from capture_menu import capture, register_local
+from PIL import Image
 
 
 class FakeFetch:
@@ -38,6 +39,25 @@ class CaptureTest(unittest.TestCase):
             self.assertEqual('CAPTURED', capture(row, raw, fetch=fetch)[0])
             self.assertEqual(original, (root / 'capture.json').read_bytes())
             self.assertFalse((root / 'menu/capture_002').exists())
+
+    def test_owner_photo_requires_confirmed_dine_in_and_carries_evidence_date(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            photos = root / 'photos'
+            photos.mkdir()
+            Image.new('RGB', (600, 400), 'white').save(photos / 'menu.png')
+            args = (photos, 'T90001', 'https://in-person.invalid/T90001', 'DINE_IN', root / 'captured')
+            with self.assertRaises(ValueError):
+                register_local(*args, owner_photo=True, evidence_date='2026-01-15')
+            with self.assertRaises(ValueError):
+                register_local(*args, 'OUTLET_CONFIRMED', owner_photo=True, evidence_date='20260115')
+            status, _ = register_local(*args, 'OUTLET_CONFIRMED', owner_photo=True, evidence_date='2026-01-15')
+            self.assertEqual('CAPTURED', status)
+            manifest = json.loads((root / 'captured/T90001/capture.json').read_bytes())['captures'][-1]
+            self.assertEqual('2026-01-15', manifest['evidenceDate'])
+            self.assertEqual('OWNER_PHOTO', manifest['captureMethod'])
+            self.assertEqual('IN_PERSON', manifest['sourceClass'])
+            self.assertEqual('OUTLET_CONFIRMED', manifest['branchApplicability'])
 
     def test_robots_and_takeaway_skip(self):
         with TemporaryDirectory() as temp:

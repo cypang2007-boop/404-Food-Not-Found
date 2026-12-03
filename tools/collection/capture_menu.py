@@ -538,7 +538,7 @@ def save_capture(row, raw, assets, method, robots_status, notes):
 
 
 def register_local(directory, restaurant_id, source_url, menu_kind, raw=None,
-                   branch_applicability='UNCONFIRMED'):
+                   branch_applicability='UNCONFIRMED', *, owner_photo=False, evidence_date=''):
     supplied_directory = Path(directory).absolute()
     directory = supplied_directory.resolve()
     if (directory.is_relative_to((ROOT / 'data').resolve())
@@ -548,6 +548,12 @@ def register_local(directory, restaurant_id, source_url, menu_kind, raw=None,
         raise ValueError('Invalid restaurantId or source URL')
     if menu_kind not in {'DINE_IN', 'TAKEAWAY', 'DELIVERY', 'UNKNOWN'}:
         raise ValueError('Invalid menu kind')
+    if evidence_date:
+        observed = date.fromisoformat(evidence_date)
+        if observed.isoformat() != evidence_date or observed > date.today():
+            raise ValueError('Evidence date must be YYYY-MM-DD and cannot be in the future')
+    if owner_photo and (not evidence_date or menu_kind != 'DINE_IN' or branch_applicability != 'OUTLET_CONFIRMED'):
+        raise ValueError('Owner photos require a date and confirmed dine-in outlet')
     assets = []
     for path in sorted(directory.iterdir()):
         if not path.is_file() or path.is_symlink():
@@ -556,17 +562,20 @@ def register_local(directory, restaurant_id, source_url, menu_kind, raw=None,
             raise ValueError('Local file exceeds size limit')
         body = path.read_bytes()
         content_type, ext = media_type(body)
-        if not ext or path.suffix.lower() not in {'.jpg', '.jpeg', '.png', '.pdf'}:
+        if (not ext or path.suffix.lower() not in {'.jpg', '.jpeg', '.png', '.pdf'}
+                or (owner_photo and ext == 'pdf')):
             raise ValueError(f'Unknown file type: {path.name}')
         assets.append((f'{len(assets)+1:02d}.{ext}', body,
                        dict(contentType=content_type, sourceUrl=source_url)))
     if not assets or len(assets) > MAX_FILES:
         raise ValueError('Register between 1 and 30 files')
     row = dict(restaurantId=restaurant_id, sourceUrl=source_url, menuKind=menu_kind,
-               branchApplicability=branch_applicability)
-    return save_capture(row, raw or ROOT / 'raw', assets, 'MANUAL_BROWSER_SAVE',
-                        'NOT_REQUIRED_MANUAL_BROWSER_SAVE',
-                        ['Owner browser save; no automated access; robots check not required.'])
+               branchApplicability=branch_applicability, evidenceDate=evidence_date,
+               sourceClass='IN_PERSON' if owner_photo else 'OFFICIAL')
+    method = 'OWNER_PHOTO' if owner_photo else 'MANUAL_BROWSER_SAVE'
+    notes = ['Owner photographed the confirmed outlet menu; no network access.'] if owner_photo else [
+        'Owner browser save; no automated access; robots check not required.']
+    return save_capture(row, raw or ROOT / 'raw', assets, method, 'NOT_REQUIRED_'+method, notes)
 
 
 def access_control(body):
@@ -855,14 +864,19 @@ def main(argv=None):
     parser.add_argument('--source-url')
     parser.add_argument('--menu-kind', choices=('DINE_IN', 'TAKEAWAY', 'DELIVERY', 'UNKNOWN'))
     parser.add_argument('--branch-applicability', default='UNCONFIRMED')
+    parser.add_argument('--owner-photo', action='store_true')
+    parser.add_argument('--evidence-date')
     args = parser.parse_args(argv)
     try:
         if args.register_local:
             if not all((args.restaurant_id, args.source_url, args.menu_kind)):
                 parser.error('--register-local requires --restaurant-id, --source-url and --menu-kind')
             print(*register_local(args.register_local, args.restaurant_id, args.source_url,
-                                  args.menu_kind, args.raw, args.branch_applicability))
+                                  args.menu_kind, args.raw, args.branch_applicability,
+                                  owner_photo=args.owner_photo, evidence_date=args.evidence_date or ''))
         else:
+            if args.owner_photo or args.evidence_date:
+                parser.error('--owner-photo and --evidence-date require --register-local')
             for row in run(args.source_log, args.raw, args.allow_unknown, ids=args.ids,
                            menu_url=args.menu_url, link_text=args.link_text, work_dir=args.work_dir,
                            approved_cdn_hosts=args.approved_cdn_hosts):

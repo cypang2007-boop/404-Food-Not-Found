@@ -372,8 +372,9 @@
     </section>
     <section class="social-section social-discovery panel" aria-labelledby="social-discovery-title">
      <div class="social-section-head"><div><h2 id="social-discovery-title">Nearby</h2><p>Meet students who have chosen to share their approximate location.</p></div></div>
-     <p>The first time you open Social, your browser may ask for location permission. If you allow it, nearby matches update while Social is open. You can stop sharing at any time. Other students see only an approximate distance; your exact coordinates are never shown or saved. Sharing stops when you leave Social or hide this tab, and presence expires after 10 minutes without an update.</p>
+     <p>Off until you turn it on. When you share, the server keeps only a rough area of about 500 m, never your exact coordinates, and other students see just "About 1 km away". Sharing pauses when you leave Social or hide this tab, and your presence disappears after 10 minutes without an update.</p>
      <div class="social-location-controls">
+      <button id="social-start-sharing" class="button small" type="button">Share my approximate location</button>
       <button id="social-stop-sharing" class="button small quiet" type="button" hidden>Stop nearby sharing</button>
      </div>
      <p id="social-location-status" class="status" role="status" aria-live="polite"></p>

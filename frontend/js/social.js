@@ -10,6 +10,14 @@ let nearbyResultsRefresh = null;
 let lastGpsSentAt = 0;
 let nearbyPermissionDenied = false;
 let nearbyManuallyStopped = false;
+const NEARBY_OPT_IN_KEY = "fnf.nearbyOptIn";
+// Sharing starts only after the student clicks "Share my approximate location"; the choice lasts for this browser session.
+function nearbyOptedIn() {
+  try { return sessionStorage.getItem(NEARBY_OPT_IN_KEY) === "1"; } catch { return false; }
+}
+function setNearbyOptIn(on) {
+  try { if (on) sessionStorage.setItem(NEARBY_OPT_IN_KEY, "1"); else sessionStorage.removeItem(NEARBY_OPT_IN_KEY); } catch { /* private mode: opt-in lasts for this page only */ }
+}
 let nearbyLocationMessage = "";
 let nearbyLocationReady = false;
 let socialHighlightGroups = { friends: [], peers: [], suggestions: [], nearby: [] };
@@ -300,10 +308,12 @@ async function stopNearbySharing(silent) {
 
 function updateSharingControls() {
   $("social-stop-sharing").hidden = !nearbySharingMode;
+  $("social-start-sharing").hidden = !!nearbySharingMode;
 }
 
 function startNearbySharing() {
   if (!currentUser() || nearbySharingMode || nearbyPermissionDenied || nearbyManuallyStopped || !viewIsVisible("social")) return;
+  if (!nearbyOptedIn()) { updateSharingControls(); return; }
   if (!navigator.geolocation) {
     nearbyLocationMessage = "This browser doesn't support location sharing.";
     say($("social-location-status"), nearbyLocationMessage, "error");
@@ -469,7 +479,14 @@ document.addEventListener("fnf:profile-updated", event => {
   if ($("social-profile-dialog").open && detail.studentId === $("social-profile-dialog").dataset.studentId)
     openSocialProfile(detail.studentId, socialProfileTrigger);
 });
+$("social-start-sharing").addEventListener("click", () => {
+  setNearbyOptIn(true);
+  nearbyManuallyStopped = false;
+  nearbyPermissionDenied = false;
+  startNearbySharing();
+});
 $("social-stop-sharing").addEventListener("click", () => {
+  setNearbyOptIn(false);
   nearbyManuallyStopped = true;
   stopNearbySharing(false);
 });

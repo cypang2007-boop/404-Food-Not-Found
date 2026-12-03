@@ -177,6 +177,29 @@ class AuthManagerTest {
   assertThrows(AuthException.class, ()->a.changePin(null, "123456", "654321"));
  }
 
+ @Test void wrongOldPinGuessesShareTheLoginLockout() throws Exception {
+  AuthManager a = auth();
+  String token = register(a, "26005281", "123456").token();
+  for(int i=0;i<5;i++) {
+   final String guess = String.format("%06d", i);
+   assertThrows(AuthException.class, ()->a.changePin("Bearer "+token, guess, "654321"));
+  }
+  // a stolen token can't keep guessing: even the right PIN is locked out now, here and at login
+  assertEquals("LOCKED", assertThrows(RateLimitedException.class, ()->a.changePin("Bearer "+token, "123456", "654321")).getCode());
+  assertEquals("LOCKED", assertThrows(RateLimitedException.class, ()->a.login("26005281","123456")).getCode());
+  assertEquals("LOCKED", assertThrows(RateLimitedException.class, ()->a.verifyAccountDeletion("Bearer "+token, "123456")).getCode());
+ }
+
+ @Test void wrongPinsAtAccountDeletionCountTowardsLockout() throws Exception {
+  AuthManager a = auth();
+  String token = register(a, "26005281", "123456").token();
+  for(int i=0;i<5;i++) {
+   final String guess = String.format("%06d", i);
+   assertThrows(ForbiddenException.class, ()->a.verifyAccountDeletion("Bearer "+token, guess));
+  }
+  assertEquals("LOCKED", assertThrows(RateLimitedException.class, ()->a.login("26005281","123456")).getCode());
+ }
+
  @Test void pinChangeRevokesOtherDevicesButNotThisOne() throws Exception {
   AuthManager a = auth();
   String t1 = register(a, "26005281", "123456").token();

@@ -109,16 +109,26 @@ public class AuthManager {
   LocalDateTime now = TimeUtil.now();
   int u = findUser(id);
   if(u<0) throw new NotFoundException("NOT_REGISTERED", "No account for this student ID yet — we'll email a code to your siswamail to create one");
+  if(!pinMatches(u, p, now)) throw new AuthException("WRONG_PIN", "Wrong PIN for this student ID");
+  return new LoginResult(id, issueToken(id, now), false);
+ }
+
+ /**
+  * The one place a PIN is checked (login, PIN change, account deletion), so every wrong guess counts
+  * towards the same lockout: a stolen token can't be used to keep guessing the PIN.
+  * Throws LOCKED while locked; constant-time compare; a match clears the counter.
+  */
+ private boolean pinMatches(int u, String pin, LocalDateTime now) {
   if(lockedUntil[u]!=null && now.isBefore(lockedUntil[u]))
    throw new RateLimitedException("LOCKED", "Too many wrong PINs — try again in "+LOCK_MIN+" minutes");
-  if(!sameHash(sha256(salts[u]+p), pinHashes[u])) {
+  if(!sameHash(sha256(salts[u]+pin), pinHashes[u])) {
    if(failWindowStart[u]==null || failWindowStart[u].isBefore(now.minusMinutes(FAIL_WINDOW_MIN))) { failWindowStart[u]=now; fails[u]=0; }
    fails[u]++;
    if(fails[u]>=MAX_FAILS) { lockedUntil[u]=now.plusMinutes(LOCK_MIN); fails[u]=0; failWindowStart[u]=null; }
-   throw new AuthException("WRONG_PIN", "Wrong PIN for this student ID");
+   return false;
   }
   fails[u]=0; failWindowStart[u]=null; lockedUntil[u]=null;
-  return new LoginResult(id, issueToken(id, now), false);
+  return true;
  }
 
  // ================= #18 verification code sent to <studentId>@siswa.um.edu.my =================
@@ -191,7 +201,7 @@ public class AuthManager {
   String op = checkPin(oldPin), np = checkPin(newPin);
   int u = findUser(user);
   if(u<0) throw new AuthException("Please sign in again");
-  if(!sha256(salts[u]+op).equals(pinHashes[u]))
+  if(!pinMatches(u, op, TimeUtil.now()))
    throw new AuthException("Old PIN doesn't match — if you forgot it, use 'Forgot PIN' to get an email code");
   if(op.equals(np)) throw new AuthException("New PIN must be different from the old one");
   salts[u]=randomHex(16); pinHashes[u]=sha256(salts[u]+np);
@@ -212,7 +222,7 @@ public class AuthManager {
   String p = checkPin(pin);
   int u = findUser(user);
   if(u<0) throw new AuthException("Please sign in again");
-  if(!sameHash(sha256(salts[u]+p), pinHashes[u]))
+  if(!pinMatches(u, p, TimeUtil.now()))
    throw new ForbiddenException("WRONG_PIN", "The current PIN doesn't match");
   return user;
  }

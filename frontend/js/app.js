@@ -15,8 +15,10 @@ $("search-form").addEventListener("submit", async e => {
   say($("search-status"), "Searching...");
   const q = new URLSearchParams();
   if ($("cuisine").value) q.set("cuisine", $("cuisine").value);
+  if ($("budget-min").value) q.set("minBudget", $("budget-min").value);
   if ($("budget").value) q.set("maxBudget", $("budget").value);
   if ($("rating").value) q.set("minimumRating", $("rating").value);
+  if ($("radius").value) q.set("radiusKm", $("radius").value);
   try {
    const items = await api(`/restaurants?${q}`);
    const list = Array.isArray(items) ? items : [];

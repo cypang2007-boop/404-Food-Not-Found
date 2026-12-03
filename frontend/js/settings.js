@@ -3,6 +3,7 @@
 "use strict";
 
 const THEME_KEY = "fnf_theme";
+let avatarFileName = "";   // the uploaded avatar's file name (input field was removed from the form)
 
 // ---------- theme (light/dark): applied immediately, saved with the settings ----------
 function applyTheme(theme) {
@@ -63,7 +64,7 @@ async function loadSettings() {
     $("st-contact").value = v.contact || "";
     $("st-ic").value = v.ic || "";
     $("st-email").value = v.email || (s.studentId ? s.studentId + "@siswa.um.edu.my" : "");
-    $("st-avatar").value = v.avatar || "";
+    avatarFileName = v.avatar || "";
     $("st-theme").value = v.theme || localStorage.getItem(THEME_KEY) || "light";
     $("st-dynamic").checked = localStorage.getItem("fnf_dynamic_greetings") !== "off";
   } catch (err) {
@@ -94,7 +95,7 @@ $("settings-form").addEventListener("submit", async e => {
     contact: $("st-contact").value.trim(),
     ic: $("st-ic").value.trim(),
     email: $("st-email").value.trim(),
-    avatar: $("st-avatar").value.trim(),
+    avatar: avatarFileName,
     theme: $("st-theme").value,
   };
   await withBusy($("settings-save"), "Saving…", async () => {
@@ -157,7 +158,7 @@ $("st-avatar-file").addEventListener("change", async e => {
       throw new Error(msg);
     }
     const r = await res.json();
-    $("st-avatar").value = r.avatar || "";
+    avatarFileName = r.avatar || "";
     // persist immediately — the avatar shouldn't require a second Save press to show up
     try {
       await api("/auth/settings", { method: "PUT", body: { settings: { avatar: r.avatar || "" } } });

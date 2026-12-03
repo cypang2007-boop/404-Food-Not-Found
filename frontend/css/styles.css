@@ -107,7 +107,7 @@ input:disabled,textarea:disabled{background:var(--sunken)}
 .signed-in .link{font-size:var(--t-sm)}
 
 /* auth popover (sign-in, create account, forgot PIN) */
-.auth-pop{position:absolute;top:calc(var(--topbar) - 4px);right:var(--s5);z-index:70;width:min(360px,calc(100vw - 32px));padding:var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--lift)}
+.auth-pop{position:fixed;top:calc(var(--topbar) + 4px);right:var(--s5);z-index:90;width:min(360px,calc(100vw - 32px));padding:var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--lift)}
 .auth-pop-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s3)}
 .auth-pop-head h2{font-size:var(--t-md)}
 .signin-form,.code-form{display:grid;gap:var(--s3)}
@@ -395,7 +395,7 @@ form.taste-edit{display:grid;gap:var(--s2)}
 /* spec v3: ChatGPT-style — history sidebar (wide screens) + chat main */
 .assistant-panel{position:fixed;z-index:55;top:var(--topbar);right:0;bottom:0;width:var(--assistant-w);display:flex;flex-direction:row;background:var(--surface);border-left:1px solid var(--line)}
 .a-history{display:none;flex-direction:column;width:216px;border-right:1px solid var(--line);background:var(--paper);padding:10px 8px;gap:8px;overflow:hidden;position:relative;transition:width var(--fast) var(--ease)}
-.a-history.hidden-panel{width:28px;padding:6px 3px}
+@media(min-width:961px){ .a-history.hidden-panel{width:28px;padding:6px 3px} }  /* desktop-only: the phone drawer has its own transform logic */
 .a-history.hidden-panel>*:not(.a-history-expand){display:none!important}
 .a-history-expand{position:absolute;top:8px;left:3px;z-index:3;background:var(--surface);border:1px solid var(--line);border-radius:8px;width:20px;height:20px;display:none;align-items:center;justify-content:center;cursor:pointer;font-size:.75rem;color:var(--muted)}
 .a-history.hidden-panel .a-history-expand{display:flex}
@@ -751,13 +751,13 @@ html.is-signed-in #welcome-strip{display:none}
 .sidebar.collapsed .side-collapse{transform:rotate(180deg)}
 .side-brand{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .side-nav{display:flex;flex-direction:column;gap:2px}
-.side-nav .tab{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r-input);font-weight:650;text-decoration:none;color:var(--ink-2)}
+.side-nav .tab{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r-input);font-weight:650;text-decoration:none;color:var(--ink-2);border-bottom:0;height:auto;margin-bottom:0}  /* kill the horizontal-tab underline bleeding into the sidebar */
 .side-nav .tab:hover{background:var(--soft)}
 .side-nav .tab[aria-current="page"]{background:var(--teal-soft);color:var(--teal-ink)}
 .side-bottom{margin-top:auto;display:flex;flex-direction:column;gap:var(--s2)}
 .side-bottom .ask-btn{justify-content:flex-start}
 .side-account .me-btn{width:100%;justify-content:flex-start;gap:8px}
-.topbar{grid-area:topbar;display:flex;align-items:center;gap:var(--s2);padding:8px var(--s4);border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:40}
+.topbar{grid-area:topbar;display:flex;align-items:center;gap:var(--s2);padding:0 var(--s4);border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:40;height:auto}  /* height comes from the original 60px rule; padding must not stack on top of it */
 .topbar .spacer{flex:1}
 .topbar-title{font-weight:750}
 .app-main{grid-area:main;min-width:0}
@@ -765,8 +765,9 @@ html.is-signed-in #welcome-strip{display:none}
  .app-shell{grid-template-columns:1fr;grid-template-rows:auto 1fr;grid-template-areas:"topbar" "main"}
  .sidebar{position:fixed;left:0;top:0;bottom:0;z-index:70;box-shadow:var(--lift);transform:translateX(-100%);transition:transform var(--fast) var(--ease)}
  .sidebar.mobile-open{transform:none}
- .side-open{display:inline-flex}
+ .side-open{display:none}
 }
+@media(max-width:860px){ .side-open{display:inline-flex} }  /* ☰ only on phones; desktop un-collapses via ‹ in the sidebar itself */
 /* the assistant panel sits above everything as before; wide input on desktop */
 @media(min-width:961px){ .assistant-panel{width:min(460px,38vw)} .assistant-form input{min-width:0} }
 @media(min-width:961px) and (max-width:1280px){ .assistant-panel{width:min(400px,34vw)} }

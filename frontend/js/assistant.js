@@ -454,9 +454,9 @@ document.documentElement.classList.remove("assistant-first"); // the real open/c
   const isPhone = () => window.matchMedia("(max-width:960px)").matches;
   function setCollapsed(c){
     if(isPhone()) {
-      if(strip) strip.classList.toggle("phone-open", !c);   // drawer slides in/out
+      if(strip) { strip.classList.remove("hidden-panel"); strip.classList.toggle("phone-open", !c); }  // drawer logic only
     } else {
-      if(strip) strip.classList.toggle("hidden-panel", c);  // the whole strip collapses to 28px
+      if(strip) { strip.classList.remove("phone-open"); strip.classList.toggle("hidden-panel", c); }  // strip collapses to 28px
     }
     if(btn){ btn.setAttribute("aria-expanded", String(!c)); btn.textContent = c ? "History ▸" : "History ▾"; }
     if(expandBtn) expandBtn.setAttribute("aria-label", c ? "Show chat history" : "Hide chat history");

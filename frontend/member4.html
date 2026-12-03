@@ -85,7 +85,7 @@
    <span class="spacer"></span>
    <button id="assistant-toggle" class="ask-btn" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="assistant-dot" class="assistant-dot" hidden></span><span class="sr-only"> the assistant</span></button>
   </header>
-  <!-- #79 the ONE sign-in panel for the whole app -->
+  <!-- #79 the ONE sign-in panel — top-level (never inside the sticky header, audit #1) -->
   <div id="auth-pop" class="auth-pop" role="dialog" aria-labelledby="auth-pop-title" hidden>
    <div class="auth-pop-head">
     <h2 id="auth-pop-title">Sign in with your student ID</h2>
@@ -130,7 +130,6 @@
    </form>
    <p id="signin-status" class="status" role="status" aria-live="polite"></p>
   </div>
- </header>
  <p id="auth-toast" class="auth-toast" role="status" aria-live="polite" hidden></p>
  <div id="net-banner" class="net-banner" role="status" aria-live="polite" hidden>
   <span><strong>Can't reach the server.</strong> We'll keep trying — anything on screen may be out of date.</span>

@@ -90,8 +90,10 @@ async function fetchMyProfile() {
     placed = true;
    }
   } catch (e) { /* settings need auth; fall back to initials */ }
-  if (!placed && name) {
-   $("me-avatar").textContent = name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+  if (!placed) {
+   const label = name || me.studentId || "";
+   $("me-avatar").textContent = label.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase() || label.slice(-2);
+   $("me-avatar").style.background = avatarColour(me.studentId || "x");
   }
  } catch (err) { /* signed out mid-flight; ignore */ }
 }

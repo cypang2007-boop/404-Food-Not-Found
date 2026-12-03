@@ -1129,3 +1129,21 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 :root[data-theme="dark"] .way-leg-bus .way-leg-icon{color:#7FD0A0}
 .way-leg-change .way-leg-icon{background:none}
 :root[data-theme="dark"] .way-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7)}
+/* Google-Maps-style route choices (Drive tab) */
+.way-routes{display:grid;gap:8px}
+.way-route{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 14px;padding:12px 14px 12px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:left;cursor:pointer;color:var(--ink);min-height:56px}
+.way-route::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 4px 4px 0;background:transparent}
+.way-route[aria-pressed="true"]{border-color:color-mix(in srgb,#1A73E8 45%,var(--line));background:color-mix(in srgb,#1A73E8 6%,var(--surface))}
+.way-route[aria-pressed="true"]::before{background:#1A73E8}
+.way-route:hover:not([aria-pressed="true"]){border-color:var(--line-strong)}
+.way-route:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.way-route-name{font-size:var(--t-sm);font-weight:650;min-width:0;overflow-wrap:anywhere}
+.way-route-facts{display:grid;justify-items:end;font-variant-numeric:tabular-nums}
+.way-route-facts strong{font-size:var(--t-md);font-weight:750;color:var(--ok)}
+.way-route-facts span{font-size:var(--t-xs);color:var(--muted)}
+.way-route-tag{grid-column:1;justify-self:start;font-size:var(--t-2xs);font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#1A73E8}
+:root[data-theme="dark"] .way-route[aria-pressed="true"]{border-color:#5B9BF0;background:color-mix(in srgb,#5B9BF0 12%,var(--surface))}
+:root[data-theme="dark"] .way-route[aria-pressed="true"]::before,:root[data-theme="dark"] .way-route-tag{color:#8AB4F8}
+:root[data-theme="dark"] .way-route[aria-pressed="true"]::before{background:#8AB4F8}
+:root[data-theme="dark"] .way-route-facts strong{color:#7FD0A0}
+.way-map path.leaflet-interactive{cursor:pointer}

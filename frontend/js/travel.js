@@ -19,6 +19,12 @@ const phoneOS = () => /iPhone|iPad|iPod/i.test(navigator.userAgent) ? "ios" : /A
 const coord = n => Number(n).toFixed(6);
 
 /** Where the links point: the restaurant when known, else the area by name. */
+/** The plan starts at UM: links use it, so a laptop's guessed location (e.g. Johor) never becomes the start. */
+function travelOrigin(travel) {
+ const f = travel && travel.from;
+ return f ? { name: "Universiti Malaya", lat: f.lat, lon: f.lon } : null;
+}
+
 function travelTarget(travel, req) {
  const to = travel && travel.to;
  const name = req.restaurantName || (to && to.name) || req.destinationArea;
@@ -26,9 +32,10 @@ function travelTarget(travel, req) {
 }
 
 const travelLinks = {
- moovitApp(t, iso) {
+ moovitApp(t, iso, o) {
   const q = new URLSearchParams({ dest_name: t.name, auto_run: "false", partner_id: "food404" });
   if (t.hasPoint) { q.set("dest_lat", coord(t.lat)); q.set("dest_lon", coord(t.lon)); }
+  if (o) { q.set("orig_lat", coord(o.lat)); q.set("orig_lon", coord(o.lon)); q.set("orig_name", o.name); }
   if (iso) q.set("date", `${iso}:00+08:00`);
   return "moovit://directions?" + q.toString();
  },
@@ -37,9 +44,10 @@ const travelLinks = {
   if (t.hasPoint) q.set("tll", `${coord(t.lat)}_${coord(t.lon)}`);
   return "https://moovit.com/?" + q.toString();
  },
- googleMaps(t, mode) {
+ googleMaps(t, mode, o) {
   const dest = t.hasPoint ? `${coord(t.lat)},${coord(t.lon)}` : t.name;
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(dest)}&travelmode=${mode}`;
+  const from = o ? `&origin=${encodeURIComponent(`${coord(o.lat)},${coord(o.lon)}`)}` : "";
+  return `https://www.google.com/maps/dir/?api=1${from}&destination=${encodeURIComponent(dest)}&travelmode=${mode}`;
  },
  waze(t) {
   return t.hasPoint ? `https://waze.com/ul?ll=${coord(t.lat)},${coord(t.lon)}&navigate=yes`
@@ -85,38 +93,86 @@ function pin(kind, text) {
  return L.divIcon({ className: "way-pin-wrap", html: `<span class="way-pin way-pin-${kind}"><b>${text}</b></span>`, iconSize: [34, 34], iconAnchor: [17, 34] });
 }
 
+const ROUTE_BLUE = "#1A73E8", ROUTE_GREY = "#9AA0A6", BUS_GREEN = "#256A3E";
+let routeLayer = null, mapTravel = null;
+
 function drawTripMap(box, travel) {
- if (tripMap) { tripMap.remove(); tripMap = null; }
+ if (tripMap) { tripMap.remove(); tripMap = null; routeLayer = null; }
+ mapTravel = travel;
  if (typeof L === "undefined" || !travel || !travel.from || !travel.to) { box.hidden = true; return; }
  box.hidden = false;
  const from = [travel.from.lat, travel.from.lon], to = [travel.to.lat, travel.to.lon];
  tripMap = L.map(box, { zoomControl: false, attributionControl: true, scrollWheelZoom: false, tap: false });
  L.control.zoom({ position: "bottomright" }).addTo(tripMap);
+ const roadData = travel.drive && travel.drive.roadData;
  L.tileLayer(TILE_URL, {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+   + (roadData ? ' · Routes <a href="https://routing.openstreetmap.de/">FOSSGIS/OSRM</a>' : "")
  }).addTo(tripMap);
- const pts = [from, to];
- const t = travel.transit;
- const line = t && t.lineColor ? t.lineColor : "#3F5D78";
- if (t && t.stationLat != null) {
-  const st = [t.stationLat, t.stationLon];
-  pts.push(st);
-  L.polyline([from, st], { color: line, weight: 5, opacity: .85, dashArray: "1 9", lineCap: "round" }).addTo(tripMap);
-  L.polyline([st, to], { color: isDark() ? "#E8E2D6" : "#1A1816", weight: 3, opacity: .7, dashArray: "2 7", lineCap: "round" }).addTo(tripMap);
-  L.circleMarker(st, { radius: 7, color: "#fff", weight: 3, fillColor: line, fillOpacity: 1 })
-   .bindTooltip(`${t.stationName} · ${t.lineName}`, { direction: "top", offset: [0, -6] }).addTo(tripMap);
- } else {
-  L.polyline([from, to], { color: line, weight: 4, opacity: .6, dashArray: "1 9", lineCap: "round" }).addTo(tripMap);
- }
  if (travel.dropoff) {
   L.circle([travel.dropoff.lat, travel.dropoff.lon], { radius: 300, color: "#A8834F", weight: 1.5, fillColor: "#A8834F", fillOpacity: .12, dashArray: "4 4" })
    .bindTooltip("Shared drop-off: places within about a 300 m walk", { sticky: true }).addTo(tripMap);
  }
- L.marker(from, { icon: pin("from", "UM"), keyboard: false }).bindTooltip(travel.from.name, { direction: "top", offset: [0, -30] }).addTo(tripMap);
- L.marker(to, { icon: pin("to", "🍽"), keyboard: false }).bindTooltip(travel.to.name, { direction: "top", offset: [0, -30] }).addTo(tripMap);
- tripMap.fitBounds(L.latLngBounds(pts), { padding: [36, 36], maxZoom: 16 });
+ L.marker(from, { icon: pin("from", "UM"), keyboard: false, zIndexOffset: 500 }).bindTooltip(travel.from.name, { direction: "top", offset: [0, -30] }).addTo(tripMap);
+ L.marker(to, { icon: pin("to", "🍽"), keyboard: false, zIndexOffset: 500 }).bindTooltip(travel.to.name, { direction: "top", offset: [0, -30] }).addTo(tripMap);
  setTimeout(() => tripMap && tripMap.invalidateSize(), 60); // the panel may have just been laid out
+}
+
+const latlngs = (lats, lons) => lats.map((la, i) => [la, lons[i]]);
+/** A route line with a white casing underneath, like a navigation app. */
+function routeLine(group, pts, color, opts) {
+ opts = opts || {};
+ const w = opts.weight || 6;
+ if (!opts.dashed) L.polyline(pts, { color: "#fff", weight: w + 4, opacity: opts.faded ? .6 : .95, lineJoin: "round", interactive: false }).addTo(group);
+ const line = L.polyline(pts, { color, weight: w, opacity: opts.faded ? .75 : 1, lineJoin: "round", lineCap: "round",
+  dashArray: opts.dashed ? "1 10" : null, interactive: !!opts.onClick });
+ if (opts.onClick) line.on("click", opts.onClick);
+ if (opts.tip) line.bindTooltip(opts.tip, { sticky: true });
+ return line.addTo(group);
+}
+
+/** Draws the route for one tab: drive (selected route blue, others grey), transit (bus · track · walk), carpool (car). */
+function showRoute(mode, selected) {
+ if (!tripMap || !mapTravel) return;
+ const travel = mapTravel;
+ if (routeLayer) routeLayer.remove();
+ routeLayer = L.layerGroup().addTo(tripMap);
+ const from = [travel.from.lat, travel.from.lon], to = [travel.to.lat, travel.to.lon];
+ const bounds = L.latLngBounds([from, to]);
+ const routes = travel.drive && travel.drive.routes ? travel.drive.routes : [];
+ const t = travel.transit;
+ if ((mode === "drive" || mode === "carpool") && routes.length) {
+  const pick = mode === "drive" ? (selected || 0) : 0;
+  routes.forEach((r, i) => { // alternatives first, so the chosen one sits on top
+   if (i === pick || (mode === "carpool")) return;
+   const pts = latlngs(r.lats, r.lons);
+   routeLine(routeLayer, pts, ROUTE_GREY, { faded: true, weight: 5, tip: `via ${r.via || "another road"} · ${r.km} km`, onClick: () => document.dispatchEvent(new CustomEvent("fnf:route-pick", { detail: i })) });
+   pts.forEach(p => bounds.extend(p));
+  });
+  const best = latlngs(routes[pick].lats, routes[pick].lons);
+  routeLine(routeLayer, best, mode === "carpool" ? "#A8834F" : ROUTE_BLUE, { weight: 6 });
+  best.forEach(p => bounds.extend(p));
+ } else if (mode === "transit" && t && t.paths && t.paths.length) {
+  t.paths.forEach(path => {
+   const pts = latlngs(path.lats, path.lons);
+   if (path.kind === "walk") routeLine(routeLayer, pts, isDark() ? "#E8E2D6" : "#3C4043", { dashed: true, weight: 5, tip: `Walk ${t.walkMeters} m` });
+   else routeLine(routeLayer, pts, path.kind === "bus" ? BUS_GREEN : path.color, { weight: path.kind === "rail" ? 7 : 5,
+    tip: path.kind === "bus" ? "UM bus (follows the roads)" : t.lineName });
+   pts.forEach(p => bounds.extend(p));
+  });
+ } else { // no road data: a light dashed hint, never pretending to be the route
+  const mid = t && t.stationLat != null ? [[t.stationLat, t.stationLon]] : [];
+  routeLine(routeLayer, [from, ...mid, to], isDark() ? "#8AB4F8" : "#3F5D78", { dashed: true, weight: 5,
+   tip: "Direction only; Moovit shows the real bus route" });
+  mid.forEach(p => bounds.extend(p));
+ }
+ if (mode === "transit" && t && t.stationLat != null) {
+  L.circleMarker([t.stationLat, t.stationLon], { radius: 7, color: "#fff", weight: 3, fillColor: t.lineColor || "#3F5D78", fillOpacity: 1 })
+   .bindTooltip(`${t.stationName} · ${t.lineName}`, { direction: "top", offset: [0, -6] }).addTo(routeLayer);
+  bounds.extend([t.stationLat, t.stationLon]);
+ }
+ tripMap.fitBounds(bounds, { padding: [34, 34], maxZoom: 16 });
 }
 
 // ---------- the three tabs ----------
@@ -177,7 +233,7 @@ function transitPanel(travel, req, target) {
  // 1. UM bus (UM Touch) · 2. Moovit (the trip, ready) · 3. Lugo · 4. Google Maps
  const go = el("button", "button way-go", "Go with Moovit"); go.type = "button";
  go.addEventListener("click", () => {
-  if (phoneOS()) openAppOr(travelLinks.moovitApp(target, req.departureDateTime), travelLinks.moovitWeb(target));
+  if (phoneOS()) openAppOr(travelLinks.moovitApp(target, req.departureDateTime, travelOrigin(travel)), travelLinks.moovitWeb(target));
   else window.open(travelLinks.moovitWeb(target), "_blank", "noopener");
  });
  const goRow = el("div", "way-go-row");
@@ -188,7 +244,7 @@ function transitPanel(travel, req, target) {
  const gm = el("span", "way-store");
  gm.append(el("strong", null, "Google Maps"), el("span", "muted", "Bus, LRT, MRT, KTM, ETS"),
   el("span", "way-store-links"));
- gm.lastChild.append(extLink("Open route", travelLinks.googleMaps(target, "transit"), "way-chip", "Public transport route in Google Maps"));
+ gm.lastChild.append(extLink("Open route", travelLinks.googleMaps(target, "transit", travelOrigin(travel)), "way-chip", "Public transport route in Google Maps"));
  others.append(gm);
  p.append(el("p", "way-step-label", "1. Check the UM bus"), others.firstChild);
  p.append(el("p", "way-step-label", "2. Follow the whole trip"), goRow);
@@ -205,13 +261,42 @@ function drivePanel(travel, target) {
   head.append(el("span", "way-sub", `${d.roadKm} km${d.rushHour ? " · rush hour" : ""} · estimate`));
  } else head.append(el("strong", "way-big", "Drive yourself"));
  p.append(head);
+ // Google-Maps-style route choices: tap one (or its grey line on the map) to see it
+ const routes = d && Array.isArray(d.routes) ? d.routes : [];
+ if (routes.length) {
+  const list = el("div", "way-routes");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Routes");
+  const buttons = routes.map((r, i) => {
+   const b = el("button", "way-route");
+   b.type = "button"; b.dataset.i = String(i);
+   b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+   const name = el("span", "way-route-name", r.via ? `via ${r.via}` : "Main roads");
+   const facts = el("span", "way-route-facts");
+   facts.append(el("strong", null, `${range(r.minutesLow, r.minutesHigh)} min`), el("span", null, `${r.km} km`));
+   b.append(name, facts);
+   if (i === 0) b.append(el("span", "way-route-tag", "Fastest"));
+   b.addEventListener("click", () => {
+    buttons.forEach((x, j) => x.setAttribute("aria-pressed", j === i ? "true" : "false"));
+    showRoute("drive", i);
+   });
+   return b;
+  });
+  list.append(...buttons);
+  p.append(list);
+ }
  const row = el("div", "way-go-row");
  row.append(extLink("Navigate with Waze", travelLinks.waze(target), "button way-go", `Navigate to ${target.name} with Waze`),
-  extLink("Google Maps", travelLinks.googleMaps(target, "driving"), "button outline", `Drive to ${target.name} with Google Maps`));
+  extLink("Google Maps", travelLinks.googleMaps(target, "driving", travelOrigin(travel)), "button outline", `Drive to ${target.name} with Google Maps`));
  p.append(row);
  if (travel && travel.dropoff) p.append(el("p", "way-note", "Parking is up to you: the shaded circle on the map marks places within a short walk."));
  return p;
 }
+// tapping a grey route on the map picks it in the list
+document.addEventListener("fnf:route-pick", e => {
+ const b = document.querySelector(`.way-route[data-i="${Number(e.detail)}"]`);
+ if (b) b.click();
+});
 
 function carpoolPanel(options, mine, req, travel) {
  const p = el("div", "way-panel");
@@ -314,6 +399,7 @@ function renderTravel(box, r, req, options, mine) {
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", buttons[i].id);
     body.replaceChildren(panel);
+    showRoute(def.id, 0);
     if (focus) buttons[i].focus();
    }
   });
@@ -327,9 +413,11 @@ function renderTravel(box, r, req, options, mine) {
  });
  tabs.append(...buttons);
  card.append(tabs, body);
- card.append(el("p", "way-foot", "Times and prices are estimates from our data. The apps above show live times."));
+ card.append(el("p", "way-foot", travel && travel.drive && travel.drive.roadData
+  ? "Routes follow real roads; times are estimates without live traffic. The apps above show live times."
+  : "Times and prices are estimates from our data. The apps above show live times."));
  box.append(card);
  // a ride to the same place first; otherwise public transport (the student's order)
- select(options.length || mine ? "carpool" : "transit", false);
  drawTripMap(mapBox, travel);
+ select(options.length || mine ? "carpool" : "transit", false);
 }

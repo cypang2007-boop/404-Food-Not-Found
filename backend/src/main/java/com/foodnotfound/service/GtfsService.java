@@ -50,6 +50,12 @@ public class GtfsService {
  private String[] busRouteLongNames = new String[4000];
  private int busRouteCount = 0;
 
+ // Rail line shapes (shapes.txt, direction 0 only: "shp_KJ_0"): one route_id per point, in sequence order
+ private String[] shapeRoute = new String[6000];
+ private double[] shapeLat = new double[6000];
+ private double[] shapeLon = new double[6000];
+ private int shapePointCount = 0;
+
  private boolean loaded = false;
 
  @PostConstruct
@@ -106,6 +112,15 @@ public class GtfsService {
     railRouteNames[railRouteCount] = fields[2];
     railRouteDesc[railRouteCount] = fields.length > 4 ? fields[4] : "";
     railRouteCount++;
+   }, 4);
+   shapePointCount = 0;
+   if (zip.getEntry("shapes.txt") != null) readCsv(zip, "shapes.txt", fields -> {
+    // shape_id,shape_pt_lon,shape_pt_lat,shape_pt_sequence — the file lists each shape's points in order
+    if (shapePointCount >= shapeRoute.length || !fields[0].startsWith("shp_") || !fields[0].endsWith("_0")) return;
+    shapeRoute[shapePointCount] = fields[0].substring(4, fields[0].length() - 2);
+    shapeLon[shapePointCount] = parse(fields[1]);
+    shapeLat[shapePointCount] = parse(fields[2]);
+    shapePointCount++;
    }, 4);
   }
  }
@@ -189,6 +204,42 @@ public class GtfsService {
   }
   if (best < 0) return null;
   return new Stop(railStopIds[best], railStopNames[best], railStopLat[best], railStopLon[best], railStopRoute[best], bestD);
+ }
+
+ /** The rail stop on a line whose name contains the text (any case), e.g. ("KJ", "UNIVERSITI"); null if none. */
+ public Stop railStopNamed(String routeId, String nameContains) {
+  if (routeId == null || nameContains == null) return null;
+  String want = nameContains.toUpperCase(java.util.Locale.ROOT);
+  for (int i = 0; i < railStopCount; i++)
+   if (routeId.equalsIgnoreCase(railStopRoute[i]) && railStopNames[i].toUpperCase(java.util.Locale.ROOT).contains(want))
+    return new Stop(railStopIds[i], railStopNames[i], railStopLat[i], railStopLon[i], railStopRoute[i], 0);
+  return null;
+ }
+
+ /**
+  * The real track between two points on one line, for the Plan map: the line's shape cut at the shape points
+  * nearest each station. Precondition: both points are stations on routeId. Postcondition: {lats, lons} with at
+  * least 2 points, or null when the line has no shape.
+  */
+ public double[][] railShapeBetween(String routeId, double aLat, double aLon, double bLat, double bLon) {
+  int first = -1, last = -1, ia = -1, ib = -1;
+  double da = Double.MAX_VALUE, db = Double.MAX_VALUE;
+  for (int i = 0; i < shapePointCount; i++) {
+   if (!shapeRoute[i].equalsIgnoreCase(routeId)) continue;
+   if (first < 0) first = i;
+   last = i;
+   double d1 = distanceKm(aLat, aLon, shapeLat[i], shapeLon[i]), d2 = distanceKm(bLat, bLon, shapeLat[i], shapeLon[i]);
+   if (d1 < da) { da = d1; ia = i; }
+   if (d2 < db) { db = d2; ib = i; }
+  }
+  if (first < 0 || ia < 0 || ib < 0 || ia == ib) return null;
+  int from = Math.min(ia, ib), to = Math.max(ia, ib), n = to - from + 1;
+  double[] lats = new double[n], lons = new double[n];
+  for (int k = 0; k < n; k++) { // always from a to b
+   int i = ia <= ib ? from + k : to - k;
+   lats[k] = shapeLat[i]; lons[k] = shapeLon[i];
+  }
+  return new double[][]{lats, lons};
  }
 
  /** Nearest bus stop within maxKm, or null. */

@@ -156,4 +156,64 @@ class TravelPlannerTest {
   assertTrue(r.ok(), r.message());
   assertEquals(2, calls[0]);
  }
+
+ // ---------- real roads (a stand-in for the OSRM server: tests never use the network) ----------
+ static class FakeRoads extends com.foodnotfound.api.RoadRouteService {
+  @Override public Route[] drive(double aLat, double aLon, double bLat, double bLon) {
+   return new Route[]{
+    new Route(4.3, 6, "Lebuhraya Persekutuan, Jalan Syed Putra", new double[]{aLat, bLat}, new double[]{aLon, bLon}),
+    new Route(5.1, 8, "Jalan Bangsar", new double[]{aLat, bLat}, new double[]{aLon, bLon})};
+  }
+  @Override public Route walk(double aLat, double aLon, double bLat, double bLon) {
+   return new Route(0.82, 11, null, new double[]{aLat, bLat}, new double[]{aLon, bLon});
+  }
+ }
+
+ @Test void realRoadsGiveRoutesWithTrafficRangesAndTheRealWalk() {
+  TravelPlanner p = new TravelPlanner(new TransportationManager(), gtfsLoaded(), new DropoffDirectory(restaurants.getAll()), FareEstimate.Rates.DEFAULT);
+  p.setRoads(new FakeRoads());
+  Restaurant r = restaurants.find("R01230");
+  TravelPlanner.TravelOptions rush = p.plan(r, "Brickfields", r.getName(), WEEKDAY_6PM);
+  assertTrue(rush.drive().roadData());
+  assertEquals(2, rush.drive().routes().length);
+  assertEquals(4.3, rush.drive().roadKm());
+  assertEquals(8, rush.drive().minutesLow(), "6 min without traffic + parking");
+  assertEquals(15, rush.drive().minutesHigh(), "× 2 in rush hour + 3");
+  assertEquals(12, p.plan(r, "Brickfields", r.getName(), SUNDAY_2PM).drive().minutesHigh(), "× 1.5 otherwise + 3");
+  TravelPlanner.Transit t = rush.transit();
+  assertEquals(800, t.walkMeters(), "the footpath's length, rounded to 50 m");
+  assertEquals("bus", t.paths()[0].kind());
+  assertEquals("rail", t.paths()[1].kind());
+  assertEquals("#D50032", t.paths()[1].color());
+  assertTrue(t.paths()[1].lats().length > 2, "the real Kelana Jaya track, not a straight line");
+  assertEquals("walk", t.paths()[2].kind());
+  assertTrue(String.join(" ", rush.facts()).contains("via Lebuhraya Persekutuan"));
+ }
+
+ @Test void theTrackRunsFromStationToStation() {
+  GtfsService g = gtfsLoaded();
+  GtfsService.Stop uni = g.railStopNamed("KJ", "UNIVERSITI"), bangsar = g.railStopNamed("KJ", "BANGSAR");
+  double[][] track = g.railShapeBetween("KJ", uni.lat, uni.lon, bangsar.lat, bangsar.lon);
+  assertNotNull(track);
+  int last = track[0].length - 1;
+  assertTrue(GtfsService.distanceKm(uni.lat, uni.lon, track[0][0], track[1][0]) < 0.3, "starts at Universiti");
+  assertTrue(GtfsService.distanceKm(bangsar.lat, bangsar.lon, track[0][last], track[1][last]) < 0.3, "ends at Bangsar");
+  assertNull(g.railShapeBetween("NOPE", uni.lat, uni.lon, bangsar.lat, bangsar.lon));
+ }
+
+ @Test void osrmAnswersAreReadAndBadOnesIgnored() {
+  String ok = "{\"code\":\"Ok\",\"routes\":[{\"legs\":[{\"summary\":\"Jalan Bangsar\"}],\"distance\":4324.3,\"duration\":339,"
+   + "\"geometry\":{\"coordinates\":[[101.66,3.11],[101.67,3.12],[101.68,3.13]]}}]}";
+  var routes = com.foodnotfound.api.RoadRouteService.parseForTest(ok);
+  assertEquals(1, routes.length);
+  assertEquals(4.3, routes[0].distanceKm());
+  assertEquals(6, routes[0].minutes());
+  assertEquals("Jalan Bangsar", routes[0].via());
+  assertEquals(3.13, routes[0].lats()[2]);
+  assertNull(com.foodnotfound.api.RoadRouteService.parseForTest("{\"code\":\"NoRoute\"}"));
+  assertNull(com.foodnotfound.api.RoadRouteService.parseForTest("not json"));
+  assertNull(com.foodnotfound.api.RoadRouteService.parseForTest(null));
+ }
+
+ private static GtfsService gtfsLoaded() { GtfsService g = new GtfsService(); g.load(); return g; }
 }

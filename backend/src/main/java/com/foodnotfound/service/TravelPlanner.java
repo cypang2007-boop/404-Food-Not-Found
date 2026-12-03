@@ -39,11 +39,11 @@ public class TravelPlanner {
 
  /**
   * Rail lines by GTFS stops.txt route_id: display name, official colour (routes.txt), and the station a UM bus
-  * reaches on that line (null = change trains from the Kelana Jaya Line at an interchange).
+  * reaches on that line (null = change trains from the Kelana Jaya Line at an interchange) and its stops.txt name.
   */
  static final String[][] LINES = {
-  {"KJ", "Kelana Jaya Line", "#D50032", "LRT Universiti"},
-  {"MRT", "Kajang Line", "#047940", "MRT Phileo Damansara"},
+  {"KJ", "Kelana Jaya Line", "#D50032", "LRT Universiti", "UNIVERSITI"},
+  {"MRT", "Kajang Line", "#047940", "MRT Phileo Damansara", "PHILEO DAMANSARA"},
   {"PYL", "Putrajaya Line", "#FFCD00", null},
   {"AG", "Ampang Line", "#E57200", null},
   {"PH", "Sri Petaling Line", "#76232F", null},
@@ -55,9 +55,13 @@ public class TravelPlanner {
  public record Point(String name, double lat, double lon) {}
  /** One coloured chip on the route strip: kind is walk, bus, rail or change. */
  public record Leg(String kind, String label, String detail, String color) {}
+ /** A piece of the route drawn on the map: kind bus / rail / walk / drive, in its colour, as parallel arrays. */
+ public record Path(String kind, String color, double[] lats, double[] lons) {}
  public record Transit(Leg[] legs, String stationName, String lineName, String lineColor, Double stationLat, Double stationLon,
-                       Integer walkMeters, int minutesLow, int minutesHigh, String fare, String[] steps, String source) {}
- public record Drive(double roadKm, int minutesLow, int minutesHigh, boolean rushHour) {}
+                       Integer walkMeters, int minutesLow, int minutesHigh, String fare, String[] steps, String source, Path[] paths) {}
+ /** One way to drive there: the main roads, distance, a time range (OSRM without traffic, widened), and its line. */
+ public record DriveRoute(String via, double km, int minutesLow, int minutesHigh, double[] lats, double[] lons) {}
+ public record Drive(double roadKm, int minutesLow, int minutesHigh, boolean rushHour, DriveRoute[] routes, boolean roadData) {}
  public record Grab(String alone, String shared) {}
  public record TravelOptions(Point from, Point to, Point dropoff, String clusterId, Transit transit, Drive drive, Grab grab,
                              String[] facts) {}
@@ -66,6 +70,10 @@ public class TravelPlanner {
  private final GtfsService gtfs;          // optional: no station without it
  private final DropoffDirectory dropoffs; // optional: no cluster without it
  private final FareEstimate.Rates rates;
+ private com.foodnotfound.api.RoadRouteService roads; // optional: real roads and paths; estimates without it
+
+ @Autowired(required = false)
+ public void setRoads(com.foodnotfound.api.RoadRouteService r) { roads = r; }
 
  @Autowired
  public TravelPlanner(TransportationManager transport, GtfsService gtfs,
@@ -100,24 +108,41 @@ public class TravelPlanner {
 
   Double roadKm = to != null ? round1(DropoffDirectory.haversineKm(from.lat(), from.lon(), to.lat(), to.lon()) * DropoffDirectory.ROAD_FACTOR)
    : AreaDirectory.kmFromUM(area);
-  Drive drive = roadKm == null ? null : drive(roadKm, departure);
+  com.foodnotfound.api.RoadRouteService.Route[] real = roads == null || to == null ? new com.foodnotfound.api.RoadRouteService.Route[0]
+   : roads.drive(from.lat(), from.lon(), to.lat(), to.lon());
+  Drive drive;
+  if(real.length > 0) { drive = drive(real, departure); roadKm = drive.roadKm(); }
+  else drive = roadKm == null ? null : drive(roadKm, departure);
   Grab grab = null;
   if(roadKm != null) {
    FareEstimate alone = FareEstimate.ofKm(roadKm, 1, 1, rates), four = FareEstimate.ofKm(roadKm, 4, 1, rates);
    grab = new Grab(alone.label(), four.label());
   }
-  Transit transit = transit(area, placeName, to, roadKm);
+  Transit transit = transit(area, placeName, from, to, roadKm);
   return new TravelOptions(from, to, dropoff, clusterId, transit, drive, grab,
    facts(placeName, area, clusterId, transit, drive, grab, departure));
  }
 
- /** Driving estimate. Rush hour = weekdays 7–10 am and 5–8 pm. */
+ /** Driving estimate from distance only. Rush hour = weekdays 7–10 am and 5–8 pm. */
  static Drive drive(double roadKm, LocalDateTime when) {
   boolean rush = isRushHour(when);
   double slow = rush ? PEAK_KMH_SLOW : CALM_KMH_SLOW, fast = rush ? PEAK_KMH_FAST : CALM_KMH_FAST;
   int lo = (int)Math.ceil(roadKm / fast * 60) + 2;   // + finding parking
   int hi = (int)Math.ceil(roadKm / slow * 60) + 5;
-  return new Drive(roadKm, lo, Math.max(hi, lo), rush);
+  return new Drive(roadKm, lo, Math.max(hi, lo), rush, new DriveRoute[0], false);
+ }
+
+ /** OSRM gives a time without traffic: low = that + parking, high = × 1.5 (× 2 in rush hour) + parking. */
+ static final double TRAFFIC_CALM = 1.5, TRAFFIC_RUSH = 2.0;
+ static Drive drive(com.foodnotfound.api.RoadRouteService.Route[] real, LocalDateTime when) {
+  boolean rush = isRushHour(when);
+  DriveRoute[] out = new DriveRoute[real.length];
+  for(int i = 0; i < real.length; i++) {
+   var r = real[i];
+   int lo = r.minutes() + 2, hi = (int)Math.round(r.minutes() * (rush ? TRAFFIC_RUSH : TRAFFIC_CALM)) + 3;
+   out[i] = new DriveRoute(r.via(), r.distanceKm(), lo, Math.max(hi, lo), r.lats(), r.lons());
+  }
+  return new Drive(out[0].km(), out[0].minutesLow(), out[0].minutesHigh(), rush, out, true);
  }
 
  static boolean isRushHour(LocalDateTime t) {
@@ -132,7 +157,7 @@ public class TravelPlanner {
  private static final Pattern FARE = Pattern.compile("ESTIMATE (RM\\d+(?:\\.\\d{2})?[–-]RM\\d+(?:\\.\\d{2})?)");
 
  /** Public transport: the station nearest the restaurant, how a UM bus reaches its line, a time and fare range. */
- Transit transit(String area, String placeName, Point to, Double roadKm) {
+ Transit transit(String area, String placeName, Point from, Point to, Double roadKm) {
   TransportJourney j;
   try { j = transport.directions(null, area, null, null); } // Member 3's curated steps for known areas
   catch(RuntimeException e) { j = null; }
@@ -151,14 +176,33 @@ public class TravelPlanner {
 
   GtfsService.Stop st = gtfs == null || !gtfs.isLoaded() || to == null ? null : bestStation(to);
   if(st == null) {
-   if(lo < 0) return steps.length == 0 ? null : new Transit(new Leg[0], null, null, null, null, null, null, 0, 0, fare, steps, "Member 3 route guidance");
+   if(lo < 0) return steps.length == 0 ? null : new Transit(new Leg[0], null, null, null, null, null, null, 0, 0, fare, steps, "Member 3 route guidance", new Path[0]);
    return new Transit(new Leg[]{new Leg("bus", "UM bus", "from campus", null), new Leg("walk", "Walk", "to " + placeName, null)},
-    null, null, null, null, null, null, lo, Math.max(hi, lo), fare, steps, "Member 3 route guidance");
+    null, null, null, null, null, null, lo, Math.max(hi, lo), fare, steps, "Member 3 route guidance", new Path[0]);
   }
   String[] line = lineFor(st.line);
   String station = titleCase(st.name.split(" - ")[0]); // "BANGSAR - BANK RAKYAT": drop the sponsor
   int walkM = roundTo50(st.distanceKm * 1000 * WALK_FACTOR);
   int walkMin = (int)Math.max(1, Math.round(walkM / 1000.0 / WALK_KMH * 60));
+  // the map: bus on the roads to the UM station, the real track, then the footpath (each only when known)
+  Path[] paths = new Path[3]; int pc = 0;
+  com.foodnotfound.api.RoadRouteService.Route foot = roads == null ? null : roads.walk(st.lat, st.lon, to.lat(), to.lon());
+  if(foot != null) {
+   walkM = roundTo50(foot.distanceKm() * 1000);
+   walkMin = foot.minutes();
+  }
+  GtfsService.Stop access = line[3] == null ? null : gtfs.railStopNamed(line[0], line[4]);
+  if(access != null && roads != null && from != null) {
+   var bus = roads.drive(from.lat(), from.lon(), access.lat, access.lon);
+   if(bus.length > 0) paths[pc++] = new Path("bus", "#256A3E", bus[0].lats(), bus[0].lons());
+  }
+  if(access != null) {
+   double[][] track = gtfs.railShapeBetween(line[0], access.lat, access.lon, st.lat, st.lon);
+   if(track != null) paths[pc++] = new Path("rail", line[2], track[0], track[1]);
+  }
+  if(foot != null) paths[pc++] = new Path("walk", null, foot.lats(), foot.lons());
+  Path[] kept = new Path[pc];
+  for(int i = 0; i < pc; i++) kept[i] = paths[i];
   Leg[] legs;
   if(line[3] != null) legs = new Leg[]{
    new Leg("bus", "UM bus", "to " + line[3], null),
@@ -172,7 +216,7 @@ public class TravelPlanner {
    new Leg("walk", walkM + " m", walkMin + " min walk", null)};
   if(lo < 0) { lo = 20 + walkMin; hi = 40 + walkMin; }
   return new Transit(legs, station, line[1], line[2], st.lat, st.lon, walkM, lo, Math.max(hi, lo), fare, steps,
-   "GTFS: Prasarana via data.gov.my (CC BY 4.0)");
+   "GTFS: Prasarana via data.gov.my (CC BY 4.0)", kept);
  }
 
  /**
@@ -196,7 +240,7 @@ public class TravelPlanner {
  /** The LINES row for a GTFS route_id; unknown ids get a neutral row. */
  static String[] lineFor(String routeId) {
   for(String[] l : LINES) if(l[0].equalsIgnoreCase(routeId == null ? "" : routeId.trim())) return l;
-  return new String[]{routeId, "Rail", "#6B6B6B", null};
+  return new String[]{routeId, "Rail", "#6B6B6B", null, null};
  }
 
  /**
@@ -219,7 +263,8 @@ public class TravelPlanner {
   if(t != null && t.minutesHigh() > 0) out[n++] = "Public transport time: about " + t.minutesLow() + "–" + t.minutesHigh()
    + " min door to door (estimate, not a live time)." + (t.fare() == null ? "" : " Fare ESTIMATE " + t.fare() + ".");
   if(d != null) out[n++] = "Driving: about " + fmt(d.roadKm()) + " km, " + d.minutesLow() + "–" + d.minutesHigh() + " min"
-   + (d.rushHour() ? " in rush hour" : "") + " (estimate).";
+   + (d.rushHour() ? " in rush hour" : "") + " (estimate)"
+   + (d.routes().length > 0 && d.routes()[0].via() != null ? ", via " + d.routes()[0].via() : "") + ".";
   if(g != null) out[n++] = "Grab: " + g.alone() + "; " + g.shared() + ".";
   out[n++] = "Live times and tracking: UM Touch for the UM bus, Moovit for the whole trip; Lugo and Google Maps also work. Driving: Waze, then Google Maps.";
   out[n++] = "The student's order of preference for sharing: rides in this app, then SAPU or the Drive2U Telegram group, then Grab alone.";

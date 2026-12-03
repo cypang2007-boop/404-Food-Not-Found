@@ -310,7 +310,13 @@ function restaurantCard(r, isAlternative) {
  rev.setAttribute("aria-label", `Get AI review summary for ${r.name || "this restaurant"}`);
  rev.addEventListener("click", () => withBusy(rev, "Summarising…", () => loadReviewSummary(r, card)));
 
- actions.append(save, plan, reviewsBtn, rev);
+ // Rides to this place or within its ~300 m drop-off (only for places the dataset clusters)
+ const rideBtn = el("button", "button small outline", "Rides here"); rideBtn.type = "button";
+ rideBtn.hidden = isDemo || !restaurantId || !r.clusterId || typeof findRidesToRestaurant !== "function";
+ rideBtn.setAttribute("aria-label", `Rides going to ${r.name || "this restaurant"} or within a short walk`);
+ rideBtn.addEventListener("click", () => findRidesToRestaurant({ ...r, id: restaurantId }));
+
+ actions.append(save, plan, rideBtn, reviewsBtn, rev);
  card.append(actions);
  if (review) card.append(review);
  card.append(status);

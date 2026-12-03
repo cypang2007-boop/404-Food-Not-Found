@@ -358,6 +358,15 @@ $("rf-restaurant").addEventListener("change", () => {
  else say($("board-status"), `Pick "${v}" from the suggestions so we know which restaurant you mean.`, "error");
 });
 
+/** Used by Food cards: rides to this restaurant or to places within its ~300 m drop-off, any day. */
+function findRidesToRestaurant(r) {
+ const where = r.zoneName || (r.address ? String(r.address).split(",")[0] : "");
+ const pick = { id: r.id, name: r.name, label: where ? `${r.name} · ${where}` : r.name };
+ restaurantChoices.set(pick.label.toLowerCase(), pick);
+ showView("rides");
+ setBoardFilter({ area: null, restaurant: pick, pickup: null, day: "any", time: "any" });
+}
+
 /** Used by the Plan view: show the board for this area around this time. */
 function findRidesFor(area, departureDateTime, flexMinutes) {
  const d = parseLocal(departureDateTime);
@@ -446,7 +455,12 @@ function rideCard(g, opts) {
  const title = el("div", "ride-title");
  const h = el("h4", "ride-dest", g.destinationArea || "?");
  title.append(h);
- if (g.matchType === "SAME_DROPOFF") title.append(el("span", "tag tag-dropoff", "Same drop-off"));
+ // a board filtered by restaurant marks rides in that place's ~300 m cluster with nearby === false
+ if (g.matchType === "SAME_DROPOFF" || (board.restaurant && g.nearby === false && !opts.why)) {
+  const tag = el("span", "tag tag-dropoff", "Same drop-off");
+  if (board.restaurant && !opts.why) tag.title = `Within about a 300 m walk of ${board.restaurant.name} (approximate, check access)`;
+  title.append(tag);
+ }
  if (g.nearby === true || g.matchType === "NEARBY_AREA") title.append(el("span", "tag tag-nearby", "Nearby"));
  if (mine) title.append(el("span", "tag tag-mine", "You're in"));
  main.append(title);

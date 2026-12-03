@@ -32,3 +32,113 @@ Shared identifiers:
 - External ratings are labelled by provider and separate from internal reviews.
 - Carpool matching uses destination area and compatible departure time.
 - Group closes when all members leave; closed groups reject joins/messages.
+
+## Member 3 — implemented details (Phase 1, live on feature/reviews-transport)
+
+### GET /api/restaurants/{restaurantId}/reviews
+Returns all internal reviews for one restaurant (empty array `[]` if none).
+
+```json
+[
+  {
+    "reviewId": "REV1795790134994",
+    "userId": "alice",
+    "restaurantId": "R001",
+    "starRating": 5,
+    "comment": "Great food, fast service",
+    "photoReference": null,
+    "timestamp": "2026-11-27T22:35:34.9944813"
+  }
+]
+```
+
+- `comment` and `photoReference` are `null` when not supplied (star-only review is valid).
+- `timestamp` is ISO local date-time, set by the backend.
+- Internal reviews only; external Google ratings are NOT included here and must be displayed separately.
+
+### POST /api/restaurants/{restaurantId}/reviews
+Request body — `restaurantId` comes from the URL path, not the body:
+
+```json
+{ "userId": "alice", "starRating": 4, "comment": "Optional comment" }
+```
+
+Responses:
+- `200` → the saved review (same shape as above, includes generated `reviewId` and `timestamp`).
+- `400` → `{"error": "Rating must be 1-5"}` / `{"error": "userId is required"}` — display the `error` message directly to the user.
+
+### GET /api/transport/directions?origin=XXX&destination=XXX
+Both query parameters required, URL-encoded. Public transport guidance with a verified Google Maps transit link.
+
+```json
+{
+  "origin": "University of Malaya",
+  "destination": "SS2 Petaling Jaya",
+  "summary": "Public transport guidance (Klang Valley). ...",
+  "directionsUrl": "https://www.google.com/maps/dir/?api=1&origin=...&destination=...&travelmode=transit",
+  "steps": ["Walk to the nearest bus stop or LRT/MRT station near ...", "..."]
+}
+```
+
+- `directionsUrl` can be opened directly (`<a href>` or `window.open`) — always available, even when steps are generic.
+- `steps` are generic guidance until a verified transit data source is integrated; do not display them as real service numbers or times.
+- Estimated journey times are intentionally NOT returned (no verified source yet) — per project rules, do not invent them in the frontend.
+
+### Review photos (Phase 2)
+
+Upload flow (photo is OPTIONAL; a star-only review without photo remains valid):
+
+1. `POST /api/restaurants/{restaurantId}/reviews/photo` — multipart form field `file`. Only jpg/jpeg/png/gif/webp, max 5MB.
+   Returns: `{"photoReference": "rev_R001_..._....jpg", "url": "/api/review-photos/rev_R001_..._....jpg"}`
+2. Submit the review with `photoReference` set to the returned filename (via the normal POST review endpoint).
+3. Display the photo with the review using the returned `url` (`<img src="...">`).
+
+- `GET /api/review-photos/{filename}` — serves the uploaded photo bytes (correct image content type).
+- Invalid type/size returns `400 {"error": "..."}`; a review with an invalid photoReference is rejected, so upload first, then submit.
+
+## External reviews via Google Places (team decision, 2 Dec)
+
+Google Places is the ONLY external review source (TikTok/Facebook/Xiaohongshu APIs are not open to
+student projects; scraping is out of scope per team discussion). Owner: Member 2 (API integration).
+Format agreed below so frontend and Member 3's internal review module stay consistent.
+
+### Expected shape (inside Member 2's restaurant detail response)
+
+```json
+"externalRatings": {
+  "provider": "google",
+  "rating": 4.3,
+  "count": 250,
+  "externalReviews": [
+    { "author": "John D.", "text": "Great nasi kandar, generous portion.", "relativeTime": "2 months ago" }
+  ]
+}
+```
+
+### Display rules (binding for the frontend)
+
+1. Every external review item MUST be labelled "(external review - via Google)" next to its text.
+2. External reviews are rendered in a SEPARATE section from internal reviews (Member 3's module) — never mixed into one list, even with labels.
+3. External review text is served live from the Places API and must NOT be written into any TXT data file (no persistence of Google content).
+4. If the Places API returns no reviews or errors, the external section is simply omitted — internal reviews always work independently.
+5. Internal star ratings and external ratings are never averaged or merged; each section shows its own numbers with its own labels.
+
+### Implemented status (team decision 2 Dec: option A) — UPDATED: UI Kit route (team decision, Dec)
+
+**Architecture change (UI Kit)**: the backend no longer fetches rating/review data. It resolves
+only the Google **Place ID** (low-tier Text Search), and the FRONTEND renders the external
+rating/review card itself with the official **Places UI Kit** component:
+
+```html
+<gmp-place-details-compact place="places/PLACE_ID"></gmp-place-details-compact>
+```
+
+- Endpoint: `GET /api/restaurants/{restaurantId}/external-reviews`
+- Response: `{"available":bool, "reason"?, "restaurantName"?, "placeId"?, "uiKitUsage"?}`
+- Live-tested: R01262 → placeId `ChIJ____TydKzDERzk6XdVf9CYM` ✅
+- Why UI Kit: no credit card needed (Maps Demo Key), Essentials tier (~10,000 free loads/month),
+  review text rendered client-side by Google — no review content ever passes through or is stored
+  by our backend (Google ToS compliant by design).
+- Frontend rules (binding): the UI Kit card carries Google's attribution automatically (do not hide it);
+  place the card in a SEPARATE section from internal reviews; UI Kit usage stays within free tier limits.
+- All failure paths return `available:false` with a reason; the internal review module is fully independent.

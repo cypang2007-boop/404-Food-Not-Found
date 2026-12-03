@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>External Reviews — Places UI Kit demo (Member 3)</title>
+<style>
+ body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;background:#f6f7f9;color:#1c1e21;padding:24px}
+ h1{font-size:20px;margin:0 0 4px}
+ p.note{color:#555;margin:0 0 20px;font-size:14px}
+ .layout{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+ .card{background:#fff;border:1px solid #e0e2e8;border-radius:10px;padding:16px;max-width:420px}
+ .section-title{font-weight:700;margin-bottom:8px}
+ .internal .stars{color:#f5a623;letter-spacing:2px}
+ .internal .meta{color:#777;font-size:12px;margin-top:6px}
+ .ext-label{font-size:12px;color:#999;margin:14px 0 6px}
+ gmp-place-details{width:420px}
+ input,button{padding:8px 10px;border-radius:6px;border:1px solid #ccd0d6;font-size:14px}
+ button{background:#2b6cf5;color:#fff;border:none;cursor:pointer}
+ .err{color:#c0392b;font-size:14px}
+</style>
+<!-- Load the Google Maps JS library. DEMO KEY: replace below (no credit card needed).
+     TODO: move key to maps.local.json (git-ignored) before merging into main pages. -->
+<script id="gmap-loader"></script>
+<script>
+ // Fetch the key from a local git-ignored file if present, else fall back to the placeholder below.
+ const DEMO_KEY_FALLBACK = "PUT_YOUR_DEMO_KEY_HERE";
+ async function loadMaps() {
+  let key = DEMO_KEY_FALLBACK;
+  try {
+   const r = await fetch("maps.local.json");
+   if (r.ok) { const j = await r.json(); if (j.placesUiKitApiKey) key = j.placesUiKitApiKey; }
+  } catch (e) { /* no local file, use fallback */ }
+  document.getElementById("gmap-loader").src =
+   "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(key) + "&libraries=places&v=weekly";
+ }
+ loadMaps();
+</script>
+</head>
+<body>
+<h1>External reviews — Places UI Kit demo</h1>
+<p class="note">Backend resolves the Google Place ID (<code>GET /api/restaurants/{id}/external-reviews</code>);
+Google renders the rating/review card client-side via the official UI Kit component. Nothing is stored on our backend.</p>
+
+<div>
+ <label>Restaurant ID: <input id="rid" value="R01262" size="8"></label>
+ <button onclick="loadExternal()">Load</button>
+</div>
+
+<div class="layout" style="margin-top:20px">
+ <div class="card internal">
+  <div class="section-title">Internal reviews (our own data)</div>
+  <div id="internal-list"><span class="err">Backend not running? Start it with: mvn spring-boot:run (backend/) then reload.</span></div>
+ </div>
+
+ <div>
+  <div class="ext-label">External reviews section — separate from internal, labelled by provider:</div>
+  <div id="ext-status" class="err"></div>
+  <div id="ext-mount"></div>
+ </div>
+</div>
+
+<script type="module">
+ // Internal reviews from Member 3's ReviewController (plain fetch, same pattern as api.js).
+ window.loadExternal = async function () {
+  const rid = document.getElementById("rid").value.trim();
+  const mount = document.getElementById("ext-mount");
+  const status = document.getElementById("ext-status");
+  const internal = document.getElementById("internal-list");
+  mount.innerHTML = ""; status.textContent = "";
+
+  // Internal side (always works, independent of Google).
+  try {
+   const res = await fetch(`http://localhost:8080/api/restaurants/${rid}/reviews`);
+   const reviews = await res.json();
+   internal.innerHTML = reviews.length ? "" : "<small>No internal reviews yet — be the first!</small>";
+   for (const r of reviews) {
+    const d = document.createElement("div");
+    d.style.marginBottom = "10px";
+    d.innerHTML = `<div class="stars">${"★".repeat(r.starRating)}${"☆".repeat(5-r.starRating)}</div>`
+     + (r.comment ? `<div>${r.comment}</div>` : "")
+     + (r.photoReference ? `<img src="http://localhost:8080/api/review-photos/${r.photoReference}" style="max-width:120px;border-radius:6px;margin-top:6px">` : "")
+     + `<div class="meta">${r.userId} · ${r.timestamp}</div>`;
+    internal.appendChild(d);
+  }
+  } catch (e) { internal.innerHTML = '<span class="err">Cannot reach backend on :8080</span>'; }
+
+  // External side: backend gives placeId, Google UI Kit renders the card.
+  try {
+   const res = await fetch(`http://localhost:8080/api/restaurants/${rid}/external-reviews`);
+   const j = await res.json();
+   if (!j.available) { status.textContent = "External section unavailable: " + (j.reason || "unknown"); return; }
+   await new Promise(r => setTimeout(r, 800)); // let the maps script finish loading
+   const label = document.createElement("div");
+   label.className = "ext-label";
+   label.textContent = "(external review - via Google) · " + j.restaurantName;
+   const el = document.createElement("gmp-place-details");
+   el.style.width = "420px";
+   el.style.colorScheme = "light";
+   // place request child + content children (official docs pattern). This FULL variant
+   // includes reviews; the compact one does not (UI Kit limitation, team decision noted in contract).
+   el.innerHTML =
+    '<gmp-place-details-place-request place="' + j.placeId + '"></gmp-place-details-place-request>'
+    + '<gmp-place-all-content></gmp-place-all-content>';
+   mount.appendChild(label); mount.appendChild(el);
+  } catch (e) { status.textContent = "Cannot reach backend for placeId: " + e.message; }
+ };
+ loadExternal();
+</script>
+</body>
+</html>

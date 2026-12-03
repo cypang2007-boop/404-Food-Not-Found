@@ -9,10 +9,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
+import java.nio.file.Paths;
 
 /**
  * First-party restaurant reviews with optional TXT persistence.
  * Assignment requirement: plain array + separate counter.
+ * Member 3: comments that mention a closure or a scam are flagged to the admin feedback queue.
  */
 @Service
 public class ReviewManager {
@@ -23,14 +25,25 @@ public class ReviewManager {
  private int reviewCount = 0;
  private long nextId = 1;
  private final Path file;
+ private final FeedbackManager feedbackManager; // null in unit tests: screening is then skipped
+ private static final Path UPLOADS = Paths.get("uploads").toAbsolutePath().normalize();
+
+ // Member 3's keyword screening (rule-based): closure and scam phrases go to the admin queue for a human to check.
+ private static final String[] CLOSURE_KEYWORDS = {"close alr", "close already", "closed down", "zaplat",
+  "zap liao", "no more", "already closed", "permanently closed", "倒闭", "结业", "关了"};
+ private static final String[] SCAM_KEYWORDS = {"scam", "cheat", "overcharge", "fake", "诈骗"};
 
  public ReviewManager() {
   this.file = null;
+  this.feedbackManager = null;
  }
 
+ public ReviewManager(String dataDir) { this(dataDir, null); }
+
  @Autowired
- public ReviewManager(@Value("${carpool.data.dir:../data}") String dataDir) {
+ public ReviewManager(@Value("${carpool.data.dir:../data}") String dataDir, FeedbackManager feedbackManager) {
   this.file = Path.of(dataDir, "reviews.txt");
+  this.feedbackManager = feedbackManager;
  }
 
  @PostConstruct
@@ -95,6 +108,8 @@ public class ReviewManager {
   if(photo != null && photo.isEmpty()) photo = null;
   if(photo != null && photo.length() > 250)
    throw new IllegalArgumentException("Photo reference is too long");
+  if(photo != null && !UPLOADS.resolve(photo).normalize().startsWith(UPLOADS))
+   throw new IllegalArgumentException("Invalid photo reference");
 
   Review stored = new Review();
   stored.setReviewId(r.getReviewId() != null && !r.getReviewId().isBlank() ? r.getReviewId().trim() : "RV-" + (nextId++));
@@ -107,7 +122,23 @@ public class ReviewManager {
 
   reviews[reviewCount++] = stored;
   if(file != null) FileStore.appendLine(file, toLine(stored));
+  screenComment(stored);
   return stored;
+ }
+
+ private void screenComment(Review r) {
+  if(feedbackManager == null || r.getComment() == null) return;
+  String lower = r.getComment().toLowerCase();
+  String hit = firstHit(lower, CLOSURE_KEYWORDS), kind = "closure";
+  if(hit == null) { hit = firstHit(lower, SCAM_KEYWORDS); kind = "scam"; }
+  if(hit == null) return;
+  feedbackManager.add(r.getRestaurantId(), r.getUserId(),
+   "AI screening (" + kind + " keyword: \"" + hit + "\") comment: \"" + r.getComment().replace("|", "/") + "\"", "AI_REVIEW_SCREENING");
+ }
+
+ private static String firstHit(String text, String[] words) {
+  for(String w : words) if(text.contains(w)) return w;
+  return null;
  }
 
  private static String toLine(Review r) {

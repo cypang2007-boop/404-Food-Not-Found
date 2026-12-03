@@ -1,0 +1,138 @@
+package com.foodnotfound.service;
+import com.foodnotfound.model.Feedback;
+import org.springframework.stereotype.Service;
+import jakarta.annotation.PostConstruct;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+public class FeedbackManager {
+ private static final String SEPARATOR = "|";
+ private final Path dataFile = Paths.get("..", "data", "feedback.txt").normalize();
+
+ // Each admin receives every notification; fixed list per team decision.
+ private final String[] adminIds = {"admin1", "admin2", "admin3", "admin4"};
+ private final int adminCount = 4;
+
+ private final Feedback[] feedbacks = new Feedback[500];
+ private int feedbackCount = 0;
+
+ // Plain arrays: one notification flag per admin per feedback is derived on read.
+ @PostConstruct
+ public void loadFromFile() {
+  try {
+   if (Files.notExists(dataFile)) return;
+   for (String line : Files.readAllLines(dataFile, StandardCharsets.UTF_8)) {
+    if (line.isBlank()) continue;
+    Feedback f = parseLine(line);
+    if (f != null && feedbackCount < feedbacks.length) feedbacks[feedbackCount++] = f;
+   }
+  } catch (IOException e) {
+   System.err.println("Failed to load feedback: " + e.getMessage());
+  }
+ }
+
+ public Feedback add(String restaurantId, String userId, String reason, String source) {
+  if (restaurantId == null || restaurantId.isBlank()) throw new IllegalArgumentException("restaurantId is required");
+  if (reason == null || reason.isBlank()) throw new IllegalArgumentException("reason is required");
+  Feedback f = new Feedback();
+  f.setFeedbackId("FB" + System.currentTimeMillis());
+  f.setRestaurantId(restaurantId);
+  f.setUserId(userId == null || userId.isBlank() ? "anonymous" : userId);
+  f.setReason(reason.replace(SEPARATOR, "/"));
+  f.setSource(source == null || source.isBlank() ? "USER_REPORT" : source);
+  f.setStatus("PENDING");
+  f.setCreatedAt(LocalDateTime.now().toString());
+  if (feedbackCount >= feedbacks.length) throw new ConflictException("STORAGE_FULL", "Feedback storage full");
+  feedbacks[feedbackCount++] = f;
+  appendToFile(f);
+  return f;
+ }
+
+ // Feedbacks visible to one admin = all PENDING ones (shared inbox, each admin sees every report).
+ public Feedback[] getInbox(String adminId) {
+  if (!isAdmin(adminId)) throw new IllegalArgumentException("Unknown admin");
+  List<Feedback> out = new ArrayList<>();
+  for (int i = 0; i < feedbackCount; i++) {
+   Feedback f = feedbacks[i];
+   if ("PENDING".equals(f.getStatus())) out.add(f);
+  }
+  return out.toArray(new Feedback[0]);
+ }
+
+ public Feedback resolve(String feedbackId, String adminId, boolean approve) {
+  if (!isAdmin(adminId)) throw new IllegalArgumentException("Unknown admin");
+  for (int i = 0; i < feedbackCount; i++) {
+   Feedback f = feedbacks[i];
+   if (f.getFeedbackId().equals(feedbackId)) {
+    if (!"PENDING".equals(f.getStatus())) throw new ConflictException("ALREADY_RESOLVED", "Feedback already resolved");
+    f.setStatus(approve ? "APPROVED" : "REJECTED");
+    f.setResolvedBy(adminId);
+    f.setResolvedAt(LocalDateTime.now().toString());
+    rewriteFile();
+    return f;
+   }
+  }
+  throw new IllegalArgumentException("Feedback not found: " + feedbackId);
+ }
+
+ public Feedback[] getByRestaurant(String restaurantId) {
+  List<Feedback> out = new ArrayList<>();
+  for (int i = 0; i < feedbackCount; i++) if (feedbacks[i].getRestaurantId().equals(restaurantId)) out.add(feedbacks[i]);
+  return out.toArray(new Feedback[0]);
+ }
+
+ public boolean isAdmin(String id) {
+  if (id == null) return false;
+  for (int i = 0; i < adminCount; i++) if (adminIds[i].equals(id)) return true;
+  return false;
+ }
+
+ public Feedback[] getAll() {
+  Feedback[] out = new Feedback[feedbackCount];
+  for (int i = 0; i < feedbackCount; i++) out[i] = feedbacks[i];
+  return out;
+ }
+
+ private void appendToFile(Feedback f) {
+  try {
+   Files.createDirectories(dataFile.getParent());
+   Files.writeString(dataFile, toLine(f) + System.lineSeparator(), StandardCharsets.UTF_8,
+    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+  } catch (IOException e) {
+   System.err.println("Failed to save feedback: " + e.getMessage());
+  }
+ }
+
+ private void rewriteFile() {
+  try {
+   Files.createDirectories(dataFile.getParent());
+   StringBuilder sb = new StringBuilder();
+   for (int i = 0; i < feedbackCount; i++) sb.append(toLine(feedbacks[i])).append(System.lineSeparator());
+   Files.writeString(dataFile, sb.toString(), StandardCharsets.UTF_8);
+  } catch (IOException e) {
+   System.err.println("Failed to rewrite feedback file: " + e.getMessage());
+  }
+ }
+
+ private String toLine(Feedback f) {
+  return String.join(SEPARATOR, nullSafe(f.getFeedbackId()), nullSafe(f.getRestaurantId()), nullSafe(f.getUserId()),
+   nullSafe(f.getReason()), nullSafe(f.getSource()), nullSafe(f.getStatus()), nullSafe(f.getResolvedBy()),
+   nullSafe(f.getCreatedAt()), nullSafe(f.getResolvedAt()));
+ }
+
+ private Feedback parseLine(String line) {
+  String[] p = line.split("\\" + SEPARATOR, -1);
+  if (p.length < 9) return null;
+  Feedback f = new Feedback();
+  f.setFeedbackId(p[0]); f.setRestaurantId(p[1]); f.setUserId(p[2]); f.setReason(p[3]);
+  f.setSource(p[4]); f.setStatus(p[5]); f.setResolvedBy(p[6]); f.setCreatedAt(p[7]); f.setResolvedAt(p[8]);
+  return f;
+ }
+
+ private String nullSafe(String v) { return v == null ? "" : v; }
+}

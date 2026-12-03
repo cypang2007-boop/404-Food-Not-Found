@@ -6,18 +6,62 @@ import org.springframework.stereotype.Service;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Public transport route guidance from Universiti Malaya to KL/PJ dining hubs,
  * paired with a Google Maps transit directions link for live departures.
+ * Member 3: when the restaurant's coordinates are known and GTFS (Prasarana via data.gov.my, CC BY 4.0)
+ * has a rail station or bus stop within walking distance, the steps come from that data instead.
  */
 @Service
 public class TransportationManager {
  private static final String DEFAULT_ORIGIN = "Universiti Malaya";
+ private static final double WALK_KM = 1.2;      // a rail station this close counts as "served by rail"
+ private static final double BUS_WALK_KM = 0.5;
+
+ private final GtfsService gtfs; // null in unit tests: curated guidance only
+
+ public TransportationManager() { this(null); }
+ @org.springframework.beans.factory.annotation.Autowired
+ public TransportationManager(GtfsService gtfs) { this.gtfs = gtfs; }
 
  public TransportJourney directionsFallback(String origin, String destination) {
   return planPublicTransit(origin, destination);
+ }
+
+ /** GTFS-backed steps when the destination is near a rail station or bus stop; otherwise the curated plan. */
+ public TransportJourney directions(String origin, String destination, Double destLat, Double destLon) {
+  TransportJourney j = planPublicTransit(origin, destination); // validates input, builds the Maps link
+  if(gtfs == null || !gtfs.isLoaded() || destLat == null || destLon == null) return j;
+  String from = j.getOrigin(), to = j.getDestination();
+  GtfsService.Stop rail = gtfs.nearestRailStop(destLat, destLon, WALK_KM);
+  if(rail != null) {
+   long m = Math.round(rail.distanceKm * 1000);
+   List<String> steps = new ArrayList<>();
+   steps.add("Walk to the nearest bus stop / station near " + from + ".");
+   steps.add("By rail: take " + gtfs.railRouteName(rail.line) + " to " + rail.name + " station (about " + m + " m walk from the destination).");
+   steps.add("Alight at " + rail.name + " and walk about " + m + " m to " + to + ".");
+   steps.add("Use the Google Maps link for exact departure times and step-by-step navigation.");
+   j.setSteps(steps);
+   j.setSummary("Supported public transport route (rail, GTFS data: Prasarana via data.gov.my, CC BY 4.0). "
+    + "Times are not shown in-app; use the Google Maps link for live departures.");
+   return j;
+  }
+  GtfsService.Stop bus = gtfs.nearestBusStop(destLat, destLon, BUS_WALK_KM);
+  if(bus != null) {
+   List<String> steps = new ArrayList<>();
+   steps.add("Walk to the nearest bus stop near " + from + ".");
+   steps.add("By bus: Rapid KL buses serve " + bus.name + " (about " + Math.round(bus.distanceKm * 1000)
+    + " m from the destination). Check the Google Maps link for the exact bus number from your origin.");
+   steps.add("Alight near " + to + " and walk the remaining distance.");
+   steps.add("Use the Google Maps link for live bus numbers, departure times and navigation.");
+   j.setSteps(steps);
+   j.setSummary("Supported public transport route (bus corridor, GTFS data: Prasarana via data.gov.my, CC BY 4.0). "
+    + "In-app steps are indicative; the Google Maps link has live schedules.");
+  }
+  return j;
  }
 
  public TransportJourney planPublicTransit(String origin, String destination) {

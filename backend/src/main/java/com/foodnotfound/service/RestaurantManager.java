@@ -16,7 +16,7 @@ public class RestaurantManager {
 
     /** Loads the bundled restaurant dataset (used by Spring). */
     @Autowired
-    public RestaurantManager() { this(RestaurantDataset.load()); }
+    public RestaurantManager() { this(HalalTags.apply(RestaurantDataset.load())); }
 
     /** Starts from the given rows only; unit tests pass an empty array to work with their own fixtures. */
     public RestaurantManager(Restaurant[] initial) {
@@ -134,6 +134,8 @@ public class RestaurantManager {
         }
         if (distance != null && distance > radius) return false;
         if (!inArea(restaurant, criteria.area())) return false;
+        // halal is a hard requirement: untagged and non-halal places are not offered, not even as alternatives
+        if (criteria.halalOnly() && !"HALAL".equals(restaurant.getHalal())) return false;
         if (criteria.keyword() == null || criteria.keyword().isBlank()) return true;
         String text = String.join(" ", value(restaurant.getName()), value(restaurant.getAddress()),
                 value(restaurant.getCuisine()), value(restaurant.getZoneName()));
@@ -196,10 +198,16 @@ public class RestaurantManager {
 
     public record SearchCriteria(String keyword, Double radiusKm, String[] cuisines, Double maxBudget,
                                  Double minimumRating, Double minPriceRM, Double maxPriceRM, boolean maxPriceExclusive,
-                                 String area) {
+                                 String area, boolean halalOnly) {
         public SearchCriteria(String keyword, Double radiusKm, String[] cuisines, Double maxBudget,
                               Double minimumRating, Double minPriceRM, Double maxPriceRM, boolean maxPriceExclusive) {
-            this(keyword, radiusKm, cuisines, maxBudget, minimumRating, minPriceRM, maxPriceRM, maxPriceExclusive, null);
+            this(keyword, radiusKm, cuisines, maxBudget, minimumRating, minPriceRM, maxPriceRM, maxPriceExclusive, null, false);
+        }
+
+        public SearchCriteria(String keyword, Double radiusKm, String[] cuisines, Double maxBudget,
+                              Double minimumRating, Double minPriceRM, Double maxPriceRM, boolean maxPriceExclusive,
+                              String area) {
+            this(keyword, radiusKm, cuisines, maxBudget, minimumRating, minPriceRM, maxPriceRM, maxPriceExclusive, area, false);
         }
 
         void validate() {

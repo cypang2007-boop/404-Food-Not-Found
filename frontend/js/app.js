@@ -38,7 +38,8 @@ function collectFoodFilters() {
   minBudget: $("budget-min")?.value ? Number($("budget-min").value) : null,
   maxBudget: $("budget")?.value ? Number($("budget").value) : null,
   minimumRating: $("rating")?.value ? Number($("rating").value) : null,
-  radiusKm: $("radius")?.value ? Number($("radius").value) : 10
+  radiusKm: $("radius")?.value ? Number($("radius").value) : 10,
+  halalOnly: $("halal-only")?.checked || null
  };
 }
 
@@ -158,8 +159,8 @@ function priceRangeText(r) {
  return (lo === 0 ? `Up to RM ${rm(hi)}` : `RM ${rm(lo)}–${rm(hi)}`) + (r.priceMatchType === "CHAIN_ESTIMATE" ? " (chain estimate)" : "");
 }
 
-function restaurantFact(label, value) {
- const fact = el("div", "restaurant-fact");
+function restaurantFact(label, value, kind) {
+ const fact = el("div", "restaurant-fact" + (kind ? " fact-" + kind : ""));
  fact.append(el("dt", null, label), el("dd", null, value));
  return fact;
 }
@@ -200,43 +201,56 @@ function restaurantCard(r, isAlternative) {
  const badges = el("div", "restaurant-badges");
  if (isAlternative) badges.append(el("span", "pill pill-full", "Alternative"));
  if (isDemo) badges.append(el("span", "badge", "Demo data"));
+ if (r.halal === "HALAL" || r.halal === "NOT_HALAL") {
+  const tag = el("span", "badge halal-badge" + (r.halal === "HALAL" ? " is-halal" : " is-not-halal"),
+   r.halal === "HALAL" ? "Halal (OSM tag)" : "Not halal (OSM tag)");
+  tag.title = "Tagged by OpenStreetMap contributors. Not a JAKIM certificate: check at the shop.";
+  badges.append(tag);
+ }
  if (badges.childNodes.length) heading.append(badges);
 
  const subParts = [r.cuisine || "Cuisine not listed", r.zoneName ? `${r.zoneName} (approx. area)` : null, distanceFromUmText(r)].filter(Boolean);
  info.append(heading, el("p", "muted restaurant-cuisine", subParts.join(" · ")));
  if (isAlternative && r.matchExplanation) info.append(el("p", "restaurant-why", r.matchExplanation));
 
+ // Only facts we actually know are shown; the unknown ones are named once in a quiet line.
  const facts = el("dl", "restaurant-facts");
+ const unknown = [];
  const price = priceRangeText(r) || r.priceRange || (r.priceLevel != null && Number.isFinite(Number(r.priceLevel)) && Number(r.priceLevel) > 0
-  ? `RM ${Number(r.priceLevel).toLocaleString("en-MY", { maximumFractionDigits: 1 })}` : "Not listed");
- facts.append(restaurantFact(isDemo ? "Typical dish" : "Price", price));
+  ? `RM ${Number(r.priceLevel).toLocaleString("en-MY", { maximumFractionDigits: 1 })}` : null);
+ if (price) facts.append(restaurantFact(isDemo ? "Typical dish" : "Price", price, "price"));
+ else unknown.push("price");
 
  const ratingRecord = r.externalRating && typeof r.externalRating === "object" ? r.externalRating : null;
  const ratingValue = Number(ratingRecord ? ratingRecord.value ?? ratingRecord.rating : r.externalRating);
  const hasRating = r.externalRating != null && Number.isFinite(ratingValue) && ratingValue > 0;
  const ratingSource = isDemo ? "Demo rating" : ratingRecord?.source || r.externalRatingSource || "External";
- facts.append(restaurantFact("Rating", hasRating ? `★ ${ratingValue.toFixed(1)} / 5 · ${ratingSource}` : "Not listed"));
+ if (hasRating) facts.append(restaurantFact("Rating", `★ ${ratingValue.toFixed(1)} / 5 · ${ratingSource}`, "rating"));
+ else unknown.push("rating");
 
  const actualHours = Array.isArray(r.openingHours) ? r.openingHours.filter(Boolean).join(" · ")
   : typeof (r.openingHours || r.hours) === "string" ? String(r.openingHours || r.hours).trim() : "";
- const hours = actualHours || demoInfo?.hours || "Not listed";
- facts.append(restaurantFact("Hours", actualHours ? hours : demoInfo ? `Illustrative · ${hours}` : hours));
+ if (actualHours) facts.append(restaurantFact("Hours", actualHours, "hours"));
+ else if (demoInfo?.hours) facts.append(restaurantFact("Hours", `Illustrative · ${demoInfo.hours}`, "hours"));
+ else unknown.push("hours");
 
- const address = r.address || r.location || "Location not listed";
- const location = restaurantFact("Location", address);
+ const address = r.address || r.location || "";
  const mapUrl = isDemo && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude))
   ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.latitude},${r.longitude}`)}`
   : safeUrl(r.mapUrl);
- if (mapUrl) {
+ const location = address || mapUrl ? restaurantFact("Location", address || "", "location") : null;
+ if (!location) unknown.push("address");
+ if (mapUrl && location) {
   const mapLink = el("a", "restaurant-map-link", "Open map");
   mapLink.href = mapUrl;
   mapLink.setAttribute("aria-label", `Open map for ${r.name || "restaurant"}`);
   mapLink.target = "_blank";
   mapLink.rel = "noopener noreferrer";
-  location.querySelector("dd").append(" ", mapLink);
+  location.querySelector("dd").append(address ? " " : "", mapLink);
  }
- facts.append(location);
- info.append(facts);
+ if (location) facts.append(location);
+ if (facts.childNodes.length) info.append(facts);
+ if (unknown.length) info.append(el("p", "restaurant-unknown", `Not known yet: ${unknown.join(", ")}`));
 
  const actualReview = r.reviewPreview || (Array.isArray(r.reviews) && r.reviews.find(review => review && typeof review.comment === "string" && review.comment.trim())?.comment) || "";
  const reviewText = String(actualReview || demoInfo?.review || "").trim();

@@ -95,6 +95,25 @@ function setOnline(ok) {
 function isOffline() { return !serverReachable; }
 $("net-retry").addEventListener("click", () => document.dispatchEvent(new CustomEvent("fnf:retry")));
 
+// ---------- startup check: is the running server as new as this page? ----------
+/** Must match HealthController.API_VERSION. Raise both when the page starts using a new endpoint or field. */
+const REQUIRED_API_VERSION = 3;
+/** Ask /health once; an older server (or one with no apiVersion) gets a clear "restart it" banner. */
+async function checkServerVersion() {
+ let health;
+ try { health = await api("/health", { auth: false }); } catch (e) { return; } // unreachable: the net banner covers it
+ const version = Number(health && health.apiVersion);
+ const stale = !Number.isFinite(version) || version < REQUIRED_API_VERSION;
+ const banner = document.getElementById("stale-banner");
+ if (!banner) return;
+ banner.hidden = !stale;
+ if (stale) {
+  const detail = banner.querySelector("[data-versions]");
+  if (detail) detail.textContent = `Server API v${Number.isFinite(version) ? version : "1–2"}, this page needs v${REQUIRED_API_VERSION}.`;
+ }
+}
+checkServerVersion();
+
 function apiError(status, code, message, body) {
  const err = new Error(message);
  err.status = status; err.code = code; err.body = body || {};

@@ -10,6 +10,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class HealthControllerTest {
  @Autowired MockMvc mockMvc;
  @Test void healthEndpointReturnsOk() throws Exception {
-  mockMvc.perform(get("/api/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ok"));
+  mockMvc.perform(get("/api/health")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ok")).andExpect(jsonPath("$.apiVersion").value(com.foodnotfound.controller.HealthController.API_VERSION));
  }
 }

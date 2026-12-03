@@ -32,14 +32,14 @@ public class RestaurantController {
      */
     public record SearchRequest(String keyword, String query, Double radiusKm, String[] cuisines, String cuisine,
                                 Double maxBudget, Double minBudget, Double minimumRating, Double minPriceRM,
-                                Double maxPriceRM, Boolean maxPriceExclusive, String area) {
+                                Double maxPriceRM, Boolean maxPriceExclusive, String area, Boolean halalOnly) {
         SearchCriteria toCriteria() {
             String text = keyword != null && !keyword.isBlank() ? keyword : query;
             String[] tags = cuisines != null && cuisines.length > 0 ? cuisines
                     : cuisine != null && !cuisine.isBlank() ? new String[] {cuisine.strip()} : null;
             Double low = minPriceRM != null ? minPriceRM : minBudget;
             return new SearchCriteria(text, radiusKm, tags, maxBudget, minimumRating, low, maxPriceRM,
-                    Boolean.TRUE.equals(maxPriceExclusive), area);
+                    Boolean.TRUE.equals(maxPriceExclusive), area, Boolean.TRUE.equals(halalOnly));
         }
     }
 
@@ -56,14 +56,15 @@ public class RestaurantController {
                              @RequestParam(required = false) String query,
                              @RequestParam(required = false) String q,
                              @RequestParam(required = false) String area,
+                             @RequestParam(required = false) Boolean halalOnly,
                              @RequestParam(required = false) Integer limit) {
         Restaurant[] rows;
         if (cuisine == null && minBudget == null && maxBudget == null && minimumRating == null
-                && radiusKm == null && blank(query) && blank(q) && blank(area)) {
+                && radiusKm == null && blank(query) && blank(q) && blank(area) && !Boolean.TRUE.equals(halalOnly)) {
             rows = manager.getAll();
         } else {
             var request = new SearchRequest(null, blank(query) ? q : query, radiusKm, null, cuisine,
-                    maxBudget, minBudget, minimumRating, null, null, null, area);
+                    maxBudget, minBudget, minimumRating, null, null, null, area, halalOnly);
             rows = Arrays.stream(manager.search(request.toCriteria()).exactMatches())
                     .map(RestaurantManager.Match::restaurant).toArray(Restaurant[]::new);
         }
@@ -76,7 +77,7 @@ public class RestaurantController {
     @PostMapping("/search")
     public SearchResult search(@RequestBody(required = false) SearchRequest body) {
         SearchRequest request = body != null ? body
-                : new SearchRequest(null, null, null, null, null, null, null, null, null, null, null, null);
+                : new SearchRequest(null, null, null, null, null, null, null, null, null, null, null, null, null);
         return manager.search(request.toCriteria());
     }
 

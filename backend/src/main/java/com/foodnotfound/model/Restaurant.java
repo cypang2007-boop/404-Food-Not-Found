@@ -14,6 +14,10 @@ public class Restaurant {
  public String getExternalRatingSource(){return externalRatingSource;} public void setExternalRatingSource(String v){externalRatingSource=v;}
  public String getMapUrl(){return mapUrl;} public void setMapUrl(String v){mapUrl=v;}
 
+ /** "HALAL" or "NOT_HALAL" from the OpenStreetMap diet:halal tag; null when nobody has tagged it. */
+ private String halal;
+ public String getHalal(){return halal;} public void setHalal(String v){halal=v;}
+
  @com.fasterxml.jackson.annotation.JsonUnwrapped
  public DatasetDetails getDatasetDetails() { return datasetDetails; }
  public void setDatasetDetails(DatasetDetails details) { datasetDetails = details; }

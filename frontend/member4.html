@@ -6,7 +6,7 @@
  <meta name="description" content="Food and shared rides for Universiti Malaya students.">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-9">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-10">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -213,6 +213,10 @@
       <label>Max budget (RM)<input id="budget" type="number" min="0" inputmode="numeric" placeholder="e.g. 20"></label>
       <label>Radius (km)<input id="radius" type="number" min="1" max="10" value="10" inputmode="numeric"></label>
       <label>Minimum rating<select id="rating"><option value="">Any</option><option>3</option><option>4</option><option>4.5</option></select></label>
+      <div class="halal-filter">
+       <label class="halal-check"><input id="halal-only" type="checkbox"> Halal only</label>
+       <span class="halal-note">Places tagged halal on OpenStreetMap by the community. Not a JAKIM certificate, and most places aren't tagged yet.</span>
+      </div>
       <div class="search-form-actions">
        <button class="button" type="submit">Apply filters</button>
        <button id="search-reset-btn" class="button outline" type="button">Reset</button>
@@ -462,6 +466,9 @@
    <p id="signin-status" class="status" role="status" aria-live="polite"></p>
   </div>
  <p id="auth-toast" class="auth-toast" role="status" aria-live="polite" hidden></p>
+ <div id="stale-banner" class="net-banner stale-banner" role="alert" hidden>
+  <span><strong>The server is older than this page.</strong> Some features will fail until it is restarted with the latest code (in <code>backend/</code>: <code>mvn spring-boot:run</code>, or rebuild the jar). <span data-versions></span></span>
+ </div>
  <div id="net-banner" class="net-banner" role="status" aria-live="polite" hidden>
   <span><strong>Can't reach the server.</strong> We'll keep trying. Anything on screen may be out of date.</span>
   <button id="net-retry" class="button small outline" type="button">Retry now</button>
@@ -736,7 +743,7 @@
  </datalist>
 
  <script src="js/config.js" defer></script>
- <script src="js/core.js?v=20261203-1" defer></script>
+ <script src="js/core.js?v=20261204-1" defer></script>
  <script src="js/shell.js?v=20261203-7" defer></script>
  <script src="js/auth.js?v=20261203-3" defer></script>
  <script src="js/carpool.js?v=20261204-1" defer></script>
@@ -746,6 +753,6 @@
  <script src="js/assistant.js?v=20261203-7" defer></script>
  <script src="js/social.js?v=20261203-8" defer></script>
  <script src="js/settings.js?v=20261203-4" defer></script>
- <script src="js/app.js?v=20261203-7" defer></script>
+ <script src="js/app.js?v=20261204-1" defer></script>
  <script src="js/studio-fx.js?v=20261203-1" defer></script>
 </body></html>

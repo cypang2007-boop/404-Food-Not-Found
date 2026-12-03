@@ -247,7 +247,7 @@ dialog.sheet,.sheet{border-radius:var(--r-sheet);box-shadow:var(--e3);border:1px
 .restaurant-facts{gap:10px var(--s4);padding-top:10px;border-top:1px solid var(--hairline)}
 .restaurant-fact dt{font-size:var(--t-2xs);font-weight:600;color:var(--muted);letter-spacing:.01em}
 .restaurant-fact dd{font-size:var(--t-sm);color:var(--ink-2)}
-.restaurant-fact:first-child dd{font-size:var(--t-md);font-weight:750;color:var(--ink);letter-spacing:-.02em}
+.restaurant-fact.fact-price dd{font-size:var(--t-md);font-weight:750;color:var(--ink);letter-spacing:-.02em}
 .restaurant-map-link{color:var(--bronze-700);font-weight:600}
 .restaurant-why{font-size:var(--t-sm);color:var(--warn);background:var(--warn-soft);padding:4px 10px;border-radius:8px;justify-self:start}
 .restaurant-card .card-actions{align-items:stretch;gap:6px;padding-left:var(--s4);border-left:1px solid var(--hairline)}
@@ -433,7 +433,7 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .view-head p,.craving-sub{margin-top:4px}
 .board-empty h3,.plan-empty h2{font-family:var(--font-display);font-weight:400;font-size:clamp(1.75rem,1.4rem + 1vw,2.1rem);letter-spacing:-.01em;line-height:1.02}
 .social-counts strong{font-family:var(--font-display);font-weight:400;font-size:2.15rem;letter-spacing:-.01em;line-height:1}
-.restaurant-fact:first-child dd{font-family:var(--font-display);font-weight:400;font-size:1.5rem;letter-spacing:-.005em;line-height:1.05}
+.restaurant-fact.fact-price dd{font-family:var(--font-display);font-weight:400;font-size:1.5rem;letter-spacing:-.005em;line-height:1.05}
 
 /* ---------- Food: the evening light drifts across the stage ---------- */
 .craving-hero{box-shadow:var(--e1),inset 0 1px 0 color-mix(in srgb,#fff 70%,transparent)}
@@ -742,8 +742,21 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .restaurant-card .card-actions .button:hover{transform:translateX(3px)}
 .restaurant-fact dt{display:flex;align-items:center;gap:5px}
 .restaurant-fact dt::before{width:12px;height:12px;color:var(--bronze-700)}
-.restaurant-fact:nth-child(1) dt::before{--ico:var(--i-wallet)} .restaurant-fact:nth-child(2) dt::before{--ico:var(--i-star)}
-.restaurant-fact:nth-child(3) dt::before{--ico:var(--i-clock)} .restaurant-fact:nth-child(4) dt::before{--ico:var(--i-pin)}
+.fact-price dt::before{--ico:var(--i-wallet)} .fact-rating dt::before{--ico:var(--i-star)}
+.fact-hours dt::before{--ico:var(--i-clock)} .fact-location dt::before{--ico:var(--i-pin)}
+/* what the coupon doesn't know is said once, in pencil, not four times in ink */
+.restaurant-unknown{margin:0;font-size:var(--t-xs);color:var(--muted);font-style:italic}
+.restaurant-facts+.restaurant-unknown{margin-top:-2px}
+/* halal: a community tag, shown as a small stamp; the filter says what it is and isn't */
+.halal-badge{display:inline-flex;align-items:center;padding:2px 9px;border:1.5px solid currentColor;border-radius:999px;background:color-mix(in srgb,currentColor 8%,transparent);font-size:var(--t-2xs);font-weight:700;letter-spacing:.01em;line-height:1.5;white-space:nowrap}
+.halal-badge.is-halal{color:var(--ok)} .halal-badge.is-not-halal{color:var(--muted)}
+.halal-filter{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--s3)}
+.halal-check{display:inline-flex;align-items:center;gap:8px;font-weight:650;color:var(--ink);cursor:pointer;min-height:44px}
+.halal-check input{flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--ok)}
+.halal-note{font-size:var(--t-xs);color:var(--muted);max-width:62ch}
+/* a stale server is pinned to the top: it explains every failure that follows */
+.stale-banner{position:fixed;top:0;left:0;right:0;z-index:200;box-shadow:var(--e2)}
+.stale-banner code{font-size:.92em}
 /* no photo: a plate set on a gingham kopitiam tablecloth */
 .restaurant-photo-fallback{
  background:

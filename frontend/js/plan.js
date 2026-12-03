@@ -91,7 +91,7 @@ function renderPlan(r, req) {
  }
  const actions = el("div", "form-actions");
  const start = el("button", "button" + (options.length || mine ? " outline" : ""), "Start a ride for this trip"); start.type = "button";
- start.addEventListener("click", () => { showView("rides"); openRideSheet({ destinationArea: req.destinationArea, departureDateTime: req.departureDateTime }, true); });
+ start.addEventListener("click", () => { showView("rides"); openRideSheet({ destinationArea: req.destinationArea, departureDateTime: req.departureDateTime, restaurantId: req.restaurantId, restaurantName: req.restaurantName }, true); });
  const find = el("button", "button quiet", "See all rides there"); find.type = "button";
  find.addEventListener("click", () => findRidesFor(req.destinationArea, req.departureDateTime));
  if (!mine) actions.append(start);

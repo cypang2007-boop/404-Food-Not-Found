@@ -407,6 +407,7 @@ function rideCard(g, opts) {
  const title = el("div", "ride-title");
  const h = el("h4", "ride-dest", g.destinationArea || "?");
  title.append(h);
+ if (g.matchType === "SAME_DROPOFF") title.append(el("span", "tag tag-dropoff", "Same drop-off"));
  if (g.nearby === true || g.matchType === "NEARBY_AREA") title.append(el("span", "tag tag-nearby", "Nearby"));
  if (mine) title.append(el("span", "tag tag-mine", "You're in"));
  main.append(title);
@@ -547,6 +548,7 @@ function fillRideForm(v, mark) {
   filled.push(name);
  };
  put("ride-destination", v.destinationArea, "destination");
+ setRideRestaurant(v.restaurantId ? { id: v.restaurantId, name: v.restaurantName, area: v.destinationArea } : null);
  put("ride-time", v.departureDateTime ? String(v.departureDateTime).slice(0, 16) : null, "time");
  if (v.preferredGroupSize != null && String(v.preferredGroupSize).trim() !== "") { setSize(v.preferredGroupSize); if (mark) $("ride-size").classList.add("prefilled"); filled.push("group size"); }
  put("ride-pickup", v.pickupPoint, "pickup point");
@@ -558,7 +560,21 @@ function fillRideForm(v, mark) {
 // kept for older callers (plan.js / assistant.js v2 names)
 function fillTripForm(v) { openRideSheet(v, true); return []; }
 
+// A ride started from a restaurant keeps its id, so the server can match by the restaurant's 300 m drop-off cluster.
+function setRideRestaurant(r) {
+ $("ride-restaurant-id").value = r ? r.id : "";
+ $("ride-restaurant-id").dataset.area = r ? (r.area || "") : "";
+ const note = $("ride-dropoff-note");
+ note.hidden = !r;
+ note.textContent = r ? `Drop-off near ${r.name || "this restaurant"}. We'll match you with rides to places within a short walk (approximate area, check access).` : "";
+}
+$("ride-destination").addEventListener("input", () => {
+ // typing a different destination means it's no longer that restaurant's drop-off
+ if ($("ride-restaurant-id").value && $("ride-destination").value.trim() !== $("ride-restaurant-id").dataset.area) setRideRestaurant(null);
+});
+
 function resetSheet() {
+ setRideRestaurant(null);
  $("ride-form").reset();
  $("ride-form").querySelectorAll(".prefilled, [aria-invalid]").forEach(n => { n.classList.remove("prefilled"); n.removeAttribute("aria-invalid"); });
  setSize(4);
@@ -596,7 +612,8 @@ function readRide() {
   departureDateTime: $("ride-time").value,
   size: $("ride-size").value.trim(),
   pickupPoint: $("ride-pickup").value.trim().replace(/\s+/g, " "),
-  returnBy: $("ride-return").value
+  returnBy: $("ride-return").value,
+  restaurantId: $("ride-restaurant-id").value || ""
  };
 }
 function rideProblem(t) {
@@ -625,6 +642,7 @@ async function createRide(force, btn) {
  const body = { destinationArea: t.destinationArea, departureDateTime: t.departureDateTime, preferredGroupSize: Number(t.size) };
  if (t.pickupPoint) body.pickupPoint = t.pickupPoint;
  if (t.returnBy) body.returnBy = t.returnBy;
+ if (t.restaurantId) body.restaurantId = t.restaurantId;
  if (force) body.force = true;
  say(rideStatus, "");
  await withBusy(btn, "Starting…", async () => {

@@ -46,10 +46,12 @@ public class CarpoolController {
                               @RequestParam(required=false) Integer flexBeforeMinutes,
                               @RequestParam(required=false) Integer flexAfterMinutes,
                               @RequestParam(required=false) String pickupPoint,
+                              @RequestParam(required=false) String restaurantId,
                               @RequestParam(required=false) String userId) {
   String me = auth.optionalUser(authHeader); // only used to hide my own groups
   if(me!=null) AuthManager.requireSameUser(me, userId);
-  return carpoolManager.findExplainedMatches(destinationArea, departureDateTime, flexBeforeMinutes, flexAfterMinutes, pickupPoint, me);
+  return carpoolManager.findExplainedMatches(destinationArea, departureDateTime, flexBeforeMinutes, flexAfterMinutes,
+   pickupPoint, me, restaurantId);
  }
 
  // ---------- protected ----------

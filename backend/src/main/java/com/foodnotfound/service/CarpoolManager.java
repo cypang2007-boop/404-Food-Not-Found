@@ -79,13 +79,22 @@ public class CarpoolManager {
  }
 
  public synchronized void setEvents(Events e) { events = e; }
+
+ /** Cluster / zone matching from the restaurant dataset. Optional: without it, matching uses area names only. */
+ private DropoffDirectory dropoffs;
+ @Autowired(required = false)
+ public synchronized void setDropoffs(DropoffDirectory d) { dropoffs = d; }
  public int getTimeToleranceMinutes() { return timeToleranceMinutes; }
  public int getMinLeadMinutes() { return minLeadMinutes; }
  public FareEstimate.Rates getFareRates() { return fareRates; }
 
  /** v3 "≈ RM x each" for a group: full group (capacity) and as it stands now (members). Null when the area's km is unknown. */
  public FareEstimate fareEstimate(CarpoolGroup g) {
-  return g==null ? null : FareEstimate.of(g.getDestinationArea(), g.getCapacity(), g.getMemberCount(), fareRates);
+  if(g==null) return null;
+  DropoffDirectory.Place place = dropoffs==null ? null : dropoffs.forRestaurant(g.getRestaurantId());
+  if(place!=null) // the real drop-off cluster: KL Gate → cluster centre × road factor (still an estimate)
+   return FareEstimate.ofKm(Math.round(dropoffs.roadKmFromGate(place)*10)/10.0, g.getCapacity(), g.getMemberCount(), fareRates);
+  return FareEstimate.of(g.getDestinationArea(), g.getCapacity(), g.getMemberCount(), fareRates);
  }
 
  /** The members-only view with the fare estimate filled in (controller + assistant use the same numbers). */
@@ -132,6 +141,7 @@ public class CarpoolManager {
   validateSize(r.getPreferredGroupSize());
   String pickup = cleanPickup(r.getPickupPoint());
   String returnBy = cleanReturnBy(r.getReturnBy());
+  String restaurantId = cleanRestaurantId(r.getRestaurantId());
   if(refreshAll()) saveAll();
   for(int i=0;i<groupCount;i++) { // #23 same creator, same area, same time → edit the old one instead
    CarpoolGroup g = groups[i];
@@ -142,7 +152,7 @@ public class CarpoolManager {
   }
   checkTimeConflict(user, dep, null);
   if(!force) {
-   MatchResult[] same = collectMatches(area, dep, timeToleranceMinutes, timeToleranceMinutes, pickup, user, true);
+   MatchResult[] same = collectMatches(area, dep, timeToleranceMinutes, timeToleranceMinutes, pickup, user, true, restaurantId);
    if(same.length>0) throw new ConflictException("MATCHES_EXIST", (same.length==1
      ? "1 group already goes to "+area+" around then — join it, or create yours anyway."
      : same.length+" groups already go to "+area+" around then — join one, or create yours anyway.")).withMatches(same);
@@ -151,12 +161,13 @@ public class CarpoolManager {
   r.setRequestId("CR-"+nextRequestId++);
   r.setUserId(user); r.setDestinationArea(area); r.setDepartureDateTime(TimeUtil.minutes(dep));
   r.setPickupPoint(pickup); r.setReturnBy(returnBy); r.setStatus("OPEN"); r.setClosedAt(null); r.setForce(null);
+  r.setRestaurantId(restaurantId);
   requests[requestCount++]=r;
   CarpoolGroup g = new CarpoolGroup();
   g.setGroupId("GR-"+nextGroupId++);
   g.setRequestId(r.getRequestId()); g.setCreatorId(user);
   g.setDestinationArea(area); g.setDepartureDateTime(r.getDepartureDateTime());
-  g.setPickupPoint(pickup); g.setReturnBy(returnBy);
+  g.setPickupPoint(pickup); g.setReturnBy(returnBy); g.setRestaurantId(restaurantId);
   g.setCapacity(r.getPreferredGroupSize());
   g.setMemberUserIds(new String[]{user}); g.setMemberCount(1);
   g.setStatus("OPEN");
@@ -221,7 +232,7 @@ public class CarpoolManager {
  public synchronized CarpoolGroup[] findMatches(String destinationArea, String departureDateTime, String requesterId) {
   MatchResult[] m = findExplainedMatches(destinationArea, departureDateTime, null, null, null, requesterId);
   CarpoolGroup[] temp = new CarpoolGroup[m.length]; int n=0;
-  for(MatchResult r:m) if("SAME_AREA".equals(r.getMatchType())) temp[n++]=findGroup(r.getGroupId());
+  for(MatchResult r:m) if(rank(r)<2) temp[n++]=findGroup(r.getGroupId());
   return copy(temp, n);
  }
 
@@ -232,12 +243,21 @@ public class CarpoolManager {
  /** SAME_AREA first, then NEARBY_AREA; signed window −flexBefore ≤ diff ≤ +flexAfter (#24). */
  public synchronized MatchResult[] findExplainedMatches(String destinationArea, String departureDateTime,
                                                         Integer flexBefore, Integer flexAfter, String pickup, String requesterId) {
+  return findExplainedMatches(destinationArea, departureDateTime, flexBefore, flexAfter, pickup, requesterId, null);
+ }
+
+ /** Same, ranked by drop-off when the destination restaurant is known: same 300 m cluster, same zone, nearby zone. */
+ public synchronized MatchResult[] findExplainedMatches(String destinationArea, String departureDateTime,
+                                                        Integer flexBefore, Integer flexAfter, String pickup,
+                                                        String requesterId, String restaurantId) {
   String area = cleanArea(destinationArea);
+  // lenient for searching: an id the dataset doesn't place just means "match by area name"
+  String rid = dropoffs!=null && dropoffs.knowsRestaurant(restaurantId) ? restaurantId.strip() : null;
   LocalDateTime q = parseDeparture(departureDateTime);
   int before = flex(flexBefore, "flexBeforeMinutes"), after = flex(flexAfter, "flexAfterMinutes");
   String pk = cleanPickup(pickup);
   if(refreshAll()) saveAll();
-  return collectMatches(area, q, before, after, pk, requesterId, false);
+  return collectMatches(area, q, before, after, pk, requesterId, false, rid);
  }
 
  /** Same area, outside the normal window but within ±windowMinutes — labelled as such (#53). */
@@ -262,32 +282,66 @@ public class CarpoolManager {
  }
 
  private MatchResult[] collectMatches(String area, LocalDateTime q, int before, int after, String pickup,
-                                      String requesterId, boolean sameOnly) {
+                                      String requesterId, boolean sameOnly, String restaurantId) {
   MatchResult[] temp = new MatchResult[groupCount]; int n=0;
+  DropoffDirectory.Place mine = dropoffs==null ? null : dropoffs.resolve(restaurantId, area);
   for(int i=0;i<groupCount;i++) {
    CarpoolGroup g = groups[i];
    if(!joinableBy(g, requesterId)) continue;
-   boolean same = AreaDirectory.sameArea(area, g.getDestinationArea());
-   boolean near = !same && !sameOnly && AreaDirectory.areNeighbours(area, g.getDestinationArea());
-   if(!same && !near) continue;
+   String[] tier = placeTier(mine, g, area, sameOnly); // {matchType, whyMatched} or null
+   if(tier==null) continue;
    long diff = minutesBetween(q, departureOf(g)); // + = group leaves after your time
    if(diff < -before || diff > after) continue;
    Boolean pickupMatch = pickup==null || g.getPickupPoint()==null ? null
     : AreaDirectory.key(pickup).equals(AreaDirectory.key(g.getPickupPoint()));
-   String why = same ? "Same area: "+g.getDestinationArea()
-    : "Nearby area: "+g.getDestinationArea()+" (next to "+area+") — not the same destination";
-   temp[n++] = new MatchResult(g, same?"SAME_AREA":"NEARBY_AREA", why, diff, timeExplanation(diff), pickupMatch, returnNote(g), fareEstimate(g));
+   temp[n++] = new MatchResult(g, tier[0], tier[1], diff, timeExplanation(diff), pickupMatch, returnNote(g), fareEstimate(g));
   }
   MatchResult[] out = copy(temp, n);
   sort(out);
   return out;
  }
 
+ /**
+  * Java decides how close two destinations are. With both drop-offs known from the dataset:
+  * same 300 m cluster → SAME_DROPOFF, same draft zone → SAME_AREA, centres ≤ 1.5 km → NEARBY_AREA, else no match.
+  * Otherwise (a free-text place on either side) the AreaDirectory names decide, as before.
+  */
+ private String[] placeTier(DropoffDirectory.Place mine, CarpoolGroup g, String area, boolean sameOnly) {
+  DropoffDirectory.Place theirs = dropoffs==null ? null : dropoffs.resolve(g.getRestaurantId(), g.getDestinationArea());
+  if(mine!=null && theirs!=null) {
+   switch(dropoffs.compare(mine, theirs)) {
+    case SAME_DROPOFF: return new String[]{"SAME_DROPOFF",
+     "Same drop-off in "+theirs.zoneName()+": the places are within about a 300 m walk (approximate, check access)"};
+    case SAME_ZONE: return new String[]{"SAME_AREA", "Same zone: "+theirs.zoneName()+" (approximate area)"};
+    case NEARBY_ZONE: return sameOnly ? null : new String[]{"NEARBY_AREA", "Nearby: "+theirs.zoneName()+", about "
+     +oneDecimal(dropoffs.kmBetween(mine, theirs))+" km from yours — not the same drop-off"};
+    default: return null;
+   }
+  }
+  boolean same = AreaDirectory.sameArea(area, g.getDestinationArea());
+  if(same) return new String[]{"SAME_AREA", "Same area: "+g.getDestinationArea()};
+  if(!sameOnly && AreaDirectory.areNeighbours(area, g.getDestinationArea()))
+   return new String[]{"NEARBY_AREA", "Nearby area: "+g.getDestinationArea()+" (next to "+area+") — not the same destination"};
+  return null;
+ }
+
+ private static String oneDecimal(double v) { return String.format(Locale.ROOT, "%.1f", v); }
+
+ /** Optional destination restaurant: blank → null; must be a restaurant the dataset places (when it's loaded). */
+ private String cleanRestaurantId(String raw) {
+  if(raw==null || raw.isBlank()) return null;
+  String id = raw.strip();
+  if(id.length()>40 || !id.matches("[A-Za-z0-9._:-]+")) throw new IllegalArgumentException("Restaurant ID is not valid");
+  if(dropoffs!=null && !dropoffs.knowsRestaurant(id))
+   throw new IllegalArgumentException("That restaurant isn't in the restaurant list — pick it from Discover");
+  return id;
+ }
+
  private boolean joinableBy(CarpoolGroup g, String requesterId) {
   return "OPEN".equals(g.getStatus()) && g.getSeatsLeft()>0 && !g.isMember(requesterId);
  }
 
- // insertion sort: SAME_AREA first, |diff|, pickup match, seats left desc
+ // insertion sort: SAME_DROPOFF, then SAME_AREA (same zone), then NEARBY; |diff|, pickup match, seats left desc
  private static void sort(MatchResult[] a) {
   for(int i=1;i<a.length;i++) {
    MatchResult key=a[i]; int j=i-1;
@@ -296,13 +350,17 @@ public class CarpoolManager {
   }
  }
  private static int compare(MatchResult a, MatchResult b) {
-  int ta = "SAME_AREA".equals(a.getMatchType())?0:1, tb = "SAME_AREA".equals(b.getMatchType())?0:1;
+  int ta = rank(a), tb = rank(b);
   if(ta!=tb) return Integer.compare(ta, tb);
   long da = Math.abs(a.getMinutesFromQuery()), db = Math.abs(b.getMinutesFromQuery());
   if(da!=db) return Long.compare(da, db);
   int pa = Boolean.TRUE.equals(a.getPickupMatch())?0:1, pb = Boolean.TRUE.equals(b.getPickupMatch())?0:1;
   if(pa!=pb) return Integer.compare(pa, pb);
   return Integer.compare(b.getSeatsLeft(), a.getSeatsLeft());
+ }
+
+ static int rank(MatchResult m) {
+  return switch(m.getMatchType()) { case "SAME_DROPOFF" -> 0; case "SAME_AREA" -> 1; default -> 2; };
  }
 
  static String timeExplanation(long diff) {
@@ -834,11 +892,12 @@ public class CarpoolManager {
  // requestId|userId|area|departure|size|status|pickup|returnBy|closedAt  (first 6 = legacy v1)
  String toLine(CarpoolRequest r) {
   return FileStore.joinFields(r.getRequestId(), r.getUserId(), r.getDestinationArea(), r.getDepartureDateTime(),
-   String.valueOf(r.getPreferredGroupSize()), r.getStatus(), r.getPickupPoint(), r.getReturnBy(), r.getClosedAt());
+   String.valueOf(r.getPreferredGroupSize()), r.getStatus(), r.getPickupPoint(), r.getReturnBy(), r.getClosedAt(),
+   r.getRestaurantId());
  }
 
- // groupId|requestId|area|departure|capacity|memberCount|members|status|creatorId|pickup|returnBy|closedReason|closedAt|fare
- // (v3 fare "18.40" appended at the END, so lines written before v3 still load with no fare)
+ // groupId|requestId|area|departure|capacity|memberCount|members|status|creatorId|pickup|returnBy|closedReason|closedAt|fare|restaurantId
+ // (new fields are appended at the END, so older lines still load: no fare, no restaurant)
  String toLine(CarpoolGroup g) {
   StringBuilder members = new StringBuilder();
   for(int i=0;i<g.getMemberCount() && i<g.getMemberUserIds().length;i++) {
@@ -848,7 +907,7 @@ public class CarpoolManager {
   return FileStore.joinFields(g.getGroupId(), g.getRequestId(), g.getDestinationArea(), g.getDepartureDateTime(),
    String.valueOf(g.getCapacity()), String.valueOf(g.getMemberCount()), members.toString(), g.getStatus(),
    g.getCreatorId(), g.getPickupPoint(), g.getReturnBy(), g.getClosedReason(), g.getClosedAt(),
-   g.getFareCents()==null ? null : sen(g.getFareCents()));
+   g.getFareCents()==null ? null : sen(g.getFareCents()), g.getRestaurantId());
  }
 
  CarpoolRequest parseRequest(String line) {
@@ -859,7 +918,7 @@ public class CarpoolManager {
   r.setDepartureDateTime(f[3].trim());
   try { r.setPreferredGroupSize(Integer.parseInt(f[4].trim())); } catch(NumberFormatException e) { return null; }
   r.setStatus(f[5].trim());
-  r.setPickupPoint(field(f, 6)); r.setReturnBy(field(f, 7)); r.setClosedAt(field(f, 8));
+  r.setPickupPoint(field(f, 6)); r.setReturnBy(field(f, 7)); r.setClosedAt(field(f, 8)); r.setRestaurantId(field(f, 9));
   return r;
  }
 
@@ -879,6 +938,7 @@ public class CarpoolManager {
   g.setClosedReason(field(f, 11)); g.setClosedAt(field(f, 12));
   String fare = field(f, 13);
   if(fare!=null) { try { g.setFareCents(parseFareCents(fare)); } catch(IllegalArgumentException ignored) {} } // a damaged fare is dropped, not the group
+  g.setRestaurantId(field(f, 14));
   if(g.getCreatorId()==null && members.length>0) g.setCreatorId(members[0]); // legacy v1 line
   if("CLOSED".equals(g.getStatus()) && g.getClosedReason()==null)
    g.setClosedReason(members.length==0 ? "EVERYONE_LEFT" : "TRIP_FINISHED");

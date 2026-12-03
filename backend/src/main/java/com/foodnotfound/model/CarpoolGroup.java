@@ -7,6 +7,8 @@ package com.foodnotfound.model;
  * our code has no Jackson); CarpoolApiTest.noEndpointLeaksMemberIds checks it.
  */
 public class CarpoolGroup {
+ private String restaurantId;            // optional: the destination restaurant (DropoffDirectory resolves its 300 m cluster)
+ public String getRestaurantId(){return restaurantId;} public void setRestaurantId(String v){restaurantId=v;}
  private String groupId, requestId, destinationArea, departureDateTime, status="OPEN";
  private String creatorId, pickupPoint, returnBy, closedReason, closedAt;
  private int capacity, memberCount;

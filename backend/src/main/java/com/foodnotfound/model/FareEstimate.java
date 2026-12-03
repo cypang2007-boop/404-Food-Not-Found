@@ -22,7 +22,12 @@ public record FareEstimate(double km, int totalMin, int totalMax, double perPers
  /** The estimate for a trip to `area` shared by `capacity` (full) and `members` (now); null when the area's km is unknown. */
  public static FareEstimate of(String area, int capacity, int members, Rates rates) {
   Double km = AreaDirectory.kmFromUM(area);
-  if(km==null || rates==null) return null;
+  return km==null ? null : ofKm(km, capacity, members, rates);
+ }
+
+ /** The same estimate from a known road distance (e.g. KL Gate → the restaurant's 300 m cluster). */
+ public static FareEstimate ofKm(double km, int capacity, int members, Rates rates) {
+  if(rates==null) return null;
   int min = (int)Math.round(rates.base()+km*rates.perKmMin());
   int max = (int)Math.round(rates.base()+km*rates.perKmMax());
   if(max<min) max = min; // a mis-typed config (max < min) must not produce "RM 9–7"

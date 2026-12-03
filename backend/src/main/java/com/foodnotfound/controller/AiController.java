@@ -112,7 +112,8 @@ public class AiController {
   String returnNote = body.returnNote()==null || body.returnNote().isBlank() ? null : body.returnNote().trim();
   if(returnNote!=null && returnNote.length()>200) throw new IllegalArgumentException("Return note is too long (max 200 characters)");
 
-  MatchResult[] options = carpoolManager.findExplainedMatches(area, iso, null, null, null, user);
+  MatchResult[] options = carpoolManager.findExplainedMatches(area, iso, null, null, null, user,
+   restaurant!=null ? restaurant.getId() : null); // ranks rides to the same 300 m drop-off first
   String[][] verified = new String[options.length][];
   for(int i=0;i<options.length;i++) {
    MatchResult m = options[i];

@@ -164,6 +164,8 @@ input:disabled,textarea:disabled{background:var(--sunken)}
 .ride-card.is-mine{border-color:var(--teal-line);background:#f4faf9}
 .tag{display:inline-flex;align-items:center;font-size:var(--t-xs);font-weight:700;padding:3px 10px;border-radius:var(--r-pill);border:1px solid transparent;white-space:nowrap}
 .tag-nearby{background:var(--warn-soft);color:var(--warn);border-color:#ecd9a8}
+.tag-dropoff{background:var(--ok-soft);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}
+.ride-dropoff-note{margin:-4px 0 0;font-size:var(--t-sm);color:var(--ink-2)}
 .tag-mine{background:var(--teal);color:#fff}
 .tag-full{background:var(--sunken);color:var(--ink-2)}
 .seats{display:inline-flex;gap:4px}

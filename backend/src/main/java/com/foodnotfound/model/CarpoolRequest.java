@@ -1,6 +1,8 @@
 package com.foodnotfound.model;
 /** One student's carpool request; also the POST /api/carpools body (userId comes from the token). */
 public class CarpoolRequest {
+ private String restaurantId;            // optional: the destination restaurant (DropoffDirectory resolves its 300 m cluster)
+ public String getRestaurantId(){return restaurantId;} public void setRestaurantId(String v){restaurantId=v;}
  private String requestId, userId, destinationArea, departureDateTime, status="OPEN";
  private int preferredGroupSize;          // #84 TOTAL group size including you, 2–8
  private String pickupPoint, returnBy;    // #25 / #26 optional

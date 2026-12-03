@@ -149,7 +149,8 @@ class RidesV3Test {
   String g = group(A, "Mid Valley", "2026-11-30T19:00", 3);
   cp.setFare(g, A, 1840);
   String line = Files.readAllLines(dir.resolve("carpool_groups.txt")).get(0);
-  assertTrue(line.endsWith("|18.40"), line);
+  // fare is field 14 (index 13); the optional restaurantId (empty here) follows it
+  assertEquals("18.40", line.split("[|]", -1)[13], line);
   CarpoolManager again = new CarpoolManager(30, dir.toString()); again.load();
   assertEquals(1840, again.getGroup(g).getFareCents());
   // a v2 line (13 fields, no fare) and a v1 line (8 fields) load with no fare

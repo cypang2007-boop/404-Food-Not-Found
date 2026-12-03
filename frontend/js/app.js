@@ -141,29 +141,50 @@ function runCraving(text){
 
 // ---------- spec v3 #6: dynamic, personalised greeting lines (never static) ----------
 (function(){
+  // time-of-day line pools: breakfast (5–10), lunch (11–14), tea (15–17), dinner (18–21), supper (22–4)
   const LINES = {
-    guest: [
-      ["What are you craving?", "Discover great food beyond campus. Find someone to go with."],
-      ["Hungry?", "Explore your next lunch spot beyond campus."],
-      ["Makan where ah?", "Tell us what you feel like — we'll find it and someone to go with."],
-      ["No idea what to eat?", "That's fine — describe a mood, we'll do the rest."],
-    ],
-    user: [
-      ["What are you craving, {name}?", "Your tastes are remembered — good picks come faster now."],
-      ["Hungry, {name}?", "Based on your notes: {tastes}. Want more like that?"],
-      ["{name}, dinner plans?", "Tell us where and when — we'll find a ride too."],
-      ["Back for makan, {name}?", "Try one of your usuals or something new."],
-    ],
-    evening: [
-      ["Supper plans?", "Late-night mamak runs best with company."],
-      ["Tonight's makan?", "Evening rides fill fast — plan ahead."],
-    ],
+    guest: {
+      morning: [
+        ["What are you craving?", "Discover great food beyond campus. Find someone to go with."],
+        ["Breakfast plans?", "Nasi lemak starts the day right — find yours."],
+        ["Morning makan?", "Tell us what you feel like — we'll find it and someone to go with."],
+      ],
+      midday: [
+        ["Hungry?", "Explore your next lunch spot beyond campus."],
+        ["Makan where ah?", "Lunch fills fast around campus — tell us what you feel like."],
+        ["No idea what to eat?", "That's fine — describe a mood, we'll do the rest."],
+      ],
+      evening: [
+        ["Dinner plans?", "Evening rides fill fast — plan ahead."],
+        ["Supper plans?", "Late-night mamak runs best with company."],
+        ["Tonight's makan?", "Tell us where and when — we'll find a ride too."],
+      ],
+    },
+    user: {
+      morning: [
+        ["Good morning, {name}.", "Your tastes are remembered — good picks come faster now."],
+        ["Breakfast, {name}?", "Based on your notes: {tastes}."],
+        ["{name}, morning makan?", "Try one of your usuals or something new."],
+      ],
+      midday: [
+        ["What are you craving, {name}?", "Your tastes are remembered — good picks come faster now."],
+        ["Hungry, {name}?", "Based on your notes: {tastes}. Want more like that?"],
+        ["{name}, lunch plans?", "Tell us where and when — we'll find a ride too."],
+      ],
+      evening: [
+        ["{name}, dinner plans?", "Tell us where and when — we'll find a ride too."],
+        ["Supper run, {name}?", "Late spots hit different with company."],
+        ["Back for makan, {name}?", "Try one of your usuals or something new."],
+      ],
+    },
   };
   const hour = new Date().getHours();
+  function dayPart(){ return hour >= 5 && hour < 11 ? "morning" : hour < 18 ? "midday" : "evening"; }
   function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
   async function renderDynamicHero(){
     let me = null;
     try { me = await api("/auth/me", {}) || {}; } catch (e) {}
+    const part = dayPart();
     let line;
     if(me && me.studentId) {
       let tastes = "";
@@ -171,12 +192,10 @@ function runCraving(text){
         const prefs = await api("/ai/preferences?userId=" + encodeURIComponent(me.studentId)) || {};
         tastes = (prefs.map ? prefs.map(p => p[1]).filter(Boolean).slice(0,2).join(" · ") : "") || "";
       } catch (e) {}
-      line = pick(LINES.user);
+      line = pick(LINES.user[part]);
       line = [line[0].replace("{name}", me.displayName || me.studentId), line[1].replace("{tastes}", tastes || "your saved tastes")];
-      if(hour >= 20 && Math.random() < 0.5) line = pick(LINES.evening);
     } else {
-      line = pick(LINES.guest);
-      if(hour >= 20) line = pick(LINES.evening);
+      line = pick(LINES.guest[part]);
     }
     $("food-title").textContent = line[0];
     $("craving-sub").textContent = line[1];

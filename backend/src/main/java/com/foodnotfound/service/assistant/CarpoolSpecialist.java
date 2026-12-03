@@ -6,6 +6,7 @@ import com.foodnotfound.model.GroupSummary;
 import com.foodnotfound.model.MatchResult;
 import com.foodnotfound.util.AreaDirectory;
 import com.foodnotfound.service.CarpoolManager;
+import com.foodnotfound.service.ProfileStore;
 import com.foodnotfound.util.TimeUtil;
 
 import java.time.LocalDate;
@@ -27,8 +28,19 @@ public class CarpoolSpecialist {
  // final browser test: the AI kept adding its own (half-English) "tap Join… nothing is booked" line above Java's
  static final String END_AFTER_LIST = "Stop after the list: no closing sentence about joining, confirming or booking — the app appends that line itself.";
  private final CarpoolManager carpools;
+ private final ProfileStore profiles; // spec v3 #2: residence (KK8 etc.) informs pickup suggestions
 
- public CarpoolSpecialist(CarpoolManager carpools) { this.carpools = carpools; }
+ public CarpoolSpecialist(CarpoolManager carpools, ProfileStore profiles) { this.carpools = carpools; this.profiles = profiles; }
+
+ /** Spec v3 #2: the student's residence (e.g. KK8) is a natural default pickup. */
+ private String residenceOf(TurnContext ctx) {
+  if(profiles==null || !ctx.signedIn()) return null;
+  try {
+   String r = profiles.get(ctx.userId(), "residence");
+   if(r==null || r.isBlank() || r.equalsIgnoreCase("Live outside campus")) return null;
+   return r;
+  } catch(RuntimeException e) { return null; }
+ }
 
  // QA round 3: the fixed safety lines follow the student's language (the AI may only reword the list above them)
  static String joinRule(TurnContext ctx) {
@@ -96,7 +108,9 @@ public class CarpoolSpecialist {
   catch(IllegalArgumentException e) { ctx.session.pendingSlot = "time"; return Draft.text(timeProblem(ctx, dep, e.getMessage())); }
   MatchResult[] matches, wider;
   try {
-   matches = carpools.findExplainedMatches(dest, iso, s.getInt("flexBefore"), s.getInt("flexAfter"), s.get("pickup"), ctx.userId());
+   String pickup = s.get("pickup")!=null ? s.get("pickup") : residenceOf(ctx); // KK8 student → KK8 pickup by default
+   matches = carpools.findExplainedMatches(dest, iso, s.getInt("flexBefore"), s.getInt("flexAfter"), pickup, ctx.userId());
+   if(s.get("pickup")==null && pickup!=null) ctx.note("Suggested pickup "+pickup+" from your residence — say a different pickup point if you want.");
    wider = otherTimesSameDay(carpools.findWiderMatches(dest, iso, SAME_DAY_WINDOW, ctx.userId()), matches, dep.toLocalDate());
   } catch(IllegalArgumentException e) {
    s.clear("destination"); ctx.session.pendingSlot = "destination";

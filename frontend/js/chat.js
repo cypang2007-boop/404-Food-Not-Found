@@ -171,7 +171,8 @@ function messageLine(m, c, d) {
   av.setAttribute("aria-hidden", "true");
   row.append(av);
   if (!cont) {
-   const who = el("span", "msg-who", m.senderId);
+   // spec v3 #1: display name (or uploaded avatar image) instead of the raw student ID
+   const who = el("span", "msg-who", displayNameCache[m.senderId] || m.senderId);
    if (m.senderId === c.group.creatorId) who.append(el("span", "msg-role", "organiser"));
    body.append(who);
   }
@@ -293,3 +294,22 @@ function chatGroupGone(groupId) {
 }
 
 document.addEventListener("fnf:auth", () => { if (chat || !$("chat-panel").hidden) closeChat(); }); // never show one student's chat to the next
+
+
+// ---------- spec v3 #1: names + avatars in group chat ----------
+const displayNameCache = {};
+async function warmDisplayNameCache(ids){
+  const missing = [...new Set(ids)].filter(id => !(id in displayNameCache) && /^\d{8}$/.test(id));
+  await Promise.all(missing.map(async id => {
+    try {
+      const p = await api("/auth/profile-public?studentId=" + encodeURIComponent(id)) || {};
+      displayNameCache[id] = p.displayName || id;
+      if(p.avatarFile){
+       const img = document.createElement("img");
+       img.src = API + "/avatars/" + p.avatarFile; img.alt = ""; img.className = "avatar-img";
+       const holder = document.querySelector('.msg-avatar[data-sender="'+id+'"]');
+       if(holder) { holder.replaceChildren(img); holder.style.background = "none"; }
+      }
+    } catch (e) { displayNameCache[id] = id; }
+  }));
+}

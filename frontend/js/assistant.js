@@ -442,3 +442,18 @@ document.addEventListener("fnf:auth", loadAssistantStore); // switching users sw
 loadAssistantStore();
 if (isWideScreen() && store.get("fnf_assistant_open", false) === true) assistantToggle(true, { noFocus: true });
 document.documentElement.classList.remove("assistant-first"); // the real open/closed state has taken over (see <head>)
+
+
+// ---------- chat history collapsible (spec v3 #4) ----------
+(function(){
+  const btn = $("a-history-collapse"), list = $("assistant-history"), note = document.querySelector(".a-history-note");
+  const KEY = "fnf_history_collapsed";
+  function setCollapsed(c){
+    if(list) list.hidden = c;
+    if(note) note.hidden = c;
+    if(btn){ btn.setAttribute("aria-expanded", String(!c)); btn.textContent = c ? "History ▸" : "History ▾"; }
+    localStorage.setItem(KEY, String(c));
+  }
+  if(btn) btn.addEventListener("click", () => setCollapsed(list && list.hidden === false));
+  if(localStorage.getItem(KEY) === "true") setCollapsed(true);
+})();

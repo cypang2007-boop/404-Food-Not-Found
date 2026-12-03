@@ -59,9 +59,11 @@ async function loadSettings() {
     $("st-email").value = v.email || (s.studentId ? s.studentId + "@siswa.um.edu.my" : "");
     $("st-avatar").value = v.avatar || "";
     $("st-theme").value = v.theme || localStorage.getItem(THEME_KEY) || "light";
+    $("st-dynamic").checked = localStorage.getItem("fnf_dynamic_greetings") !== "off";
   } catch (err) {
     say(st, err.message, "error");
   }
+  loadAvatarPreview();
 }
 
 // has-car gates the plate/model block
@@ -95,6 +97,7 @@ $("settings-form").addEventListener("submit", async e => {
       const name = $("st-name").value.trim();
       if (name) { try { await api("/auth/profile", { method: "PUT", body: { displayName: name } }); } catch (ignored) {} }
       applyTheme(settings.theme);
+      localStorage.setItem("fnf_dynamic_greetings", $("st-dynamic").checked ? "on" : "off");
       say(st, "Saved. IC and contact stay visible only to you.", "ok");
       if (typeof renderShellAuth === "function") renderShellAuth();
     } catch (err) {
@@ -125,3 +128,49 @@ $("changepin-form").addEventListener("submit", async e => {
     }
   });
 });
+
+
+// ---------- avatar image upload (spec v3 #1): real photos, live preview ----------
+$("st-avatar-file").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0];
+  const st = $("st-avatar-status");
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { say(st, "Image must be under 2 MB.", "error"); return; }
+  // live preview from the local file before upload
+  const url = URL.createObjectURL(file);
+  const img = document.createElement("img");
+  img.src = url; img.alt = ""; img.className = "avatar-img";
+  $("st-avatar-img").replaceChildren(img);
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch(API + "/auth/avatar", { method: "POST", body: form });
+    if (!res.ok) {
+      let msg = "Upload failed (" + res.status + ")";
+      try { const b = await res.json(); if (b.error) msg = b.error; } catch {}
+      throw new Error(msg);
+    }
+    const r = await res.json();
+    // store the file name in the settings (saved with the form)
+    $("st-avatar").value = r.avatar || "";
+    say(st, "Avatar uploaded — press Save settings to keep it.", "ok");
+  } catch (err) {
+    say(st, err.message, "error");
+    $("st-avatar-img").replaceChildren();
+  } finally { URL.revokeObjectURL(url); }
+});
+
+// preview of an existing uploaded avatar when settings open
+async function loadAvatarPreview() {
+  try {
+    const s = await api("/auth/settings", {}) || {};
+    const file = (s.settings || {}).avatar || "";
+    const m = file.match(/^(\d{8})\.(jpg|png|webp|gif)$/);
+    const holder = $("st-avatar-img");
+    if (m) {
+      const img = document.createElement("img");
+      img.src = API + "/avatars/" + file + "?v=" + Date.now(); img.alt = ""; img.className = "avatar-img";
+      holder.replaceChildren(img);
+    } else { holder.textContent = (s.settings || {}).avatar || ""; }
+  } catch (err) { /* ignore */ }
+}

@@ -46,34 +46,45 @@
   <symbol id="i-ask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-8.5L6 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/></symbol>
  </svg>
 
- <header class="topbar">
-  <a class="brand" href="#rides"><span class="brand-code">404</span> <span class="brand-name">Food Not Found</span></a>
-  <nav class="tabs" aria-label="Sections">
-   <a class="tab" href="#food" data-view="food"><svg aria-hidden="true"><use href="#i-food"/></svg>Food</a>
-   <a class="tab" href="#rides" data-view="rides"><svg aria-hidden="true"><use href="#i-ride"/></svg>Rides</a>
-   <a class="tab" href="#plan" data-view="plan"><svg aria-hidden="true"><use href="#i-plan"/></svg>Plan</a>
-   <a class="tab" href="#tastes" data-view="tastes"><svg aria-hidden="true"><use href="#i-taste"/></svg>My tastes</a>
-  </nav>
-  <div class="topbar-right">
-   <button id="assistant-toggle" class="ask-btn" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="assistant-dot" class="assistant-dot" hidden></span><span class="sr-only"> the assistant</span></button>
-   <button id="auth-open" class="button outline auth-open" type="button" aria-expanded="false" aria-controls="auth-pop">Sign in</button>
-   <div id="signed-in" class="signed-in" hidden>
-    <button id="me-btn" class="me-btn" type="button" aria-expanded="false" aria-controls="me-menu">
-     <span id="me-avatar" class="avatar is-me" aria-hidden="true"></span><span class="sr-only">Your account, signed in as </span><strong id="signed-in-id" class="me-id"></strong>
-     <svg class="me-caret" aria-hidden="true" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
-    <div id="me-menu" class="me-menu" role="group" aria-label="Your account" hidden>
-     <p class="me-menu-who">Signed in as <strong id="me-menu-id" class="board-font"></strong></p>
-     <p class="me-menu-note">UM student ID, checked with a code sent to your siswamail.</p>
-     <div class="me-menu-links">
-      <button id="settings-btn" class="button small outline" type="button">⚙ Settings</button>
-      <button id="change-pin-btn" class="button small outline" type="button">Change PIN</button>
+ <div id="app-shell" class="app-shell">
+  <aside id="sidebar" class="sidebar" aria-label="Sections">
+   <div class="side-brand">
+    <a class="brand" href="#rides"><span class="brand-code">404</span> <span class="brand-name">Food Not Found</span></a>
+    <button id="sidebar-collapse" class="icon-btn side-collapse" type="button" aria-label="Collapse navigation" aria-expanded="true">‹</button>
+   </div>
+   <nav class="side-nav" aria-label="Sections">
+    <a class="tab" href="#food" data-view="food"><svg aria-hidden="true"><use href="#i-food"/></svg><span class="tab-label">Food</span></a>
+    <a class="tab" href="#rides" data-view="rides"><svg aria-hidden="true"><use href="#i-ride"/></svg><span class="tab-label">Rides</span></a>
+    <a class="tab" href="#plan" data-view="plan"><svg aria-hidden="true"><use href="#i-plan"/></svg><span class="tab-label">Plan</span></a>
+    <a class="tab" href="#tastes" data-view="tastes"><svg aria-hidden="true"><use href="#i-taste"/></svg><span class="tab-label">My tastes</span></a>
+   </nav>
+   <div class="side-bottom">
+    <button id="assistant-toggle" class="ask-btn" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="assistant-dot" class="assistant-dot" hidden></span><span class="sr-only"> the assistant</span></button>
+    <div class="side-account">
+     <button id="auth-open" class="button outline auth-open" type="button" aria-expanded="false" aria-controls="auth-pop">Sign in</button>
+     <div id="signed-in" class="signed-in" hidden>
+      <button id="me-btn" class="me-btn" type="button" aria-expanded="false" aria-controls="me-menu">
+       <span id="me-avatar" class="avatar is-me" aria-hidden="true"></span><span class="sr-only">Your account, signed in as </span><strong id="signed-in-id" class="me-id"></strong>
+       <svg class="me-caret" aria-hidden="true" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div id="me-menu" class="me-menu" role="group" aria-label="Your account" hidden>
+       <p class="me-menu-who">Signed in as <strong id="me-menu-id" class="board-font"></strong></p>
+       <p class="me-menu-note">UM student ID, checked with a code sent to your siswamail.</p>
+       <div class="me-menu-links">
+        <button id="settings-btn" class="button small outline" type="button">⚙ Settings</button>
+        <button id="change-pin-btn" class="button small outline" type="button">Change PIN</button>
+       </div>
+       <button id="signout-btn" class="button outline" type="button">Sign out</button>
+      </div>
      </div>
-     <button id="signout-btn" class="button outline" type="button">Sign out</button>
     </div>
    </div>
-  </div>
-
+  </aside>
+  <header class="topbar">
+   <button id="sidebar-open" class="icon-btn side-open" type="button" aria-label="Open navigation" hidden>☰</button>
+   <span class="topbar-title" id="topbar-title">404 Food Not Found</span>
+   <span class="spacer"></span>
+  </header>
   <!-- #79 the ONE sign-in panel for the whole app -->
   <div id="auth-pop" class="auth-pop" role="dialog" aria-labelledby="auth-pop-title" hidden>
    <div class="auth-pop-head">
@@ -210,7 +221,7 @@
    <div class="craving-hero">
     <div class="craving-star" aria-hidden="true">★</div>
     <h2 id="food-title">What are you craving?</h2>
-    <p class="craving-sub">Discover great food beyond campus. Find someone to go with.</p>
+    <p class="craving-sub" id="craving-sub">Discover great food beyond campus. Find someone to go with.</p>
     <form id="craving-form" class="craving-form">
      <label for="craving-input" class="sr-only">Search by name, cuisine, or area</label>
      <input id="craving-input" placeholder="Try Japanese or SS2" maxlength="120" autocomplete="off"
@@ -324,6 +335,7 @@
    </div>
   </section>
  </main>
+ </div><!-- /app-shell -->
 
  <!-- ===================== Start a ride ===================== -->
  <dialog id="ride-sheet" class="sheet" aria-labelledby="ride-sheet-title">
@@ -414,6 +426,7 @@
  <aside id="assistant-panel" class="assistant-panel" aria-labelledby="assistant-heading" hidden>
   <nav class="a-history" aria-label="Chat history">
    <button id="assistant-reset" class="button small outline a-new-chat" type="button">＋ New chat</button>
+   <button id="a-history-collapse" class="a-history-collapse" type="button" aria-expanded="true" aria-controls="assistant-history">History ▾</button>
    <div id="assistant-history" class="a-history-list" role="list"></div>
    <p class="a-history-note muted">Every AI chat — from Home, Rides or Plan too — is kept here. New chat never deletes anything.</p>
   </nav>
@@ -488,10 +501,20 @@
       <label>IC number <span class="muted">(private)</span><input id="st-ic" maxlength="120" placeholder="e.g. 123456-78-9012"></label>
      </div>
      <label>Siswa email<input id="st-email" maxlength="120" placeholder="auto from student ID, editable"></label>
-     <label>Avatar <input id="st-avatar" maxlength="120" placeholder="an emoji or short text, e.g. 🌶️"></label>
+     <div class="avatar-field">
+      <label>Avatar photo <span class="muted">(2 MB, jpg/png/webp/gif)</span>
+       <input id="st-avatar-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+      </label>
+      <div class="avatar-preview-row">
+       <span id="st-avatar-img" class="avatar avatar-preview" aria-hidden="true"></span>
+       <input id="st-avatar" maxlength="120" placeholder="or an emoji fallback, e.g. 🌶️" aria-label="Emoji avatar fallback">
+      </div>
+      <p id="st-avatar-status" class="status" role="status" aria-live="polite"></p>
+     </div>
      <label>Theme
       <select id="st-theme"><option value="light">Light</option><option value="dark">Dark</option></select>
      </label>
+     <label class="check-label"><input id="st-dynamic" type="checkbox"> Personalised greetings and suggestions on Home and in the assistant (off = plain fixed headings)</label>
     </fieldset>
     <p id="settings-status" class="status" role="status" aria-live="polite"></p>
     <div class="sheet-actions">

@@ -136,3 +136,54 @@ function runCraving(text){
   document.getElementById("search-form").requestSubmit();
  }
 }
+
+
+
+// ---------- spec v3 #6: dynamic, personalised greeting lines (never static) ----------
+(function(){
+  const LINES = {
+    guest: [
+      ["What are you craving?", "Discover great food beyond campus. Find someone to go with."],
+      ["Hungry?", "Explore your next lunch spot beyond campus."],
+      ["Makan where ah?", "Tell us what you feel like — we'll find it and someone to go with."],
+      ["No idea what to eat?", "That's fine — describe a mood, we'll do the rest."],
+    ],
+    user: [
+      ["What are you craving, {name}?", "Your tastes are remembered — good picks come faster now."],
+      ["Hungry, {name}?", "Based on your notes: {tastes}. Want more like that?"],
+      ["{name}, dinner plans?", "Tell us where and when — we'll find a ride too."],
+      ["Back for makan, {name}?", "Try one of your usuals or something new."],
+    ],
+    evening: [
+      ["Supper plans?", "Late-night mamak runs best with company."],
+      ["Tonight's makan?", "Evening rides fill fast — plan ahead."],
+    ],
+  };
+  const hour = new Date().getHours();
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+  async function renderDynamicHero(){
+    let me = null;
+    try { me = await api("/auth/me", {}) || {}; } catch (e) {}
+    let line;
+    if(me && me.studentId) {
+      let tastes = "";
+      try {
+        const prefs = await api("/ai/preferences?userId=" + encodeURIComponent(me.studentId)) || {};
+        tastes = (prefs.map ? prefs.map(p => p[1]).filter(Boolean).slice(0,2).join(" · ") : "") || "";
+      } catch (e) {}
+      line = pick(LINES.user);
+      line = [line[0].replace("{name}", me.displayName || me.studentId), line[1].replace("{tastes}", tastes || "your saved tastes")];
+      if(hour >= 20 && Math.random() < 0.5) line = pick(LINES.evening);
+    } else {
+      line = pick(LINES.guest);
+      if(hour >= 20) line = pick(LINES.evening);
+    }
+    $("food-title").textContent = line[0];
+    $("craving-sub").textContent = line[1];
+  }
+  // only when the setting allows it (default on)
+  try {
+    const off = localStorage.getItem("fnf_dynamic_greetings") === "off";
+    if(!off) renderDynamicHero();
+  } catch (e) { renderDynamicHero(); }
+})();

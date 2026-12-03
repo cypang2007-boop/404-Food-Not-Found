@@ -63,10 +63,30 @@ function renderShellAuth() {
  $("auth-open").hidden = !!user;
  const welcomeStrip = $("welcome-strip"); if (welcomeStrip) welcomeStrip.hidden = !!user;
  const av = $("me-avatar");
- if (user) { av.textContent = initialsFor(user); av.style.background = avatarColour(user); }
+ if (user) { av.textContent = initialsFor(user); av.style.background = avatarColour(user); fetchMyProfile(); }
  $("me-menu-id").textContent = user || "";
  document.documentElement.classList.toggle("is-signed-in", !!user);
- if (!user) closeMeMenu(false);
+ if (!user) { closeMeMenu(false); $("signed-in-id").textContent = ""; }
+}
+
+/** Spec v3 #4: the sidebar account chip shows display name + uploaded avatar image, not the raw ID. */
+async function fetchMyProfile() {
+ try {
+  const me = await api("/auth/me", {}) || {};
+  const name = me.displayName || "";
+  $("signed-in-id").textContent = name || me.studentId || "";
+  $("me-menu-id").textContent = name ? name + " (" + me.studentId + ")" : (me.studentId || "");
+  if (name) $("me-avatar").textContent = name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
+  const s = await api("/auth/settings", {}) || {};
+  const file = (s.settings || {}).avatar || "";
+  const m = file.match(/^(\d{8})\.(jpg|png|webp|gif)$/);
+  if (m && m[1] === me.studentId) {
+   const img = document.createElement("img");
+   img.src = API + "/avatars/" + file; img.alt = ""; img.className = "avatar-img";
+   const holder = $("me-avatar");
+   holder.replaceChildren(img); holder.style.background = "none";
+  }
+ } catch (err) { /* signed out mid-flight; ignore */ }
 }
 
 // ---------- account menu (avatar → "Signed in as …" + Sign out); keeps the phone header to logo + avatar ----------
@@ -130,3 +150,29 @@ function avatarNode(id, opts) {
 renderShellAuth();
 showView(location.hash.slice(1) || store.get("fnf_view", "rides"));
 document.documentElement.classList.add("js-ready"); // from here the [hidden] attributes decide which view shows
+
+
+// ---------- spec v3 #4: collapsible sidebar ----------
+(function(){
+  const sidebar = $("sidebar"), collapseBtn = $("sidebar-collapse"), openBtn = $("sidebar-open");
+  const KEY = "fnf_sidebar_collapsed";
+  function setCollapsed(collapsed, persist){
+    sidebar.classList.toggle("collapsed", collapsed);
+    sidebar.classList.remove("mobile-open");
+    if(openBtn) openBtn.hidden = !collapsed;
+    if(collapseBtn) collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+    if(persist) localStorage.setItem(KEY, String(collapsed));
+  }
+  if(localStorage.getItem(KEY) === "true") setCollapsed(true, false);
+  if(collapseBtn) collapseBtn.addEventListener("click", () => setCollapsed(!sidebar.classList.contains("collapsed"), true));
+  if(openBtn) openBtn.addEventListener("click", () => { sidebar.classList.remove("collapsed"); sidebar.classList.add("mobile-open"); if(openBtn) openBtn.hidden = false; });
+  // clicking a nav item on phone closes the drawer
+  sidebar.querySelectorAll(".side-nav .tab").forEach(t => t.addEventListener("click", () => {
+    if(window.matchMedia("(max-width:860px)").matches) sidebar.classList.remove("mobile-open");
+  }));
+  // clicking outside closes the mobile drawer
+  document.addEventListener("pointerdown", e => {
+    if(window.matchMedia("(max-width:860px)").matches && sidebar.classList.contains("mobile-open")
+       && !e.target.closest("#sidebar, #sidebar-open")) sidebar.classList.remove("mobile-open");
+  });
+})();

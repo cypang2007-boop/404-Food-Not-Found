@@ -29,12 +29,13 @@ public class AssistantOrchestrator {
  /** Tests: default estimates, 200 sessions. */
  public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
                               PreferenceManager preferences, Recommender recommender) {
-  this(ai, carpools, restaurants, reviews, preferences, recommender, "RM2-4 per person per trip", "RM1.5-2.5 per km", "30-60 minutes typical", 200);
+  this(ai, carpools, restaurants, reviews, preferences, recommender, null,
+   "RM2-4 per person per trip", "RM1.5-2.5 per km", "30-60 minutes typical", 200);
  }
 
  @Autowired
  public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
-                              PreferenceManager preferences, Recommender recommender,
+                              PreferenceManager preferences, Recommender recommender, ProfileStore profiles,
                               @Value("${assistant.estimates.transit-fare:RM2-4 per person per trip}") String transitFare,
                               @Value("${assistant.estimates.grab-per-km:RM1.5-2.5 per km}") String grabPerKm,
                               @Value("${assistant.estimates.transit-minutes:30-60 minutes typical}") String transitMinutes,
@@ -42,7 +43,7 @@ public class AssistantOrchestrator {
   this.sessions = new SessionStore(maxSessions);
   this.composer = new ReplyComposer(ai);
   this.carpools = carpools;
-  this.carpool = new CarpoolSpecialist(carpools);
+  this.carpool = new CarpoolSpecialist(carpools, profiles);
   this.plan = new PlanSpecialist(carpools, carpool, transitFare, grabPerKm, transitMinutes);
   this.memory = new TasteMemory(preferences);
   this.food = new FoodSpecialist(restaurants, reviews, preferences, recommender, memory);

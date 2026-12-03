@@ -77,6 +77,18 @@ public class AuthController {
  }
  public record SettingsBody(java.util.Map<String,String> settings) {}
 
+ // ---- public profile for group chats: display name + avatar file ONLY (privacy: nothing else) ----
+ @GetMapping("/profile-public")
+ public PublicProfile publicProfile(@RequestParam String studentId) {
+  String id = studentId==null ? "" : studentId.trim();
+  if(!id.matches("\\d{8}")) throw new IllegalArgumentException("studentId must be 8 digits");
+  String name = auth.displayNameOf(id);
+  String avatarFile = profiles.get(id, "avatar");
+  String file = avatarFile!=null && avatarFile.matches("\\d{8}\\.(jpg|png|webp|gif)") ? avatarFile : null;
+  return new PublicProfile(id, name, file);
+ }
+ public record PublicProfile(String studentId, String displayName, String avatarFile) {}
+
  // ---- profile: display name is voluntary, changeable right after signup, no email round-trip ----
  @PutMapping("/profile")
  public NameResult updateProfile(@RequestHeader(value="Authorization", required=false) String authHeader,

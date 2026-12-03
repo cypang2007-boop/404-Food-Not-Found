@@ -65,6 +65,23 @@ public class GtfsService {
   }
  }
 
+ /** Hot-reloads the feeds from the (possibly refreshed) local zips. Used by the refresh endpoint. */
+ public synchronized String reload() {
+  int oldRail = railStopCount, oldBus = busStopCount;
+  try {
+   railStopCount = 0; busStopCount = 0; railRouteCount = 0; busRouteCount = 0;
+   loadRail();
+   loadBus();
+   loaded = true;
+   return "GTFS reloaded: rail stops " + oldRail + "->" + railStopCount
+    + ", bus stops " + oldBus + "->" + busStopCount;
+  } catch (Exception e) {
+   // Restore previous in-memory state best-effort by reloading from the untouched zips again.
+   try { railStopCount = 0; busStopCount = 0; railRouteCount = 0; busRouteCount = 0; loadRail(); loadBus(); loaded = true; } catch (Exception ignore) { loaded = false; }
+   return "GTFS reload failed, state restored where possible: " + e.getMessage();
+  }
+ }
+
  public boolean isLoaded() { return loaded; }
 
  // Feed zips live in data/gtfs/ at the project root (backend runs from backend/, hence "..").

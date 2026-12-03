@@ -1149,14 +1149,14 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .way-map path.leaflet-interactive{cursor:pointer}
 
 /* Train timetable card (Rapid KL GTFS), traffic badges on drive routes */
-.way-train{border:1px solid var(--line);border-left:5px solid var(--leg,#3F5D78);border-radius:14px;padding:12px 14px;background:var(--surface);display:grid;gap:8px}
-.way-train-head{margin:0;font-size:var(--t-sm);color:var(--ink-2)}
-.way-train-head strong{color:var(--ink);font-weight:750}
+.way-train{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface);display:grid;gap:8px}
+.way-train-head{margin:0;font-size:var(--t-sm);color:var(--ink-2);display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
+.way-train-head strong{color:#fff;background:var(--leg,#3F5D78);font-weight:750;font-size:var(--t-xs);padding:3px 9px;border-radius:var(--r-pill)}
 .way-train-facts{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;font-size:var(--t-sm);font-variant-numeric:tabular-nums}
 .way-train-facts dt{color:var(--muted)}
 .way-train-facts dd{margin:0;color:var(--ink);font-weight:600}
 .way-train-src{margin:0;font-size:var(--t-xs);color:var(--muted)}
-.way-train.is-off{border-left-color:var(--bad);background:var(--bad-soft)}
+.way-train.is-off{border-color:var(--bad);background:var(--bad-soft)}
 .way-train.is-off .way-train-facts dd:first-of-type{color:var(--bad)}
 .way-route-tags{grid-column:1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .way-route-tags .way-route-tag{grid-column:auto}

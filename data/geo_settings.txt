@@ -1,0 +1,7 @@
+# Geo classification thresholds (metres) - Member 2 Phase 3a, plan Section 10.3 / decision D2
+# onBoundaryM: inside this distance of an edge counts as ON the compound -> EXCLUDED
+# reviewBufferM: just outside this band -> MANUAL_REVIEW for a human check
+# centroidReviewM: way/relation bounding-box centres within this of an edge -> MANUAL_REVIEW
+onBoundaryM=1
+reviewBufferM=15
+centroidReviewM=60

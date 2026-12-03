@@ -1,0 +1,5 @@
+timestamp_osm_base=2026-11-29T15:57:51Z
+total=2403
+node=2216
+way=181
+relation=6

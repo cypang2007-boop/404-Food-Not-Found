@@ -12,11 +12,16 @@ Thumbs.db
 *.pem
 *.key
 __pycache__/
+/collection_work/
 .venv/
 venv/
 backend/uploads/*
 !backend/uploads/.gitkeep
 
+raw/
+media_staging/
+__pycache__/
+*.pyc
 # Local browser-facing Google Maps Embed API key
 /frontend/maps.local.json
 /data/social_connections.txt

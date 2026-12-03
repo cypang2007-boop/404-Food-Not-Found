@@ -1,0 +1,2 @@
+#schema=boundary_review_decisions.v1|source=Member 2 Phase 3a
+osmKey|decision|evidence|checkedAt|checkedBy

@@ -1,0 +1,2 @@
+#schema=dietary_evidence.v1|source=Member 2 enrichment
+evidenceId|restaurantId|halalStatus|sourceType|sourceRef|certificateNo|issuingBody|validUntil|scope|checkedAt|checkedBy|note|originalTag|evidenceStatus|reviewFlag

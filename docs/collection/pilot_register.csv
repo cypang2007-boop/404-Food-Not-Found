@@ -1,0 +1,11 @@
+restaurantId,name,address,primaryCategoryId,whatItTests,menuPhotosBy,itemRowsBy,rangeRowBy,halalBy,contactsBy,storefrontBy,status,notes
+R01027,Nasi Kandar Al Bismi,,C01,Item rows (plate priced by composition),,,,,,,NOT_STARTED,
+R00377,Heritage Kopitiam,"G-4, Jalan 17/13, Petaling Jaya, 46400",C01,"Item rows (sets, variants)",,,,,,,NOT_STARTED,
+R01148,Jake's Charbroil Steaks,"21, Jalan Setiapuspa, Medan Damansara, Kuala Lumpur, 50490",C02,Item rows (variants + sharing platters),,,,,,,NOT_STARTED,
+R00514,ZUS Coffee,,C06,Item rows (drink-heavy),,,,,,,NOT_STARTED,
+R00363,Kwong Wah Ais Kacang,"627, Jalan 17/8, Petaling Jaya, 46400",C04,Item rows (desserts only),,,,,,,NOT_STARTED,
+R01118,KFC,,C03,Official brand menu (BRAND scope),,,,,,,NOT_STARTED,
+R01245,Sushi King,,C05,Per-plate pricing,,,,,,,NOT_STARTED,
+R01192,Lucky Seafood,,C01,"Chinese family-style: sharing dishes plus any individual items (replaces R00795)",,,,,,,NOT_STARTED,
+R01945,Sri Ayutthaya,,C05,RESERVE,,,,,,,NOT_STARTED,
+R00461,Warung Kerinchi Nasi Campur,,,"Build-your-own plate: rice and SIDE components (preferred build-your-own pilot; fallback R00274 Double Three Mixed Rice)",,,,,,,NOT_STARTED,

@@ -1,0 +1,10 @@
+# Store text as LF in the repo; each machine checks out its own line endings.
+* text=auto
+*.sh  text eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.jar binary

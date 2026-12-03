@@ -13,5 +13,8 @@
   <plugin><groupId>org.codehaus.mojo</groupId><artifactId>exec-maven-plugin</artifactId><version>3.5.0</version>
    <configuration><mainClass>com.foodnotfound.console.CarpoolConsoleApp</mainClass>
     <commandlineArgs>${exec.args}</commandlineArgs></configuration></plugin>
+  <!-- Tests never touch the real ../data folder; tests with their own @TempDir still override this. -->
+  <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
+   <configuration><systemPropertyVariables><carpool.data.dir>${project.build.directory}/test-data</carpool.data.dir></systemPropertyVariables></configuration></plugin>
  </plugins></build>
 </project>

@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 public class HealthController {
  /** 2 = /restaurants/search with area; 3 = halal filter, catalog routes, GTFS transport. */
- public static final int API_VERSION = 3;
+ public static final int API_VERSION = 4;
  @GetMapping("/health") public Map<String,Object> health() {
   return Map.of("status","ok","application","404 Food Not Found","apiVersion",API_VERSION);
  }

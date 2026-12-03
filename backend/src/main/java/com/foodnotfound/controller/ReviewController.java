@@ -21,7 +21,9 @@ import java.util.UUID;
 @RestController @RequestMapping("/api/restaurants/{restaurantId}/reviews")
 public class ReviewController {
  private static final Set<String> ALLOWED_TYPES = Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
- private static final long MAX_SIZE = 5 * 1024 * 1024; // matches spring.servlet.multipart.max-file-size
+ private static final Set<String> VIDEO_TYPES = Set.of("video/mp4", "video/webm");
+ private static final long MAX_SIZE = 5 * 1024 * 1024;        // photos
+ private static final long MAX_VIDEO_SIZE = 20 * 1024 * 1024; // matches spring.servlet.multipart.max-file-size
 
  private final ReviewManager manager;
  private final RestaurantManager restaurants;
@@ -52,6 +54,15 @@ public class ReviewController {
   return manager.add(r);
  }
 
+ /** Deletes your own review of this restaurant (one review per student per place). */
+ @DeleteMapping("/mine")
+ public Map<String,Object> deleteMine(@PathVariable String restaurantId,
+                                      @RequestHeader(value="Authorization", required=false) String authHeader) {
+  String me = auth.requireUser(authHeader);
+  if(!manager.removeMine(restaurantId, me)) throw new NotFoundException("NOT_FOUND", "You haven't reviewed this place");
+  return Map.of("ok", true);
+ }
+
  /** Signed-in students only; the stored name is random so photos can't be guessed or overwritten. */
  @PostMapping("/photo")
  public Map<String,String> uploadPhoto(@PathVariable String restaurantId,
@@ -60,14 +71,16 @@ public class ReviewController {
   auth.requireUser(authHeader);
   requireRestaurant(restaurantId);
   if(file==null || file.isEmpty()) throw new IllegalArgumentException("Photo file is required");
-  if(file.getSize()>MAX_SIZE) throw new IllegalArgumentException("Photo exceeds 5MB limit");
-  String type=file.getContentType();
-  if(type==null || !ALLOWED_TYPES.contains(type.toLowerCase())) throw new IllegalArgumentException("Only jpg/png/gif/webp images are allowed");
-  String original=file.getOriginalFilename()==null?"photo":file.getOriginalFilename();
-  String ext="";
-  int dot=original.lastIndexOf('.');
-  if(dot>=0) ext=original.substring(dot).toLowerCase();
-  if(!ext.matches("\\.(jpg|jpeg|png|gif|webp)")) ext=".jpg";
+  String type=file.getContentType()==null ? "" : file.getContentType().toLowerCase();
+  boolean video=VIDEO_TYPES.contains(type);
+  if(!video && !ALLOWED_TYPES.contains(type)) throw new IllegalArgumentException("Only jpg/png/gif/webp photos or mp4/webm videos are allowed");
+  if(!video && file.getSize()>MAX_SIZE) throw new IllegalArgumentException("Photo exceeds 5MB limit");
+  if(video && file.getSize()>MAX_VIDEO_SIZE) throw new IllegalArgumentException("Video exceeds 20MB limit");
+  // the stored extension follows the checked type, never the client's file name
+  String ext=switch(type) {
+   case "image/png" -> ".png"; case "image/gif" -> ".gif"; case "image/webp" -> ".webp";
+   case "video/mp4" -> ".mp4"; case "video/webm" -> ".webm"; default -> ".jpg";
+  };
   String filename="rev_" + UUID.randomUUID().toString().replace("-", "") + ext;
   Files.createDirectories(uploadsDir);
   Path target=uploadsDir.resolve(filename).normalize();

@@ -97,7 +97,7 @@ $("net-retry").addEventListener("click", () => document.dispatchEvent(new Custom
 
 // ---------- startup check: is the running server as new as this page? ----------
 /** Must match HealthController.API_VERSION. Raise both when the page starts using a new endpoint or field. */
-const REQUIRED_API_VERSION = 3;
+const REQUIRED_API_VERSION = 4;
 /** Ask /health once; an older server (or one with no apiVersion) gets a clear "restart it" banner. */
 async function checkServerVersion() {
  let health;

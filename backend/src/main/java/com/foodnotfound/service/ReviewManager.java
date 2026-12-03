@@ -15,11 +15,13 @@ import java.nio.file.Paths;
  * First-party restaurant reviews with optional TXT persistence.
  * Assignment requirement: plain array + separate counter.
  * Member 3: comments that mention a closure or a scam are flagged to the admin feedback queue.
+ * One review per student per restaurant: posting again replaces your earlier review (and moves it to "newest").
  */
 @Service
 public class ReviewManager {
  private static final int MAX_REVIEWS = 2000;
  private static final int MAX_COMMENT_LENGTH = 500;
+ private static final int MAX_PHOTOS = 4;
 
  private final Review[] reviews = new Review[MAX_REVIEWS];
  private int reviewCount = 0;
@@ -65,6 +67,8 @@ public class ReviewManager {
    r.setComment(f.length >= 5 ? emptyToNull(f[4]) : null);
    r.setPhotoReference(f.length >= 6 ? emptyToNull(f[5]) : null);
    r.setTimestamp(f.length >= 7 ? emptyToNull(f[6]) : null);
+   int old = indexOfMine(r.getRestaurantId(), r.getUserId());
+   if(old >= 0) removeAt(old); // an older file may hold two reviews by one student: the later line wins
    reviews[reviewCount++] = r;
    long num = parseIdNum(r.getReviewId());
    if(num >= nextId) nextId = num + 1;
@@ -97,33 +101,98 @@ public class ReviewManager {
    throw new IllegalArgumentException("restaurantId is required");
   if(r.getStarRating() < 1 || r.getStarRating() > 5)
    throw new IllegalArgumentException("Rating must be 1–5");
-  if(reviewCount >= MAX_REVIEWS) throw new IllegalStateException("Review storage full");
-
   String comment = r.getComment() == null ? null : r.getComment().trim();
   if(comment != null && comment.isEmpty()) comment = null;
   if(comment != null && comment.length() > MAX_COMMENT_LENGTH)
    throw new IllegalArgumentException("Comment is too long (max " + MAX_COMMENT_LENGTH + " characters)");
 
   String photo = r.getPhotoReference() == null ? null : r.getPhotoReference().trim();
-  if(photo != null && photo.isEmpty()) photo = null;
-  if(photo != null && photo.length() > 250)
-   throw new IllegalArgumentException("Photo reference is too long");
-  if(photo != null && !UPLOADS.resolve(photo).normalize().startsWith(UPLOADS))
-   throw new IllegalArgumentException("Invalid photo reference");
+  boolean clearMedia = photo != null && photo.isEmpty(); // "" removes the media, null leaves it as it was
+  if(photo != null && !clearMedia) photo = checkMedia(photo);
+  if(clearMedia) photo = null;
+
+  String restaurantId = r.getRestaurantId().trim();
+  String userId = r.getUserId() == null || r.getUserId().isBlank() ? "anonymous" : r.getUserId().trim();
+  int old = indexOfMine(restaurantId, userId);
+  if(old < 0 && reviewCount >= MAX_REVIEWS) throw new IllegalStateException("Review storage full");
 
   Review stored = new Review();
-  stored.setReviewId(r.getReviewId() != null && !r.getReviewId().isBlank() ? r.getReviewId().trim() : "RV-" + (nextId++));
-  stored.setRestaurantId(r.getRestaurantId().trim());
-  stored.setUserId(r.getUserId() == null || r.getUserId().isBlank() ? "anonymous" : r.getUserId().trim());
+  if(old >= 0) stored.setReviewId(reviews[old].getReviewId()); // an update keeps its ID
+  else stored.setReviewId(r.getReviewId() != null && !r.getReviewId().isBlank() ? r.getReviewId().trim() : "RV-" + (nextId++));
+  stored.setRestaurantId(restaurantId);
+  stored.setUserId(userId);
   stored.setStarRating(r.getStarRating());
   stored.setComment(comment);
-  stored.setPhotoReference(photo);
+  // an update without photoReference keeps the media already attached; "" clears it
+  stored.setPhotoReference(photo == null && !clearMedia && old >= 0 ? reviews[old].getPhotoReference() : photo);
   stored.setTimestamp(r.getTimestamp() != null && !r.getTimestamp().isBlank() ? r.getTimestamp().trim() : TimeUtil.stamp());
 
-  reviews[reviewCount++] = stored;
-  if(file != null) FileStore.appendLine(file, toLine(stored));
+  if(old >= 0) {
+   removeAt(old);
+   reviews[reviewCount++] = stored;
+   saveAll();
+  } else {
+   reviews[reviewCount++] = stored;
+   if(file != null) FileStore.appendLine(file, toLine(stored));
+  }
   screenComment(stored);
   return stored;
+ }
+
+ /**
+  * Deletes the signed-in student's own review of a restaurant.
+  * Precondition: userId is the signed-in student. Postcondition: no review by them remains for that restaurant.
+  * @return true when a review was deleted, false when they had none
+  */
+ public synchronized boolean removeMine(String restaurantId, String userId) {
+  int i = indexOfMine(restaurantId, userId);
+  if(i < 0) return false;
+  removeAt(i);
+  saveAll();
+  return true;
+ }
+
+ /**
+  * Checks a review's media list: comma-separated uploaded file names, at most 4 photos and 1 video.
+  * Precondition: refs is not null. Postcondition: returns the list without spaces, or throws IllegalArgumentException.
+  */
+ static String checkMedia(String refs) {
+  String[] parts = refs.split(",");
+  int photos = 0, videos = 0;
+  StringBuilder out = new StringBuilder();
+  for(String raw : parts) {
+   String name = raw.trim();
+   if(name.isEmpty()) continue;
+   if(!name.matches("rev_[A-Za-z0-9_]{1,80}\\.(jpg|jpeg|png|gif|webp|mp4|webm)") || !UPLOADS.resolve(name).normalize().startsWith(UPLOADS))
+    throw new IllegalArgumentException("Invalid photo reference");
+   if(name.endsWith(".mp4") || name.endsWith(".webm")) videos++; else photos++;
+   if(out.length() > 0) out.append(',');
+   out.append(name);
+  }
+  if(photos > MAX_PHOTOS) throw new IllegalArgumentException("Up to " + MAX_PHOTOS + " photos per review");
+  if(videos > 1) throw new IllegalArgumentException("Only one video per review");
+  return out.length() == 0 ? null : out.toString();
+ }
+
+ /** Index of this student's review of this restaurant, or -1. "anonymous" reviews are never matched. */
+ private int indexOfMine(String restaurantId, String userId) {
+  if(restaurantId == null || userId == null || userId.isBlank() || "anonymous".equals(userId)) return -1;
+  for(int i=0;i<reviewCount;i++)
+   if(restaurantId.equals(reviews[i].getRestaurantId()) && userId.equals(reviews[i].getUserId())) return i;
+  return -1;
+ }
+
+ /** Removes one slot and shifts the later reviews down, so the array stays in posting order. */
+ private void removeAt(int index) {
+  for(int i=index;i<reviewCount-1;i++) reviews[i] = reviews[i+1];
+  reviews[--reviewCount] = null;
+ }
+
+ private void saveAll() {
+  if(file == null) return;
+  String[] lines = new String[reviewCount];
+  for(int i=0;i<reviewCount;i++) lines[i] = toLine(reviews[i]);
+  FileStore.writeLines(file, lines);
  }
 
  private void screenComment(Review r) {

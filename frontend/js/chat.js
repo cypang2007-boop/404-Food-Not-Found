@@ -5,7 +5,6 @@
 
 let chat = null; // {groupId, group, lastId, ids:Set, loaded, closed, lastDay, lastSender, lastAt}
 const chatPoller = makePoller(pollChat, 3000);
-const QUICK_REPLIES = ["I'm at the pickup point", "Running 5 min late", "Booked the Grab ✅", "Where are you?", "Can't make it, sorry"];
 
 function activeChatGroupId() { return chat && !chat.closed ? chat.groupId : null; }
 
@@ -27,7 +26,6 @@ function openChat(g) {
  renderMyGroups(); // drop this trip's unread badge right away
  if (window.matchMedia("(min-width: 861px)").matches) $("chat-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
  if (!chat.closed) { $("chat-text").focus({ preventScroll: true }); chatPoller.start(); }
- syncQuickFade();
 }
 function renderChatHead(g) {
  $("chat-title").textContent = g.destinationArea || "Group chat";
@@ -56,7 +54,6 @@ $("chat-panel").addEventListener("keydown", e => {
 function setChatEnabled(on) {
  $("chat-text").disabled = !on;
  $("chat-send").disabled = !on;
- $("chat-quick").querySelectorAll("button").forEach(b => { b.disabled = !on; });
 }
 function showChatState(text, kind) {
  const s = $("chat-state");
@@ -253,26 +250,6 @@ function handleSendError(err, text, opts) {
   say(st, err.message, "error");
  }
 }
-
-// ---------- quick replies: one tap sends ----------
-(function setupQuickReplies() {
- const box = $("chat-quick");
- box.replaceChildren(...QUICK_REPLIES.map(text => {
-  const b = el("button", "chip", text); b.type = "button";
-  b.setAttribute("aria-label", `Send: ${text}`);
-  b.addEventListener("click", () => sendChat(text, { btn: b }));
-  return b;
- }));
- rovingChips(box, "toolbar"); // one tab stop for the whole strip; arrow keys move along it
-})();
-
-// the quick-reply strip fades at the right edge while there are more replies to scroll to
-function syncQuickFade() {
- const q = $("chat-quick");
- q.classList.toggle("more", q.scrollWidth - q.scrollLeft - q.clientWidth > 4);
-}
-$("chat-quick").addEventListener("scroll", syncQuickFade, { passive: true });
-window.addEventListener("resize", syncQuickFade);
 
 // ---------- scroll helper (#37) ----------
 $("chat-jump").addEventListener("click", () => {

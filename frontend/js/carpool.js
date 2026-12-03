@@ -605,7 +605,6 @@ function fillRideForm(v, mark) {
  if (v.returnBy) { $("ride-back-on").checked = true; $("ride-return").dataset.touched = "1"; }
  put("ride-return", v.returnBy ? String(v.returnBy).slice(0, 5) : null, "ride-back time");
  syncRideBack();
- if ($("ride-pickup").value) $("ride-more").open = true;
  refreshChips();
  return filled;
 }
@@ -632,7 +631,6 @@ function resetSheet() {
  setSize(4);
  delete $("ride-return").dataset.touched;
  syncRideBack();
- $("ride-more").open = false;
  $("ride-describe").hidden = true;
  $("ride-describe-toggle").setAttribute("aria-expanded", "false");
  $("ride-describe-result").replaceChildren();
@@ -650,9 +648,22 @@ function openRideSheet(prefill, markPrefilled) {
  refreshTimeBounds();
  fillRideForm(Object.assign({}, prefill || sheetDefaults()), !!markPrefilled);
  if (!sheet.open) { if (typeof sheet.showModal === "function") sheet.showModal(); else sheet.setAttribute("open", ""); }
+ fillPickupFromResidence();
  const first = !$("ride-destination").value ? $("ride-destination") : !$("ride-time").value ? $("ride-time") : $("ride-submit");
  first.focus();
 }
+/** Pickup defaults to your residence from Settings (e.g. KK8) when nothing else filled it. */
+let myResidence = null; // { user, value } cached per signed-in student
+async function fillPickupFromResidence() {
+ const me = currentUser();
+ if (!me || $("ride-pickup").value) return;
+ if (!myResidence || myResidence.user !== me) {
+  try { const s = await api("/auth/settings"); myResidence = { user: me, value: String((s && s.settings && s.settings.residence) || "").trim() }; }
+  catch (e) { return; } // no residence: the field stays empty and optional
+ }
+ if (myResidence.value && !$("ride-pickup").value && sheet.open) $("ride-pickup").value = myResidence.value;
+}
+document.addEventListener("fnf:profile-updated", () => { myResidence = null; });
 function closeRideSheet() { if (sheet.open) sheet.close(); }
 $("start-ride-btn").addEventListener("click", () => openRideSheet(sheetDefaults()));
 $("ride-close").addEventListener("click", closeRideSheet);
@@ -693,10 +704,8 @@ function rideProblem(t) {
  const dp = departureProblem(t.departureDateTime);
  if (dp) return ["ride-time", dp];
  if (!/^\d+$/.test(t.size) || +t.size < 2 || +t.size > 8) return ["ride-size", "Group size is 2 to 8 people, including you."];
- if (t.pickupPoint && (t.pickupPoint.length > 40 || !SAFE_TEXT.test(t.pickupPoint))) {
-  $("ride-more").open = true;
+ if (t.pickupPoint && (t.pickupPoint.length > 40 || !SAFE_TEXT.test(t.pickupPoint)))
   return ["ride-pickup", "Pickup point: up to 40 letters/numbers, e.g. KK8 or Main Gate."];
- }
  return null;
 }
 
@@ -853,8 +862,23 @@ function setHiddenMember(id, hide) {
  const list = hiddenMembers().filter(x => x !== id);
  if (hide) list.push(id);
  store.set(hiddenKey(), list);
+ document.dispatchEvent(new CustomEvent("fnf:people-changed"));
  document.querySelectorAll(".hide-toggle").forEach(b => { if (b.dataset.member === id) setHideLabel(b, hide); });
  if (typeof chatApplyHidden === "function") chatApplyHidden(id, hide);
+}
+/** Reports you sent from this device: shown as "Reported" on the person and listed in Social. */
+const reportedKey = () => "fnf_reported_" + currentUser();
+function reportedPeople() { const v = store.get(reportedKey(), []); return Array.isArray(v) ? v : []; }
+function isReported(id) { return reportedPeople().some(x => x && x.id === id); }
+function markReported(id, groupId, reportId) {
+ const list = reportedPeople().filter(x => x && x.id !== id);
+ list.push({ id, groupId, reportId: reportId || "", at: toLocalInput(nowKL()) }); // Malaysia wall clock, like the server stamps
+ store.set(reportedKey(), list.slice(-50));
+ document.dispatchEvent(new CustomEvent("fnf:people-changed"));
+}
+function personName(id) {
+ const p = window.fnfProfileCache && window.fnfProfileCache[id];
+ return p && p.displayName ? p.displayName : "this student";
 }
 function setHideLabel(btn, hidden) {
  btn.textContent = hidden ? "Show messages" : "Hide messages";
@@ -1022,8 +1046,10 @@ function tripCard(g) {
  card.append(actions);
 
  const details = el("details", "trip-members");
- const sum = el("summary", null, "Members · report or hide");
+ const n = (g.memberUserIds || []).length;
+ const sum = el("summary", null, `Members (${n})`);
  details.append(sum, membersList(g, me, creator, card));
+ if (n <= 1 && isActive(g)) details.append(el("p", "field-hint", "Just you so far. When others join, you can hide their messages or report them here, or by tapping their photo."));
  card.append(details);
  const st = statusLine(); st.classList.add("card-status"); st.dataset.extraClass = "card-status";
  card.append(st);
@@ -1184,13 +1210,14 @@ function membersList(g, me, creator, card) {
   }), el("span", "member-name", name));
   if (id === g.creatorId) li.append(el("span", "member-tag", "organiser"));
   if (id === me) li.append(el("span", "member-tag", "you"));
+ if (id !== me && isReported(id)) li.append(el("span", "member-tag member-tag-reported", "Reported"));
   if (id !== me && isActive(g)) {
    const tools = el("span", "member-tools");
    const hide = smallButton("", () => setHiddenMember(id, !isHiddenMember(id)), "link-btn hide-toggle");
    hide.dataset.member = id;
    setHideLabel(hide, isHiddenMember(id));
    hide.setAttribute("aria-label", "Hide or show this member's messages");
-   tools.append(hide, smallButton("Report", () => openReportForm(card, g.groupId, id, null), "link-btn"));
+   tools.append(hide, smallButton(isReported(id) ? "Report again" : "Report", () => openReportForm(card, g.groupId, id, null), "link-btn"));
    if (creator) tools.append(smallButton("Remove", () => askRemove(card, g, id), "link-btn danger"));
    li.append(tools);
   }
@@ -1235,11 +1262,20 @@ function openReportForm(container, groupId, reportedUserId, messageId) {
  container.querySelectorAll(":scope > .report-form").forEach(n => n.remove());
  const form = el("form", "inline-form report-form");
  const uid = "report-" + Math.random().toString(36).slice(2, 8);
- const label = el("label", null, messageId ? `Report this message from ${reportedUserId}` : `Report ${reportedUserId}`);
+ const who = personName(reportedUserId);
+ const label = el("label", null, messageId ? `Report this message from ${who}` : `Report ${who}`);
  label.htmlFor = uid;
  const reason = el("textarea"); reason.id = uid; reason.maxLength = 300; reason.required = true;
  reason.placeholder = "What happened? (3–300 characters)";
- label.append(reason);
+ // one tap fills a common reason; the student can still add details
+ const quick = el("div", "chips report-reasons");
+ quick.setAttribute("role", "group"); quick.setAttribute("aria-label", "Common reasons");
+ ["Didn't show up", "Rude or made me feel unsafe", "Spam or scam", "Asked for more money", "Unsafe driving"].forEach(t => {
+  const c = el("button", "chip", t); c.type = "button";
+  c.addEventListener("click", () => { reason.value = reason.value.trim() ? `${t}. ${reason.value.trim()}`.slice(0, 300) : t; reason.focus(); });
+  quick.append(c);
+ });
+ label.append(quick, reason);
  const send = el("button", "button small", "Send report"); send.type = "submit";
  const cancel = smallButton("Cancel", () => form.remove(), "button small quiet");
  const st = statusLine();
@@ -1254,7 +1290,8 @@ function openReportForm(container, groupId, reportedUserId, messageId) {
    if (messageId) body.messageId = messageId;
    try {
     const r = await api(`/carpools/${encodeURIComponent(groupId)}/report`, { method: "POST", body });
-    form.replaceChildren(el("p", "status status-ok", `Thanks — the team will look at it${r && r.reportId ? ` (report ${r.reportId})` : ""}. You can also hide their messages.`));
+    markReported(reportedUserId, groupId, r && r.reportId);
+    form.replaceChildren(el("p", "status status-ok", `Thanks. The admins will look at it${r && r.reportId ? ` (report ${r.reportId})` : ""}. Only they see who reported. You can also hide ${who}'s messages; your list is in Social → Hidden & reported.`));
     setTimeout(() => form.remove(), 8000);
    } catch (err) { say(st, err.message, "error"); }
   });

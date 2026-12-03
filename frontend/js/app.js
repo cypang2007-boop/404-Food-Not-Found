@@ -317,7 +317,34 @@ function restaurantCard(r, isAlternative) {
  return card;
 }
 
-// ---------- Internal Reviews Drawer (GET/POST /api/restaurants/{id}/reviews) ----------
+// ---------- Student reviews (GET/POST/DELETE /api/restaurants/{id}/reviews) ----------
+// One review per student per place: posting again updates yours. Quick tags are stored at the start of the
+// comment as "Good value · Big portions — note"; photos and one short video are uploaded first and their
+// file names kept in photoReference ("rev_a.jpg,rev_b.mp4").
+const REVIEW_WORDS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
+const REVIEW_TAGS = ["Tasty", "Good value", "Big portions", "Fast service", "Friendly staff", "Good for groups", "Long wait", "Pricey"];
+const REVIEW_MAX_PHOTOS = 4, REVIEW_PHOTO_MB = 5, REVIEW_VIDEO_MB = 20, REVIEW_VIDEO_SECONDS = 30;
+const MEDIA_NAME = /^rev_[a-z0-9_]{1,80}\.(jpg|jpeg|png|gif|webp|mp4|webm)$/i;
+const isVideoName = name => /\.(mp4|webm)$/i.test(name);
+
+function splitReviewComment(comment) {
+ const text = String(comment || "").trim();
+ const cut = text.indexOf(" — ");
+ const head = cut >= 0 ? text.slice(0, cut) : text;
+ const parts = head.split(" · ").map(s => s.trim());
+ if (head && parts.every(p => REVIEW_TAGS.includes(p))) return { tags: parts, note: cut >= 0 ? text.slice(cut + 3).trim() : "" };
+ return { tags: [], note: text };
+}
+function joinReviewComment(tags, note) {
+ const t = tags.join(" · "), n = String(note || "").trim();
+ return t && n ? `${t} — ${n}` : (t || n || null);
+}
+function reviewMedia(rv) {
+ return String((rv && rv.photoReference) || "").split(",").map(s => s.trim()).filter(s => MEDIA_NAME.test(s));
+}
+const mediaUrl = name => API + "/review-photos/" + encodeURIComponent(name);
+function starString(n) { const k = Math.max(0, Math.min(5, Math.round(Number(n) || 0))); return "★".repeat(k) + "☆".repeat(5 - k); }
+
 async function toggleReviewsDrawer(r, card) {
  const existing = card.querySelector(".reviews-drawer");
  if (existing) { existing.remove(); return; }
@@ -325,76 +352,284 @@ async function toggleReviewsDrawer(r, card) {
  const drawer = el("section", "reviews-drawer");
  drawer.setAttribute("aria-label", `Student reviews for ${r.name || rid}`);
  const head = el("div", "reviews-head");
- head.append(el("strong", null, "Student reviews"), el("span", "muted", "Internal ratings (separate from external ratings)"));
- drawer.append(head);
-
+ head.append(el("h3", null, "Student reviews"), el("p", "muted", "From UM students on this app. Separate from Google ratings."));
  const listBox = el("div", "reviews-list");
  listBox.append(el("p", "muted", "Loading reviews…"));
- drawer.append(listBox);
+ drawer.append(head, el("div", "reviews-summary"), el("div", "reviews-mine"), listBox);
+ card.append(drawer);
+ await refreshReviews(r, drawer);
+}
 
+async function refreshReviews(r, drawer, showAll) {
+ const rid = r.id || r.restaurantId;
+ const summary = drawer.querySelector(".reviews-summary"), mineBox = drawer.querySelector(".reviews-mine"), listBox = drawer.querySelector(".reviews-list");
+ let list;
+ try {
+  const items = await api(`/restaurants/${encodeURIComponent(rid)}/reviews`);
+  list = (Array.isArray(items) ? items : []).slice().sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+ } catch (err) {
+  listBox.replaceChildren(el("p", "status status-error", `Couldn't load reviews: ${err.message}`));
+  return;
+ }
+ const me = currentUser();
+ const myReview = me ? list.find(x => x.userId === me) : null;
+ const others = list.filter(x => x !== myReview);
+ if (typeof warmDisplayNameCache === "function") {
+  try { await warmDisplayNameCache(list.map(x => x.userId)); } catch (e) { /* names fall back to "UM student" */ }
+ }
+
+ // summary: the average and how the stars spread
+ summary.replaceChildren();
+ if (list.length) {
+  const avg = list.reduce((s, x) => s + Number(x.starRating || 0), 0) / list.length;
+  const big = el("div", "reviews-score");
+  const st = el("span", "review-stars", starString(avg));
+  st.setAttribute("aria-label", `${avg.toFixed(1)} out of 5`);
+  big.append(el("strong", null, avg.toFixed(1)), st, el("span", "muted", `${list.length} ${list.length === 1 ? "review" : "reviews"}`));
+  const bars = el("div", "reviews-bars");
+  for (let s = 5; s >= 1; s--) {
+   const n = list.filter(x => Number(x.starRating) === s).length;
+   const row = el("div", "reviews-bar");
+   const track = el("span", "reviews-bar-track"), fill = el("span", "reviews-bar-fill");
+   fill.style.width = `${Math.round(n / list.length * 100)}%`;
+   track.append(fill);
+   row.append(el("span", null, `${s}★`), track, el("span", "muted", String(n)));
+   row.setAttribute("aria-label", `${s} stars: ${n}`);
+   bars.append(row);
+  }
+  summary.append(big, bars);
+ }
+
+ // your part: sign in / your review with Edit and Delete / the form
+ mineBox.replaceChildren();
+ if (!me) {
+  mineBox.append(el("p", "muted", list.length ? "Been here? Add your rating, photos or a short video." : "No reviews yet. Been here? Be the first to rate it."),
+   smallButton("Sign in to review", () => openAuthPanel(), "button small outline"));
+ } else if (myReview) {
+  mineBox.append(reviewItem(myReview, true, () => openReviewForm(r, drawer, myReview), () => deleteMyReview(r, drawer)));
+ } else {
+  openReviewForm(r, drawer, null);
+ }
+
+ // everyone else, newest first
+ listBox.replaceChildren();
+ if (!others.length) return;
+ const shown = showAll ? others : others.slice(0, 4);
+ shown.forEach(rv => listBox.append(reviewItem(rv, false)));
+ if (others.length > shown.length) listBox.append(smallButton(`Show all ${others.length} reviews`, () => refreshReviews(r, drawer, true), "link-btn"));
+}
+
+function reviewItem(rv, isMine, onEdit, onDelete) {
+ const item = el("article", "review-item" + (isMine ? " review-mine" : ""));
+ const profile = window.fnfProfileCache && window.fnfProfileCache[rv.userId];
+ const name = profile ? profile.displayName : "UM student";
+ const who = el("div", "review-who");
+ const avatar = typeof profileAvatarButton === "function" && /^\d{8}$/.test(String(rv.userId))
+  ? profileAvatarButton(rv.userId, { me: isMine, displayName: name, buttonClass: "review-avatar" }) : el("span", "avatar review-avatar", "UM");
+ const nameLine = el("div", "review-name-line");
+ nameLine.append(el("strong", "review-name", name));
+ if (isMine) nameLine.append(el("span", "member-tag", "you"));
+ const meta = el("div", "review-meta");
+ const stars = el("span", "review-stars", starString(rv.starRating));
+ stars.setAttribute("aria-label", `${rv.starRating} out of 5, ${REVIEW_WORDS[rv.starRating] || ""}`);
+ meta.append(stars, el("span", "muted", REVIEW_WORDS[rv.starRating] || ""), el("span", "muted", rv.timestamp ? "· " + friendlyDateTime(rv.timestamp) : ""));
+ const text = el("div", "review-body");
+ text.append(nameLine, meta);
+ who.append(avatar, text);
+ item.append(who);
+
+ const parts = splitReviewComment(rv.comment);
+ if (parts.tags.length) {
+  const tags = el("div", "review-tags");
+  parts.tags.forEach(t => tags.append(el("span", "review-tag", t)));
+  item.append(tags);
+ }
+ if (parts.note) item.append(el("p", "review-comment", parts.note));
+ const media = reviewMedia(rv);
+ if (media.length) item.append(mediaStrip(media, name));
+ if (isMine) {
+  const tools = el("div", "review-tools");
+  tools.append(smallButton("Edit", onEdit, "link-btn"), smallButton("Delete", onDelete, "link-btn danger"));
+  item.append(tools);
+ }
+ return item;
+}
+
+function mediaStrip(names, who) {
+ const strip = el("div", "review-media");
+ names.forEach((n, i) => {
+  if (isVideoName(n)) {
+   const v = el("video", "review-video");
+   v.src = mediaUrl(n); v.controls = true; v.preload = "metadata"; v.playsInline = true;
+   v.setAttribute("aria-label", `Video from ${who}`);
+   strip.append(v);
+  } else {
+   const a = el("a", "review-photo");
+   a.href = mediaUrl(n); a.target = "_blank"; a.rel = "noopener";
+   const img = el("img"); img.src = mediaUrl(n); img.alt = `Photo ${i + 1} from ${who}`; img.loading = "lazy";
+   img.onerror = () => a.remove();
+   a.append(img);
+   strip.append(a);
+  }
+ });
+ return strip;
+}
+
+/** Reads a video's length in the browser (the server only checks size and type). */
+function videoSeconds(file) {
+ return new Promise(resolve => {
+  const v = document.createElement("video");
+  const url = URL.createObjectURL(file);
+  const done = s => { URL.revokeObjectURL(url); resolve(s); };
+  v.preload = "metadata";
+  v.onloadedmetadata = () => done(v.duration);
+  v.onerror = () => done(NaN);
+  v.src = url;
+ });
+}
+
+function openReviewForm(r, drawer, current) {
+ const rid = r.id || r.restaurantId;
+ const box = drawer.querySelector(".reviews-mine");
+ const uid = "rv-" + Math.random().toString(36).slice(2, 8);
+ const parts = splitReviewComment(current && current.comment);
+ let kept = current ? reviewMedia(current) : [];   // already uploaded
+ let added = [];                                   // new File objects, uploaded on submit
  const form = el("form", "review-write-form");
  form.noValidate = true;
- const row = el("div", "review-write-row");
- const ratingSel = el("select");
- ratingSel.setAttribute("aria-label", "Star rating");
- [[5, "★★★★★ (5)"], [4, "★★★★☆ (4)"], [3, "★★★☆☆ (3)"], [2, "★★☆☆☆ (2)"], [1, "★☆☆☆☆ (1)"]].forEach(([val, lbl]) => {
-  const o = el("option", null, lbl); o.value = String(val);
-  ratingSel.append(o);
+ const me = currentUser();
+ const meProfile = window.fnfProfileCache && window.fnfProfileCache[me];
+ const who = el("div", "review-who");
+ who.append(typeof profileAvatarButton === "function" ? profileAvatarButton(me, { me: true, displayName: meProfile && meProfile.displayName, buttonClass: "review-avatar" }) : el("span"),
+  el("p", "review-form-title", current ? "Update your review" : `Rate it${meProfile ? ", " + meProfile.displayName : ""}`));
+ form.append(who);
+
+ const stars = el("fieldset", "star-picker");
+ stars.append(el("legend", "sr-only", "Your rating"));
+ const word = el("span", "star-word muted", current ? REVIEW_WORDS[current.starRating] : "Tap a star");
+ for (let s = 1; s <= 5; s++) {
+  const id = `${uid}-s${s}`;
+  const input = el("input"); input.type = "radio"; input.name = `${uid}-stars`; input.value = String(s); input.id = id;
+  if (current && Number(current.starRating) === s) input.checked = true;
+  const label = el("label", null, "★"); label.htmlFor = id; label.title = `${s} – ${REVIEW_WORDS[s]}`;
+  label.append(el("span", "sr-only", ` ${s} star${s > 1 ? "s" : ""}, ${REVIEW_WORDS[s]}`));
+  input.addEventListener("change", () => { word.textContent = REVIEW_WORDS[s]; say(status, ""); });
+  stars.append(input, label);
+ }
+ stars.append(word);
+
+ const tagBox = el("div", "review-tag-picker");
+ tagBox.setAttribute("role", "group"); tagBox.setAttribute("aria-label", "Quick tags (optional)");
+ REVIEW_TAGS.forEach(t => {
+  const b = el("button", "chip", t); b.type = "button";
+  b.setAttribute("aria-pressed", String(parts.tags.includes(t)));
+  b.addEventListener("click", () => b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true")));
+  tagBox.append(b);
  });
- const commentInput = el("input");
- commentInput.placeholder = "Optional short note (e.g. fast service, generous portion)…";
- commentInput.maxLength = 500;
- const submitBtn = el("button", "button small", "Post review");
- submitBtn.type = "submit";
- row.append(ratingSel, commentInput, submitBtn);
- const formStatus = statusLine();
- form.append(row, formStatus);
+
+ const note = el("textarea");
+ note.rows = 2; note.maxLength = 300; note.value = parts.note;
+ note.placeholder = "What should others order? Anything to know before going? (optional)";
+ note.setAttribute("aria-label", "Your note (optional)");
+
+ // photos and one short video
+ const mediaRow = el("div", "review-media-pick");
+ const file = el("input"); file.type = "file"; file.multiple = true; file.id = `${uid}-media`;
+ file.accept = "image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm";
+ file.className = "sr-only";
+ const pick = el("label", "button small outline review-add-media", "Add photos or a video");
+ pick.htmlFor = file.id;
+ const previews = el("div", "review-media review-media-edit");
+ const mediaHint = el("p", "field-hint", `Up to ${REVIEW_MAX_PHOTOS} photos (${REVIEW_PHOTO_MB} MB each) and 1 video (${REVIEW_VIDEO_SECONDS} s, ${REVIEW_VIDEO_MB} MB).`);
+ mediaRow.append(file, pick, mediaHint, previews);
+ const countPhotos = () => kept.filter(n => !isVideoName(n)).length + added.filter(f => !f.type.startsWith("video/")).length;
+ const countVideos = () => kept.filter(isVideoName).length + added.filter(f => f.type.startsWith("video/")).length;
+ function paintPreviews() {
+  previews.replaceChildren();
+  const tile = (node, onRemove, label) => {
+   const t = el("div", "review-media-tile");
+   const x = el("button", "review-media-remove", "×"); x.type = "button";
+   x.setAttribute("aria-label", `Remove ${label}`);
+   x.addEventListener("click", onRemove);
+   t.append(node, x);
+   previews.append(t);
+  };
+  kept.forEach(n => {
+   const node = isVideoName(n) ? Object.assign(el("video"), { src: mediaUrl(n), muted: true, preload: "metadata" }) : Object.assign(el("img"), { src: mediaUrl(n), alt: "" });
+   tile(node, () => { kept = kept.filter(x => x !== n); paintPreviews(); }, isVideoName(n) ? "video" : "photo");
+  });
+  added.forEach(f => {
+   const url = URL.createObjectURL(f);
+   const node = f.type.startsWith("video/") ? Object.assign(el("video"), { src: url, muted: true, preload: "metadata" }) : Object.assign(el("img"), { src: url, alt: "" });
+   tile(node, () => { added = added.filter(x => x !== f); paintPreviews(); }, f.type.startsWith("video/") ? "video" : "photo");
+  });
+ }
+ file.addEventListener("change", async () => {
+  const problems = [];
+  for (const f of [...file.files]) {
+   const video = f.type === "video/mp4" || f.type === "video/webm";
+   const photo = /^image\/(jpeg|png|webp|gif)$/.test(f.type);
+   if (!video && !photo) { problems.push(`${f.name}: only photos (jpg, png, webp, gif) or mp4/webm videos`); continue; }
+   if (photo && f.size > REVIEW_PHOTO_MB * 1048576) { problems.push(`${f.name}: photos must be under ${REVIEW_PHOTO_MB} MB`); continue; }
+   if (photo && countPhotos() >= REVIEW_MAX_PHOTOS) { problems.push(`Up to ${REVIEW_MAX_PHOTOS} photos per review`); continue; }
+   if (video && countVideos() >= 1) { problems.push("One video per review"); continue; }
+   if (video && f.size > REVIEW_VIDEO_MB * 1048576) { problems.push(`${f.name}: videos must be under ${REVIEW_VIDEO_MB} MB`); continue; }
+   if (video) {
+    const secs = await videoSeconds(f);
+    if (!(secs <= REVIEW_VIDEO_SECONDS + 0.5)) { problems.push(`${f.name}: keep videos to ${REVIEW_VIDEO_SECONDS} seconds`); continue; }
+   }
+   added.push(f);
+  }
+  file.value = "";
+  paintPreviews();
+  say(status, problems.length ? [...new Set(problems)].join(". ") + "." : "", problems.length ? "error" : undefined);
+ });
+ paintPreviews();
+
+ const actions = el("div", "review-form-actions");
+ const submit = el("button", "button small", current ? "Save changes" : "Post review"); submit.type = "submit";
+ actions.append(submit);
+ if (current) actions.append(smallButton("Cancel", () => refreshReviews(r, drawer), "button small quiet"));
+ const status = statusLine();
+ form.append(stars, tagBox, note, mediaRow, actions, status);
 
  form.addEventListener("submit", e => {
   e.preventDefault();
-  if (!requireSignIn(formStatus, "post a review")) return;
-  withBusy(submitBtn, "Posting…", async () => {
+  const picked = form.querySelector(`input[name="${uid}-stars"]:checked`);
+  if (!picked) { say(status, "Tap a star to rate it first.", "error"); stars.querySelector("input").focus(); return; }
+  if (!requireSignIn(status, "post a review")) return;
+  const tags = [...tagBox.querySelectorAll('[aria-pressed="true"]')].map(b => b.textContent);
+  withBusy(submit, added.length ? "Uploading…" : "Saving…", async () => {
    try {
+    const names = kept.slice();
+    for (const f of added) {
+     const fd = new FormData(); fd.append("file", f);
+     const up = await api(`/restaurants/${encodeURIComponent(rid)}/reviews/photo`, { method: "POST", body: fd });
+     if (up && up.photoReference) names.push(up.photoReference);
+    }
+    added = [];
+    // "" (not null) when everything was removed, so an edit can clear the media
     await api(`/restaurants/${encodeURIComponent(rid)}/reviews`, {
-     method: "POST",
-     body: { starRating: Number(ratingSel.value), comment: commentInput.value.trim() || null }
+     method: "POST", body: { starRating: Number(picked.value), comment: joinReviewComment(tags, note.value), photoReference: names.join(",") || (current ? "" : null) }
     });
-    commentInput.value = "";
-    say(formStatus, "Review saved.", "ok");
-    await refreshReviewsList(rid, listBox);
-   } catch (err) {
-    say(formStatus, err.message, "error");
-   }
+    await refreshReviews(r, drawer);
+    say(drawer.querySelector(".reviews-mine").appendChild(statusLine()), current ? "Review updated." : "Thanks! Your review is posted.", "ok");
+   } catch (err) { say(status, err.message, "error"); }
   });
  });
- drawer.append(form);
- card.append(drawer);
- await refreshReviewsList(rid, listBox);
+ box.replaceChildren(form);
 }
 
-async function refreshReviewsList(rid, listBox) {
- try {
-  const items = await api(`/restaurants/${encodeURIComponent(rid)}/reviews`);
-  const list = Array.isArray(items) ? items : [];
-  listBox.replaceChildren();
-  if (list.length === 0) {
-   listBox.append(el("p", "muted", "No internal student reviews yet — be the first to rate it."));
-   return;
-  }
-  const avg = list.reduce((s, x) => s + Number(x.starRating || 0), 0) / list.length;
-  listBox.append(el("p", "reviews-avg", `Internal average: ★ ${avg.toFixed(1)} / 5 (${list.length} ${list.length === 1 ? "review" : "reviews"})`));
-  list.slice(0, 6).forEach(rv => {
-   const item = el("div", "review-item");
-   const stars = "★".repeat(Math.max(1, Math.min(5, Number(rv.starRating || 0))));
-   const top = el("div", "review-item-top");
-   top.append(el("span", "review-stars", stars), el("span", "muted", rv.timestamp ? friendlyDateTime(rv.timestamp) : ""));
-   item.append(top);
-   if (rv.comment) item.append(el("p", "review-comment", rv.comment));
-   listBox.append(item);
-  });
- } catch (err) {
-  listBox.replaceChildren(el("p", "status status-error", `Couldn't load reviews: ${err.message}`));
- }
+function deleteMyReview(r, drawer) {
+ const rid = r.id || r.restaurantId;
+ const box = drawer.querySelector(".reviews-mine");
+ confirmRow(box, "Delete your review of this place?", "Yes, delete", async row => {
+  try {
+   await api(`/restaurants/${encodeURIComponent(rid)}/reviews/mine`, { method: "DELETE" });
+   row.remove();
+   await refreshReviews(r, drawer);
+  } catch (err) { row.remove(); say(box.appendChild(statusLine()), err.message, "error"); }
+ });
 }
 
 // ---------- Module 3: Review Intelligence (P1) ----------

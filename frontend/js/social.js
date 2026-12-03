@@ -54,6 +54,7 @@ async function loadSocial() {
       nearby: []
     };
     renderSocialHighlights();
+    renderHiddenPeople();
     say($("social-status"), "");
     if (!nearbySharingMode) {
       const locationMessage = nearbyLocationMessage || (nearbyManuallyStopped
@@ -399,6 +400,39 @@ function openSocialProfile(studentId, trigger) {
   });
 }
 
+/** Social → Hidden & reported: kept on this device per student (see carpool.js hiddenMembers / reportedPeople). */
+async function renderHiddenPeople() {
+  const box = $("social-hidden");
+  if (!box || !currentUser()) return;
+  const hidden = hiddenMembers(), reported = reportedPeople();
+  const ids = [...new Set(hidden.concat(reported.map(x => x.id)))];
+  if (!ids.length) {
+    box.replaceChildren(el("p", "list-empty", "Nobody here. In a ride, tap someone's photo or open Members on your trip to hide their messages or report them."));
+    return;
+  }
+  if (typeof warmDisplayNameCache === "function") { try { await warmDisplayNameCache(ids); } catch (e) { /* fall back to "UM student" */ } }
+  box.replaceChildren(...ids.map(id => {
+    const row = el("div", "people-row");
+    const name = personName(id) === "this student" ? "UM student" : personName(id);
+    const info = el("div", "people-info");
+    info.append(el("strong", null, name));
+    const tags = el("div", "people-tags");
+    if (hidden.includes(id)) tags.append(el("span", "member-tag", "Messages hidden"));
+    const rep = reported.find(x => x.id === id);
+    if (rep) tags.append(el("span", "member-tag member-tag-reported", "Reported" + (rep.at ? " · " + friendlyDateTime(rep.at) : "")));
+    info.append(tags);
+    row.append(profileAvatarButton(id, { displayName: name }), info);
+    if (hidden.includes(id)) {
+      const show = el("button", "button small outline", "Show messages again");
+      show.type = "button";
+      show.addEventListener("click", () => setHiddenMember(id, false));
+      row.append(show);
+    }
+    return row;
+  }));
+}
+document.addEventListener("fnf:people-changed", () => renderHiddenPeople());
+
 function profileDetail(label, value) {
   const row = el("div", "social-profile-detail");
   row.append(el("dt", null, label), el("dd", null, value));
@@ -411,6 +445,22 @@ function renderProfileActions(profile) {
   const id = profile.studentId;
   const state = profile.connectionStatus;
   if (profile.activeGroupId) addOpenRideChatAction(box, profile.activeGroupId, true);
+  // someone on a ride with you: hide their messages or report them right from their profile
+  if (profile.activeGroupId && id !== currentUser()) {
+    const hide = el("button", "button outline hide-toggle", "");
+    hide.type = "button";
+    hide.dataset.member = id;
+    setHideLabel(hide, isHiddenMember(id));
+    hide.addEventListener("click", () => setHiddenMember(id, !isHiddenMember(id)));
+    const report = el("button", "button outline danger", isReported(id) ? "Report again" : "Report");
+    report.type = "button";
+    report.addEventListener("click", () => {
+      let spot = $("social-profile-report");
+      if (!spot) { spot = el("div"); spot.id = "social-profile-report"; box.before(spot); }
+      openReportForm(spot, profile.activeGroupId, id, null);
+    });
+    box.append(hide, report);
+  }
   if (state === "INCOMING") {
     addProfileAction(box, "Accept friend request", () => api(`/social/friend-requests/${encodeURIComponent(id)}/accept`, { method: "POST", body: {} }), id);
     addProfileAction(box, "Decline", () => api(`/social/friend-requests/${encodeURIComponent(id)}`, { method: "DELETE" }), id, "danger");

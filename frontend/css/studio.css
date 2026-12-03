@@ -954,3 +954,88 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .name-search{position:relative;margin:var(--s3) 0 var(--s2)}
 .name-search-icon{position:absolute;left:14px;top:50%;width:18px;height:18px;transform:translateY(-50%);color:var(--bronze-700);pointer-events:none}
 .name-search input{width:100%;min-height:48px;padding-left:42px;border-radius:var(--r-pill);font-size:var(--t-base)}
+
+/* ---------- Student reviews: summary, people, tap-to-rate, tags, photos and video ---------- */
+.restaurant-card .reviews-drawer{grid-column:1/-1}
+.reviews-drawer{display:grid;gap:var(--s3);margin-top:var(--s3);padding:var(--s4) 0 0;border-top:1px dashed var(--line-strong)}
+.reviews-head h3{margin:0;font-size:var(--t-md)}
+.reviews-head p{margin:2px 0 0;font-size:var(--t-sm)}
+.reviews-summary:empty,.reviews-list:empty{display:none}
+.reviews-summary{display:grid;grid-template-columns:auto minmax(0,280px);justify-content:start;column-gap:var(--s5,32px);row-gap:var(--s3);align-items:center}
+.reviews-score{display:grid;justify-items:start;gap:2px}
+.reviews-score strong{font-size:2.25rem;line-height:1;font-variant-numeric:tabular-nums}
+.reviews-score .muted{font-size:var(--t-sm)}
+.review-stars{color:var(--bronze-500);letter-spacing:1px}
+.reviews-bars{display:grid;gap:3px;font-size:var(--t-xs);font-variant-numeric:tabular-nums}
+.reviews-bar{display:grid;grid-template-columns:24px 1fr 20px;gap:8px;align-items:center}
+.reviews-bar-track{height:6px;border-radius:var(--r-pill);background:var(--line);overflow:hidden}
+.reviews-bar-fill{display:block;height:100%;background:var(--bronze-500);border-radius:inherit}
+.reviews-mine{display:grid;gap:var(--s2);justify-items:start}
+.reviews-list{display:grid;gap:var(--s2)}
+.review-item{display:grid;gap:8px;width:100%;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-input);background:var(--surface)}
+.review-item.review-mine{border-color:var(--bronze-300);background:color-mix(in srgb,var(--bronze-100) 45%,var(--surface))}
+.review-who{display:flex;gap:10px;align-items:center}
+.review-avatar .avatar,.review-who>.avatar{width:36px;height:36px}
+.review-body{display:grid;gap:1px;min-width:0}
+.review-name-line{display:flex;gap:6px;align-items:center}
+.review-name{font-size:var(--t-sm)}
+.review-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--t-xs)}
+.review-comment{margin:0;font-size:var(--t-sm);line-height:1.5;overflow-wrap:anywhere}
+.review-tags{display:flex;flex-wrap:wrap;gap:6px}
+.review-tag{font-size:var(--t-xs);font-weight:600;padding:2px 10px;border-radius:var(--r-pill);background:var(--paper);border:1px solid var(--line);color:var(--ink-2)}
+.review-tools{display:flex;gap:var(--s3)}
+.review-media{display:flex;flex-wrap:wrap;gap:8px}
+.review-photo,.review-media-tile{position:relative;display:block;width:88px;height:88px;border-radius:10px;overflow:hidden;background:var(--paper);border:1px solid var(--line)}
+.review-photo img,.review-media-tile img,.review-media-tile video{width:100%;height:100%;object-fit:cover;display:block}
+.review-video{width:min(100%,280px);max-height:200px;border-radius:10px;background:#000}
+.review-media-remove{position:absolute;top:4px;right:4px;width:24px;height:24px;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(20,16,12,.72);color:#fff;font-size:16px;line-height:1;cursor:pointer}
+.review-write-form{display:grid;gap:var(--s3);width:100%;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-input);background:var(--surface)}
+.review-form-title{margin:0;font-weight:700}
+.star-picker{display:flex;align-items:center;gap:2px;margin:0;padding:0;border:0}
+.star-picker input{position:absolute;opacity:0;width:1px;height:1px}
+.star-picker label{font-size:30px;line-height:1;padding:2px 3px;color:var(--line-strong);cursor:pointer;transition:transform .12s ease,color .12s ease}
+.star-picker label:hover{transform:scale(1.12)}
+.star-picker input:focus-visible+label{outline:2px solid var(--bronze-500);outline-offset:2px;border-radius:6px}
+.star-picker:has(input:nth-of-type(1):checked) label:nth-of-type(-n+1),
+.star-picker:has(input:nth-of-type(2):checked) label:nth-of-type(-n+2),
+.star-picker:has(input:nth-of-type(3):checked) label:nth-of-type(-n+3),
+.star-picker:has(input:nth-of-type(4):checked) label:nth-of-type(-n+4),
+.star-picker:has(input:nth-of-type(5):checked) label:nth-of-type(-n+5),
+.star-picker label:hover,.star-picker label:has(~ label:hover){color:var(--bronze-500)}
+:root[data-theme="dark"] .star-picker:has(input:nth-of-type(1):checked) label:nth-of-type(-n+1),:root[data-theme="dark"] .star-picker:has(input:nth-of-type(2):checked) label:nth-of-type(-n+2),:root[data-theme="dark"] .star-picker:has(input:nth-of-type(3):checked) label:nth-of-type(-n+3),:root[data-theme="dark"] .star-picker:has(input:nth-of-type(4):checked) label:nth-of-type(-n+4),:root[data-theme="dark"] .star-picker:has(input:nth-of-type(5):checked) label:nth-of-type(-n+5){color:var(--bronze-500)}
+.star-word{margin-left:var(--s2);font-size:var(--t-sm);font-weight:600}
+.review-tag-picker{display:flex;flex-wrap:wrap;gap:6px}
+.review-tag-picker .chip{min-height:32px;font-size:var(--t-xs)}
+.review-write-form textarea{width:100%;resize:vertical}
+.review-media-pick{display:grid;gap:6px;justify-items:start}
+.review-media-pick .field-hint{margin:0}
+.review-add-media{cursor:pointer}
+.review-media-pick input:focus-visible+.review-add-media{outline:2px solid var(--bronze-500);outline-offset:2px}
+.review-form-actions{display:flex;gap:var(--s2)}
+@media (max-width:560px){.reviews-summary{grid-template-columns:1fr}}
+
+/* ---------- Report / hide: reasons, "Reported" tag, Social → Hidden & reported ---------- */
+.report-reasons{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.report-reasons .chip{min-height:30px;font-size:var(--t-xs)}
+.member-tag-reported{background:color-mix(in srgb,#c0392b 12%,var(--surface));color:#9b2c1f}
+:root[data-theme="dark"] .member-tag-reported{color:#f0a196}
+.people-list{display:grid;gap:var(--s2)}
+.people-row{display:flex;align-items:center;gap:var(--s3);padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-input);background:var(--surface)}
+.people-info{display:grid;gap:4px;flex:1;min-width:0}
+.people-tags{display:flex;flex-wrap:wrap;gap:6px}
+#social-profile-report .report-form{margin:0 0 var(--s3)}
+
+/* account menu: four buttons, one size, one gap */
+.me-menu{align-content:start}
+.me-menu .me-menu-links{display:grid;grid-auto-rows:44px;align-content:start;gap:8px;margin:var(--s2) 0 0}
+.me-menu .me-menu-links .button{width:100%;min-height:44px;height:44px;margin:0;padding:0 16px;font-size:var(--t-sm);font-weight:600}
+/* phones: the desktop "left:240px" beside the sidebar squeezed the menu to a sliver */
+@media (max-width:650px){.me-menu,.me-menu.near-collapsed{left:var(--s4);right:var(--s4);width:auto}}
+
+/* profile popup: actions as an even grid of same-size buttons */
+#social-profile-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;justify-content:stretch}
+#social-profile-actions .button{width:100%;min-height:44px;margin:0;padding:8px 12px;font-size:var(--t-sm);font-weight:600}
+/* review avatars: pastel circles keep dark initials in both themes; empty stars visible in dark */
+.review-who .avatar{color:#2A241E}
+:root[data-theme="dark"] .star-picker label{color:#5c5248}
+:root[data-theme="dark"] .star-picker label:hover,:root[data-theme="dark"] .star-picker label:has(~ label:hover){color:var(--bronze-500)}

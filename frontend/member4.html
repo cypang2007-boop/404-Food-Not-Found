@@ -6,7 +6,7 @@
  <meta name="description" content="Food and shared rides for Universiti Malaya students.">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-13">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-19">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -85,11 +85,11 @@
        <p class="me-menu-who">Signed in as <strong id="me-menu-id" class="board-font"></strong></p>
        <p class="me-menu-note">UM student ID, checked with a code sent to your siswamail.</p>
        <div class="me-menu-links">
-        <button id="settings-btn" class="button small outline" type="button">Settings</button>
-        <button id="change-pin-btn" class="button small outline" type="button">Change PIN</button>
+        <button id="settings-btn" class="button outline" type="button">Settings</button>
+        <button id="change-pin-btn" class="button outline" type="button">Change PIN</button>
+        <button id="account-delete-btn" class="button danger account-delete-action" type="button">Delete account</button>
+        <button id="signout-btn" class="button signout-action" type="button">Sign out</button>
        </div>
-       <button id="account-delete-btn" class="button danger account-delete-action" type="button">Delete account</button>
-       <button id="signout-btn" class="button signout-action" type="button">Sign out</button>
       </div>
      </div>
     </div>
@@ -153,7 +153,6 @@
       <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-labelledby="chat-title" tabindex="0"></div>
       <button id="chat-jump" class="chip chat-jump" type="button" hidden>New messages ↓</button>
       <div class="chat-foot">
-       <div id="chat-quick" class="quick" role="toolbar" aria-label="Quick replies. Tap to send"></div>
        <form id="chat-form" class="chat-form">
         <label for="chat-text" class="sr-only">Message</label>
         <input id="chat-text" placeholder="Message the group…" maxlength="500" autocomplete="off" required>
@@ -375,6 +374,10 @@
      <div class="social-section-head"><div><h2 id="social-suggestions-title">Ride connections</h2><p>Students from shared rides. Keep ride chat in the group.</p></div></div>
      <div id="social-suggestions" class="cards social-feed"></div>
     </section>
+    <section class="social-section" aria-labelledby="social-hidden-title">
+     <div class="social-section-head"><div><h2 id="social-hidden-title">Hidden &amp; reported</h2><p>People whose ride-chat messages you hid, and people you reported. Only you see this list.</p></div></div>
+     <div id="social-hidden" class="people-list"></div>
+    </section>
     <section class="social-section social-discovery panel" aria-labelledby="social-discovery-title">
      <div class="social-section-head"><div><h2 id="social-discovery-title">Nearby</h2><p>Meet students who have chosen to share their approximate location.</p></div></div>
      <p>Off until you turn it on. When you share, the server keeps only a rough area of about 500 m, never your exact coordinates, and other students see just "About 1 km away". Sharing pauses when you leave Social or hide this tab, and your presence disappears after 10 minutes without an update.</p>
@@ -497,6 +500,11 @@
      <input id="ride-restaurant-id" type="hidden">
      <p id="ride-dropoff-note" class="hint ride-dropoff-note" hidden></p>
 
+     <label for="ride-pickup">Pickup point
+      <input id="ride-pickup" list="pickup-list" maxlength="40" autocomplete="off" placeholder="e.g. KK8, Main Gate" aria-describedby="ride-pickup-hint">
+     </label>
+     <p id="ride-pickup-hint" class="field-hint">Where everyone meets on campus. Filled in from your residence in Settings, so change it if you're meeting somewhere else.</p>
+
      <div class="time-block" role="group" aria-labelledby="ride-time-label">
       <span id="ride-time-label" class="field-label">Leaving</span>
       <div id="ride-time-chips" class="chips" role="radiogroup" aria-label="Quick departure times">
@@ -528,15 +536,6 @@
       </label>
       <p class="field-hint">Only your group sees the ride back. Each member says if they're coming, and its fare is split among them.</p>
      </div>
-
-     <details id="ride-more" class="more-options">
-      <summary>More options: pickup point</summary>
-      <div class="more-grid">
-       <label for="ride-pickup">Pickup point
-        <input id="ride-pickup" list="pickup-list" maxlength="40" autocomplete="off" placeholder="e.g. KK8, Main Gate">
-       </label>
-      </div>
-     </details>
 
      <p id="ride-status" class="status" role="status" aria-live="polite"></p>
      <div class="sheet-actions">
@@ -740,16 +739,16 @@
  </datalist>
 
  <script src="js/config.js" defer></script>
- <script src="js/core.js?v=20261204-1" defer></script>
+ <script src="js/core.js?v=20261204-2" defer></script>
  <script src="js/shell.js?v=20261203-7" defer></script>
  <script src="js/auth.js?v=20261203-3" defer></script>
- <script src="js/carpool.js?v=20261204-3" defer></script>
- <script src="js/chat.js?v=20261203-3" defer></script>
+ <script src="js/carpool.js?v=20261204-5" defer></script>
+ <script src="js/chat.js?v=20261204-1" defer></script>
  <script src="js/plan.js?v=20261204-1" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261203-7" defer></script>
- <script src="js/social.js?v=20261203-8" defer></script>
+ <script src="js/social.js?v=20261204-1" defer></script>
  <script src="js/settings.js?v=20261203-4" defer></script>
- <script src="js/app.js?v=20261204-2" defer></script>
+ <script src="js/app.js?v=20261204-3" defer></script>
  <script src="js/studio-fx.js?v=20261203-1" defer></script>
 </body></html>

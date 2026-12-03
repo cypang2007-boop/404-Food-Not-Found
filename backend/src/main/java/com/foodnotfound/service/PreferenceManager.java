@@ -249,9 +249,9 @@ public class PreferenceManager {
 
  /** "★ Save as favourite": a note "Favourite restaurant: <name>" with the fav:restaurant:<id> tag. */
  public Saved addFavourite(String userId, String restaurantId, String name) {
-  if(!TasteTagger.isRestaurantId(restaurantId == null ? null : restaurantId.trim()))
+  String id = restaurantId == null ? null : restaurantId.trim();
+  if(id == null || !TasteTagger.isRestaurantId(id))
    throw new IllegalArgumentException("Restaurant ID must be at most 40 letters, digits, - _ : or .");
-  String id = restaurantId.trim();
   String shown = name==null || name.isBlank() ? id : name.trim();
   if(shown.length()>120) shown = shown.substring(0, 120);
   return addLocked(userId, cleanText("Favourite restaurant: "+shown), favTag(id, shown));
@@ -550,7 +550,7 @@ public class PreferenceManager {
   } catch(NumberFormatException e) { throw new IllegalArgumentException(key+" must be a number"); }
  }
  private static String trim(double d) { return d==Math.floor(d) ? String.valueOf((long)d) : String.valueOf(d); }
- private static Tag[] copy(Tag[] t) { Tag[] o = new Tag[t==null ? 0 : t.length]; for(int i=0;i<o.length;i++) o[i] = t[i]; return o; }
+ private static Tag[] copy(Tag[] t) { if(t==null) return new Tag[0]; Tag[] o = new Tag[t.length]; for(int i=0;i<o.length;i++) o[i] = t[i]; return o; }
  private static Tag[] trimTags(Tag[] t, int n) { Tag[] o = new Tag[n]; for(int i=0;i<n;i++) o[i] = t[i]; return o; }
  private static Item[] trimItems(Item[] t, int n) { Item[] o = new Item[n]; for(int i=0;i<n;i++) o[i] = t[i]; return o; }
  private static Note[] trimNotes(Note[] t, int n) { Note[] o = new Note[n]; for(int i=0;i<n;i++) o[i] = t[i]; return o; }

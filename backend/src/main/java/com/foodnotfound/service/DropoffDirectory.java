@@ -64,7 +64,8 @@ public class DropoffDirectory {
  }
 
  private void add(Restaurant r) {
-  var d = r == null ? null : r.getDatasetDetails();
+  if(r == null) return;
+  var d = r.getDatasetDetails();
   if(d == null || blank(d.clusterId()) || blank(d.zoneId()) || "Z99".equals(d.zoneId())) return;
   if(r.getLatitude() == 0 && r.getLongitude() == 0) return;
   int c = indexOf(clusterIds, clusterCount, d.clusterId());

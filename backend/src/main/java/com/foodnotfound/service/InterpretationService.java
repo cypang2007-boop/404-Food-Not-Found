@@ -89,9 +89,9 @@ public class InterpretationService {
  }
 
  public ReviewSummaryResult summariseReviews(String restaurantName, String[][] writtenComments) {
-  int count = writtenComments==null ? 0 : writtenComments.length;
-  if(count==0) return review(restaurantName, true, new ReviewAspect[0], 0, false,
+  if(writtenComments==null || writtenComments.length==0) return review(restaurantName, true, new ReviewAspect[0], 0, false,
    "No written reviews yet — star-only ratings are not counted as written feedback.");
+  int count = writtenComments.length;
   if(!isEnabled()) return review(restaurantName, false, null, count, true,
    "AI is not configured. Show the individual reviews instead.");
   StringBuilder sb = new StringBuilder();

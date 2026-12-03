@@ -41,7 +41,8 @@ public class AvatarController {
   if(file==null || file.isEmpty()) throw new IllegalArgumentException("Choose an image file first");
   long max = 2*1024*1024;
   if(file.getSize()>max) throw new IllegalArgumentException("Image must be under 2 MB");
-  String type = file.getContentType()==null ? "" : file.getContentType().toLowerCase();
+  String contentType = file.getContentType();
+  String type = contentType==null ? "" : contentType.toLowerCase();
   String ext;
   if(type.contains("jpeg")||type.contains("jpg")) ext="jpg";
   else if(type.contains("png")) ext="png";

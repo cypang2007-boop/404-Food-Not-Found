@@ -166,7 +166,7 @@ public class SmtpMailer implements Mailer {
  }
 
  private String helloName() { String d = domainOf(from); return d.isEmpty() ? "localhost" : d; }
- private static String domainOf(String address) { int at = address==null ? -1 : address.indexOf('@'); return at<0 ? "localhost" : address.substring(at+1); }
+ private static String domainOf(String address) { if(address==null) return "localhost"; int at = address.indexOf('@'); return at<0 ? "localhost" : address.substring(at+1); }
  private static String randomId() { return Long.toHexString(RANDOM.nextLong() & Long.MAX_VALUE)+"."+System.currentTimeMillis(); }
 
  // ---------- one SMTP conversation over a socket ----------

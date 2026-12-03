@@ -81,7 +81,7 @@ class ChipLocalisationTest {
    for(String type:new String[]{"join_group", "fill_carpool", "open_maps", "undo_pref"}) {
     TurnResult.Action a = action(en, type), b = action(r, type);
     assertEquals(a==null, b==null, type+" — "+why);
-    if(a!=null && !type.equals("undo_pref")) assertEquals(a.value, b.value, type+" — "+why);
+    if(a!=null && b!=null && !type.equals("undo_pref")) assertEquals(a.value, b.value, type+" — "+why);
    }
   }
  }

@@ -133,6 +133,17 @@ class RideBackTest {
   assertEquals(1840, g.getBackFareCents());
  }
 
+ @Test void boardFiltersBySpecificDateAndTimeWindow() {
+  group(A, "2026-11-29T19:00", null);
+  group(B, "2026-12-02T12:30", null);
+  group(C, "2026-12-02T20:00", null);
+  assertEquals(2, cp.board(null, "2026-12-02", null, null, null).total(), "both rides on Wed 2 Dec");
+  assertEquals(1, cp.board(null, "2026-12-02", "11:00", "15:00", null).total(), "lunch on Wed 2 Dec");
+  assertEquals(0, cp.board(null, null, "21:00", "03:00", null).total(), "late night (past midnight) has none");
+  assertEquals(1, cp.board(null, null, "19:30", "20:30", null).total(), "around 8 pm ± 30 min finds the 20:00 ride");
+  assertThrows(IllegalArgumentException.class, () -> cp.board(null, "2026-13-40", null, null, null));
+ }
+
  @Test void boardFiltersByPickupAndKeepsRidesWithoutOne() {
   CarpoolRequest a = new CarpoolRequest();
   a.setUserId(A); a.setDestinationArea("SS2"); a.setDepartureDateTime("2026-11-29T19:00"); a.setPreferredGroupSize(4); a.setPickupPoint("KK12");

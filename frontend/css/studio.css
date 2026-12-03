@@ -943,3 +943,9 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .ride-back-choice{display:flex;flex-wrap:wrap;gap:6px}
 .ride-back-choice .chip{min-height:34px}
 .search-form.ride-filters>label>.rf-label{text-indent:19px}
+
+/* flexible day and time: "around" + "give or take" join the filter grid; Plan's three when-fields */
+.rf-around{display:contents}
+.rf-around[hidden]{display:none}
+.plan-form .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
+@media (max-width:540px){.plan-form .grid3{grid-template-columns:1fr 1fr}.plan-form .grid3>label:last-child{grid-column:1/-1}}

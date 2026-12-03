@@ -80,7 +80,8 @@ public class AiController {
 
  // === Module 4: Outing Planning — framework doc §3.4 ===
  record OutingPlanRequest(String restaurantId, String restaurantName, String destinationArea,
-                          String departureDateTime, String origin, String returnNote, String userId) {}
+                          String departureDateTime, String origin, String returnNote, String userId,
+                          Integer flexMinutes) {}
  record PlanData(InterpretationService.OutingPlanResult aiResult, MatchResult[] carpoolOptions, String transportUrl,
                  String departureDateTime, String departureLabel, String destinationArea, String origin) {}
 
@@ -112,7 +113,8 @@ public class AiController {
   String returnNote = body.returnNote()==null || body.returnNote().isBlank() ? null : body.returnNote().trim();
   if(returnNote!=null && returnNote.length()>200) throw new IllegalArgumentException("Return note is too long (max 200 characters)");
 
-  MatchResult[] options = carpoolManager.findExplainedMatches(area, iso, null, null, null, user,
+  // flexMinutes: "leaving 7 pm, give or take 1 h" widens the ride search both ways (0–120, default 30)
+  MatchResult[] options = carpoolManager.findExplainedMatches(area, iso, body.flexMinutes(), body.flexMinutes(), null, user,
    restaurant!=null ? restaurant.getId() : null); // ranks rides to the same 300 m drop-off first
   String[][] verified = new String[options.length][];
   for(int i=0;i<options.length;i++) {

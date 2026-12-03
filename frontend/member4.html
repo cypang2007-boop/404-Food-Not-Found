@@ -6,7 +6,7 @@
  <meta name="description" content="Food and shared rides for Universiti Malaya students.">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-11">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-12">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -113,7 +113,11 @@
       <label><span class="rf-label">Restaurant <span class="optional">(optional)</span></span><input id="rf-restaurant" list="rf-restaurant-list" maxlength="120" placeholder="e.g. JMT"></label>
       <label><span class="rf-label">Pickup point <span class="optional">(optional)</span></span><input id="rf-pickup" list="pickup-list" maxlength="40" placeholder="e.g. KK12"></label>
       <label>Day<select id="rf-day"><option value="any">Any day</option><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select></label>
-      <label>Time<select id="rf-time"><option value="any">Any time</option><option value="day">Before 6 pm</option><option value="evening">After 6 pm</option></select></label>
+      <label>Time<select id="rf-time"><option value="any">Any time</option><option value="morning">Morning (before 11 am)</option><option value="lunch">Lunch (11 am – 3 pm)</option><option value="afternoon">Afternoon (3 – 6 pm)</option><option value="evening">Evening (6 – 9 pm)</option><option value="late">Late night (after 9 pm)</option><option value="around">Pick a time…</option></select></label>
+      <div id="rf-around" class="rf-around" hidden>
+       <label>Around<select id="rf-around-time"></select></label>
+       <label>Give or take<select id="rf-flex"><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+      </div>
       <div class="ride-filters-actions"><button id="rf-clear" class="button small outline" type="button" hidden>Clear filters</button></div>
       <datalist id="rf-restaurant-list"></datalist>
      </form>
@@ -237,14 +241,14 @@
       <input id="plan-restaurant" maxlength="80" autocomplete="off" placeholder="Pick one in Food, or type a name">
      </label>
      <input id="plan-restaurant-id" type="hidden">
-     <div class="grid2">
-      <label for="plan-time">Leaving at
-       <input id="plan-time" type="datetime-local" required>
-      </label>
-      <label for="plan-origin">From
-       <input id="plan-origin" value="Universiti Malaya" maxlength="80" autocomplete="off">
-      </label>
+     <div class="grid3 plan-when">
+      <label for="plan-day">Day<select id="plan-day"></select></label>
+      <label for="plan-clock">Leaving around<select id="plan-clock"></select></label>
+      <label for="plan-flex">Flexible by<select id="plan-flex"><option value="0">Exact time</option><option value="15">± 15 min</option><option value="30" selected>± 30 min</option><option value="60">± 1 hour</option><option value="120">± 2 hours</option></select></label>
      </div>
+     <label for="plan-origin">From
+      <input id="plan-origin" value="Universiti Malaya" maxlength="80" autocomplete="off">
+     </label>
      <label for="plan-return">Getting back (optional)
       <input id="plan-return" maxlength="120" placeholder="e.g. need to be back by 10pm">
      </label>
@@ -734,9 +738,9 @@
  <script src="js/core.js?v=20261204-1" defer></script>
  <script src="js/shell.js?v=20261203-7" defer></script>
  <script src="js/auth.js?v=20261203-3" defer></script>
- <script src="js/carpool.js?v=20261204-2" defer></script>
+ <script src="js/carpool.js?v=20261204-3" defer></script>
  <script src="js/chat.js?v=20261203-3" defer></script>
- <script src="js/plan.js" defer></script>
+ <script src="js/plan.js?v=20261204-1" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261203-7" defer></script>
  <script src="js/social.js?v=20261203-8" defer></script>

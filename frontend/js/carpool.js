@@ -140,8 +140,58 @@ const isActive = g => g.status === "OPEN" || g.status === "FULL" || g.status ===
 // =====================================================================================
 // THE BOARD — GET /carpools/board (falls back to GET /carpools when the endpoint is missing)
 // =====================================================================================
-const TIME_RANGES = { any: [null, null], day: [null, "18:00"], evening: ["18:00", null] };
-const board = { area: null, restaurant: null, pickup: null, day: "any", time: "any", popular: ["SS2", "Mid Valley", "Bangsar", "KL Sentral", "Bukit Bintang", "SS15"], supported: true, seq: 0, pending: null, loaded: false };
+// parts of the day for the board filter (a window past midnight wraps: late = 21:00 to 03:00)
+const TIME_RANGES = { any: [null, null], morning: ["05:00", "11:00"], lunch: ["11:00", "15:00"], afternoon: ["15:00", "18:00"],
+ evening: ["18:00", "21:00"], late: ["21:00", "03:00"] };
+const TIME_WORDS = { morning: " in the morning", lunch: " around lunch", afternoon: " in the afternoon", evening: " in the evening", late: " late at night" };
+
+// ---------- flexible day and time pickers (shared by Rides and Plan) ----------
+const isoDate = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const isIsoDate = s => typeof s === "string" && s.length === 10 && !isNaN(new Date(s + "T12:00").getTime());
+const shortDay = d => `${DOW[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}`;
+/** The next n days as [yyyy-MM-dd, label]: "Today", "Tomorrow", "Sun 6 Dec"… */
+function upcomingDays(n) {
+ const out = [], d = nowKL(); d.setHours(12, 0, 0, 0);
+ for (let i = 0; i < n; i++) {
+  out.push([isoDate(d), i === 0 ? "Today" : i === 1 ? "Tomorrow" : shortDay(d)]);
+  d.setDate(d.getDate() + 1);
+ }
+ return out;
+}
+/** Every 15 minutes of the day as [HH:mm, "7:15 pm"]. */
+function timeSlots() {
+ const out = [];
+ for (let m = 0; m < 1440; m += 15) out.push([`${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`, friendlyClock(`${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`)]);
+ return out;
+}
+/** "19:07" → "19:15": the nearest 15-minute slot (so it shows in a slot list). */
+function nearestSlot(hhmm) {
+ const [hh, mm] = String(hhmm || "19:00").split(":").map(Number);
+ const m = (Math.round(((hh || 0) * 60 + (mm || 0)) / 15) * 15) % 1440;
+ return `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
+}
+function fillSelect(select, pairs) {
+ const keep = select.value;
+ select.replaceChildren(...pairs.map(([v, label]) => { const o = el("option", null, label); o.value = v; return o; }));
+ if (pairs.some(p => p[0] === keep)) select.value = keep;
+}
+const flexWords = min => min >= 60 ? (min === 60 ? "1 hour" : `${min / 60} hours`) : `${min} min`;
+/** The board's time window: a part of the day, or "around 7 pm ± 1 hour" (wraps past midnight). */
+function boardWindow() {
+ if (board.time !== "around") return TIME_RANGES[board.time] || [null, null];
+ const [h, m] = String(board.around || "19:00").split(":").map(Number);
+ const mid = h * 60 + m, f = board.flex || 60;
+ const at = x => { const v = ((x % 1440) + 1440) % 1440; return `${pad2(Math.floor(v / 60))}:${pad2(v % 60)}`; };
+ return [at(mid - f), at(mid + f)];
+}
+/** from ≤ hm ≤ to, wrapping past midnight when to is before from (same rule as the server). */
+function inWindow(hm, from, to) {
+ if (!from && !to) return true;
+ if (!from) return hm <= to;
+ if (!to) return hm >= from;
+ return to >= from ? hm >= from && hm <= to : hm >= from || hm <= to;
+}
+const board = { area: null, restaurant: null, pickup: null, day: "any", time: "any", around: "19:00", flex: 60, popular: ["SS2", "Mid Valley", "Bangsar", "KL Sentral", "Bukit Bintang", "SS15"], supported: true, seq: 0, pending: null, loaded: false };
 const boardPoller = makePoller(() => loadBoard(false), 30000);
 
 function boardQuery() {
@@ -149,8 +199,8 @@ function boardQuery() {
  if (board.area) q.set("area", board.area);
  if (board.restaurant) q.set("restaurantId", board.restaurant.id);
  if (board.pickup) q.set("pickup", board.pickup);
- if (board.day !== "any") q.set("day", board.day); // no day = everything upcoming (incl. next week)
- const [from, to] = TIME_RANGES[board.time] || [null, null];
+ if (board.day !== "any") q.set("day", board.day); // today | tomorrow | a date (yyyy-MM-dd); none = everything upcoming
+ const [from, to] = boardWindow();
  if (from) q.set("from", from);
  if (to) q.set("to", to);
  return q;
@@ -216,7 +266,7 @@ function buildBoardLocally(list) {
  const today = nowKL(); today.setHours(0, 0, 0, 0);
  const dayDiff = g => { const d = parseLocal(g.departureDateTime); if (!d) return 99; d.setHours(0, 0, 0, 0); return Math.round((d - today) / 86400000); };
  const want = board.area ? areaKey(canonicalArea(board.area)) : null;
- const [from, to] = TIME_RANGES[board.time] || [null, null];
+ const [from, to] = boardWindow();
  const keep = groups.filter(g => {
   if (want) {
    const k = areaKey(canonicalArea(g.destinationArea));
@@ -228,11 +278,9 @@ function buildBoardLocally(list) {
   const dd = dayDiff(g);
   if (board.day === "today" && dd !== 0) return false;
   if (board.day === "tomorrow" && dd !== 1) return false;
+  if (isIsoDate(board.day) && String(g.departureDateTime || "").slice(0, 10) !== board.day) return false;
   if (dd < 0 || dd > 14) return false;
-  const hm = String(g.departureDateTime || "").slice(11, 16);
-  if (from && hm < from) return false;
-  if (to && hm >= to) return false;
-  return true;
+  return inWindow(String(g.departureDateTime || "").slice(11, 16), from, to);
  }).sort((a, b) => String(a.departureDateTime).localeCompare(String(b.departureDateTime)));
  const sections = [
   { key: "today", title: "Today", groups: keep.filter(g => dayDiff(g) === 0) },
@@ -250,13 +298,21 @@ function syncRideFilters() {
  $("rf-area").value = board.area || "";
  $("rf-restaurant").value = board.restaurant ? board.restaurant.label || board.restaurant.name : "";
  $("rf-pickup").value = board.pickup || "";
+ // the day list is rebuilt each time so "Today" stays today after midnight
+ fillSelect($("rf-day"), [["any", "Any day"], ["today", "Today"], ["tomorrow", "Tomorrow"], ...upcomingDays(15).slice(2)]);
+ if (![...$("rf-day").options].some(o => o.value === board.day)) board.day = "any";
  $("rf-day").value = board.day;
  $("rf-time").value = board.time;
+ if (!$("rf-around-time").options.length) fillSelect($("rf-around-time"), timeSlots());
+ $("rf-around").hidden = board.time !== "around";
+ $("rf-around-time").value = nearestSlot(board.around);
+ $("rf-flex").value = String(board.flex || 60);
  $("rf-clear").hidden = !filtersSet();
 }
 function setBoardFilter(patch) {
  Object.assign(board, patch);
- store.set("fnf_board_filter", { area: board.area, restaurant: board.restaurant, pickup: board.pickup, day: board.day, time: board.time });
+ store.set("fnf_board_filter", { area: board.area, restaurant: board.restaurant, pickup: board.pickup, day: board.day, time: board.time,
+  around: board.around, flex: board.flex });
  syncRideFilters();
  $("board").setAttribute("aria-busy", "true");
  loadBoard(true);
@@ -265,7 +321,13 @@ const tidyText = v => String(v || "").trim().split(" ").filter(Boolean).join(" "
 $("rf-area").addEventListener("change", () => { const v = tidyText($("rf-area").value); setBoardFilter({ area: v.length >= 2 ? canonicalArea(v) : null }); });
 $("rf-pickup").addEventListener("change", () => { const v = tidyText($("rf-pickup").value); setBoardFilter({ pickup: v.length >= 2 ? v : null }); });
 $("rf-day").addEventListener("change", () => setBoardFilter({ day: $("rf-day").value }));
-$("rf-time").addEventListener("change", () => setBoardFilter({ time: $("rf-time").value }));
+$("rf-time").addEventListener("change", () => {
+ const v = $("rf-time").value;
+ setBoardFilter({ time: v });
+ if (v === "around") $("rf-around-time").focus();
+});
+$("rf-around-time").addEventListener("change", () => setBoardFilter({ around: $("rf-around-time").value }));
+$("rf-flex").addEventListener("change", () => setBoardFilter({ flex: Number($("rf-flex").value) }));
 $("rf-clear").addEventListener("click", () => setBoardFilter({ area: null, restaurant: null, pickup: null, day: "any", time: "any" }));
 $("ride-filters").addEventListener("submit", e => e.preventDefault());
 // Restaurant: suggestions come from the restaurant list as you type; a pick is remembered by id (names repeat across branches)
@@ -297,17 +359,17 @@ $("rf-restaurant").addEventListener("change", () => {
 });
 
 /** Used by the Plan view: show the board for this area around this time. */
-function findRidesFor(area, departureDateTime) {
+function findRidesFor(area, departureDateTime, flexMinutes) {
  const d = parseLocal(departureDateTime);
- let day = "any";
- if (d) {
-  const today = nowKL(); today.setHours(0, 0, 0, 0);
-  const x = new Date(d); x.setHours(0, 0, 0, 0);
-  const diff = Math.round((x - today) / 86400000);
-  day = diff === 0 ? "today" : diff === 1 ? "tomorrow" : "any";
+ const patch = { area: area ? canonicalArea(area) : null, restaurant: null, pickup: null, day: "any", time: "any" };
+ if (d) { // that day, around that time (give or take the plan's flexibility, at least 30 min)
+  patch.day = isoDate(d);
+  patch.time = "around";
+  patch.around = nearestSlot(`${pad2(d.getHours())}:${pad2(d.getMinutes())}`);
+  patch.flex = flexMinutes >= 120 ? 120 : flexMinutes >= 60 ? 60 : 30;
  }
  showView("rides");
- setBoardFilter({ area: area ? canonicalArea(area) : null, restaurant: null, pickup: null, day, time: "any" });
+ setBoardFilter(patch);
 }
 
 // ---------- rendering ----------
@@ -347,8 +409,9 @@ function boardEmpty() {
  time.append("—", el("span", "pass-colon", ":"), "—");
  stub.append(el("span", "ride-day", "Next ride"), time);
  const body = el("div", "pass-body");
- const when = board.day === "today" ? (nowKL().getHours() >= 17 ? "tonight" : "today") : board.day === "tomorrow" ? "tomorrow" : "in the next two weeks";
- const timeNote = board.time === "evening" ? " after 6 pm" : board.time === "day" ? " before 6 pm" : "";
+ const when = board.day === "today" ? (nowKL().getHours() >= 17 ? "tonight" : "today") : board.day === "tomorrow" ? "tomorrow"
+  : isIsoDate(board.day) ? "on " + shortDay(new Date(board.day + "T12:00")) : "in the next two weeks";
+ const timeNote = board.time === "around" ? ` around ${friendlyClock(board.around)} (give or take ${flexWords(board.flex || 60)})` : TIME_WORDS[board.time] || "";
  const target = board.restaurant ? board.restaurant.name : board.area;
  body.append(el("h3", null, target ? `No rides to ${target} ${when}${timeNote} yet` : `No rides ${when}${timeNote} yet`),
   el("p", null, "Start one and anyone heading the same way can join."));
@@ -510,7 +573,16 @@ $("ride-size").addEventListener("change", () => setSize($("ride-size").value));
 /** Prefill from the board filter: area + a sensible time for the chosen day. */
 function sheetDefaults() {
  const kind = board.day === "tomorrow" ? "tomorrow" : "tonight";
- return { destinationArea: board.area || "", departureDateTime: toLocalInput(chipTarget(kind)), pickupPoint: board.pickup || "",
+ let dep = toLocalInput(chipTarget(kind));
+ // a chosen day and/or "around" time from the filter, when it's a valid departure
+ const base = board.day === "today" || board.day === "any" ? isoDate(nowKL())
+  : board.day === "tomorrow" ? isoDate(new Date(nowKL().getTime() + 86400000)) : isIsoDate(board.day) ? board.day : null;
+ const at = board.time === "around" ? board.around : TIME_RANGES[board.time] && TIME_RANGES[board.time][0] ? TIME_RANGES[board.time][0] : null;
+ if (base && (at || isIsoDate(board.day))) {
+  const want = `${base}T${at || "19:00"}`;
+  if (!departureProblem(want)) dep = want;
+ }
+ return { destinationArea: board.area || "", departureDateTime: dep, pickupPoint: board.pickup || "",
   restaurantId: board.restaurant ? board.restaurant.id : "", restaurantName: board.restaurant ? board.restaurant.name : "" };
 }
 
@@ -1282,8 +1354,10 @@ document.addEventListener("focusout", () => {
  const saved = store.get("fnf_board_filter", null);
  if (saved && typeof saved === "object") {
   board.area = typeof saved.area === "string" && saved.area ? saved.area : null;
-  board.day = ["today", "tomorrow", "any"].includes(saved.day) ? saved.day : "any";
-  board.time = TIME_RANGES[saved.time] ? saved.time : "any";
+  board.day = ["today", "tomorrow", "any"].includes(saved.day) || isIsoDate(saved.day) ? saved.day : "any";
+  board.time = TIME_RANGES[saved.time] || saved.time === "around" ? saved.time : "any";
+  board.around = typeof saved.around === "string" && saved.around.length === 5 ? nearestSlot(saved.around) : "19:00";
+  board.flex = [30, 60, 120].includes(saved.flex) ? saved.flex : 60;
   const r = saved.restaurant;
   board.restaurant = r && typeof r === "object" && typeof r.id === "string" && typeof r.name === "string" ? r : null;
   board.pickup = typeof saved.pickup === "string" && saved.pickup ? saved.pickup : null;

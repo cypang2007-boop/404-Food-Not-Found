@@ -603,8 +603,9 @@ public class CarpoolManager {
    : dropoffs.forRestaurant(restaurantId.strip());
   String wantPickup = pickup==null || pickup.isBlank() ? null : AreaDirectory.key(cleanPickup(pickup));
   String d = day==null ? "" : day.trim().toLowerCase(Locale.ROOT);
-  if(!d.isEmpty() && !d.matches("today|tonight|tomorrow|week|all"))
-   throw new IllegalArgumentException("day must be today, tomorrow or week");
+  LocalDate onDate = d.length()==10 ? dateOrNull(d) : null; // a specific day, e.g. 2026-12-05
+  if(onDate==null && !d.isEmpty() && !d.matches("today|tonight|tomorrow|week|all"))
+   throw new IllegalArgumentException("day must be today, tomorrow, week or a date like 2026-12-05");
   LocalTime fromT = boardTime(from, "from"), toT = boardTime(to, "to");
   if(refreshAll()) saveAll();
   LocalDateTime now = TimeUtil.now();
@@ -618,6 +619,7 @@ public class CarpoolManager {
    LocalDate dd = dep.toLocalDate();
    if((d.equals("today") || d.equals("tonight")) && !dd.equals(today)) continue;
    if(d.equals("tomorrow") && !dd.equals(today.plusDays(1))) continue;
+   if(onDate!=null && !dd.equals(onDate)) continue;
    if(d.equals("week") && dd.isAfter(today.plusDays(6))) continue;
    if(!inTimeWindow(dep.toLocalTime(), fromT, toT)) continue;
    if(wantPickup!=null && g.getPickupPoint()!=null && !wantPickup.equals(AreaDirectory.key(g.getPickupPoint()))) continue;
@@ -702,6 +704,10 @@ public class CarpoolManager {
   String[] out = new String[m];
   for(int i=0;i<m;i++) out[i] = names[i];
   return out;
+ }
+
+ private static LocalDate dateOrNull(String s) {
+  try { return LocalDate.parse(s); } catch(RuntimeException e) { return null; }
  }
 
  private static LocalTime boardTime(String raw, String name) {

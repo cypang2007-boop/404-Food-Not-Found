@@ -1,6 +1,21 @@
 // plan.js — Outing Planning Assistant form (origin, destination area, restaurant, time, return note).
 "use strict";
 
+// ---------- when: Day · Leaving around · Flexible by (instead of the browser's date-time picker) ----------
+/** Fill the day list (next 14 days) and the 15-minute time list; the first time defaults to the next free slot. */
+function fillPlanWhen() {
+ fillSelect($("plan-day"), upcomingDays(15));
+ if (!$("plan-clock").options.length) {
+  fillSelect($("plan-clock"), timeSlots());
+  const soon = earliestDeparture();
+  soon.setMinutes(Math.ceil(soon.getMinutes() / 15) * 15, 0, 0); // up to the next quarter hour
+  $("plan-day").value = isoDate(soon);
+  $("plan-clock").value = `${pad2(soon.getHours())}:${pad2(soon.getMinutes())}`;
+ }
+}
+fillPlanWhen();
+document.addEventListener("fnf:view", e => { if (e.detail && e.detail.view === "plan") fillPlanWhen(); });
+
 // a hand-typed restaurant name is no longer the restaurant picked in Discover
 $("plan-restaurant").addEventListener("input", () => { $("plan-restaurant-id").value = ""; });
 
@@ -18,7 +33,7 @@ function prefillPlanFromRestaurant(r) {
   say(st, "Couldn't tell the area from the restaurant's address — type the area it's in (e.g. SS2).", "info");
  }
  showView("plan");
- (area ? $("plan-time") : $("plan-destination")).focus({ preventScroll: true });
+ (area ? $("plan-day") : $("plan-destination")).focus({ preventScroll: true });
 }
 
 $("plan-form").addEventListener("submit", e => { e.preventDefault(); planTrip(); });
@@ -27,10 +42,11 @@ async function planTrip() {
  const st = $("plan-status");
  const destinationArea = $("plan-destination").value.trim().replace(/\s+/g, " ");
  if (destinationArea.length < 2) { showProblem(st, ["plan-destination", "Type the destination area, e.g. SS2 or Bangsar."]); return; }
- const departureDateTime = $("plan-time").value;
+ const departureDateTime = `${$("plan-day").value}T${$("plan-clock").value}`;
  const dp = departureProblem(departureDateTime);
- if (dp) { showProblem(st, ["plan-time", dp]); return; }
- const body = { destinationArea, departureDateTime, origin: $("plan-origin").value.trim() || "Universiti Malaya" };
+ if (dp) { showProblem(st, ["plan-clock", dp]); return; }
+ const flexMinutes = Number($("plan-flex").value) || 0;
+ const body = { destinationArea, departureDateTime, flexMinutes, origin: $("plan-origin").value.trim() || "Universiti Malaya" };
  const restaurantName = $("plan-restaurant").value.trim();
  if (restaurantName) body.restaurantName = restaurantName;
  if ($("plan-restaurant-id").value) body.restaurantId = $("plan-restaurant-id").value;
@@ -68,7 +84,8 @@ function renderPlan(r, req) {
  facts.append(el("h3", "plan-facts-title", "Checked against our data"));
  const dl = el("dl", "plan-dl");
  const row = (k, v) => dl.append(el("dt", null, k), el("dd", null, v));
- row("Leaving", relativeLabel(r.departureDateTime || req.departureDateTime)); // same words as the board
+ row("Leaving", relativeLabel(r.departureDateTime || req.departureDateTime) // same words as the board
+  + (req.flexMinutes ? ` (give or take ${flexWords(req.flexMinutes)})` : ""));
  row("Route", `${req.origin} → ${req.destinationArea}` + (req.restaurantName ? ` (${req.restaurantName})` : ""));
  if (req.returnNote) row("Getting back", req.returnNote);
  facts.append(dl);
@@ -93,7 +110,7 @@ function renderPlan(r, req) {
  const start = el("button", "button" + (options.length || mine ? " outline" : ""), "Start a ride for this trip"); start.type = "button";
  start.addEventListener("click", () => { showView("rides"); openRideSheet({ destinationArea: req.destinationArea, departureDateTime: req.departureDateTime, restaurantId: req.restaurantId, restaurantName: req.restaurantName }, true); });
  const find = el("button", "button quiet", "See all rides there"); find.type = "button";
- find.addEventListener("click", () => findRidesFor(req.destinationArea, req.departureDateTime));
+ find.addEventListener("click", () => findRidesFor(req.destinationArea, req.departureDateTime, req.flexMinutes));
  if (!mine) actions.append(start);
  actions.append(find);
  const url = safeUrl(r.transportUrl);

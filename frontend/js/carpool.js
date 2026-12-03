@@ -141,12 +141,14 @@ const isActive = g => g.status === "OPEN" || g.status === "FULL" || g.status ===
 // THE BOARD — GET /carpools/board (falls back to GET /carpools when the endpoint is missing)
 // =====================================================================================
 const TIME_RANGES = { any: [null, null], day: [null, "18:00"], evening: ["18:00", null] };
-const board = { area: null, day: "any", time: "any", popular: ["SS2", "Mid Valley", "Bangsar", "KL Sentral", "Bukit Bintang", "SS15"], supported: true, seq: 0, pending: null, loaded: false };
+const board = { area: null, restaurant: null, pickup: null, day: "any", time: "any", popular: ["SS2", "Mid Valley", "Bangsar", "KL Sentral", "Bukit Bintang", "SS15"], supported: true, seq: 0, pending: null, loaded: false };
 const boardPoller = makePoller(() => loadBoard(false), 30000);
 
 function boardQuery() {
  const q = new URLSearchParams();
  if (board.area) q.set("area", board.area);
+ if (board.restaurant) q.set("restaurantId", board.restaurant.id);
+ if (board.pickup) q.set("pickup", board.pickup);
  if (board.day !== "any") q.set("day", board.day); // no day = everything upcoming (incl. next week)
  const [from, to] = TIME_RANGES[board.time] || [null, null];
  if (from) q.set("from", from);
@@ -222,6 +224,7 @@ function buildBoardLocally(list) {
    if (k !== want && !near.some(n => areaKey(n) === k)) return false;
    g.nearby = k !== want;
   }
+  if (board.pickup && g.pickupPoint && areaKey(g.pickupPoint) !== areaKey(board.pickup)) return false;
   const dd = dayDiff(g);
   if (board.day === "today" && dd !== 0) return false;
   if (board.day === "tomorrow" && dd !== 1) return false;
@@ -240,92 +243,58 @@ function buildBoardLocally(list) {
  return { sections, popularAreas: popular, total: keep.length };
 }
 
-// ---------- filter chips ----------
-function renderAreaChips() {
- const box = $("area-chips");
- // keyboard users keep their place: re-rendering must not drop focus to <body>
- const focused = box.contains(document.activeElement) ? document.activeElement.dataset.area : undefined;
- const names = board.popular.slice(0, 6);
- if (board.area && !names.some(n => areaKey(n) === areaKey(board.area))) names.unshift(board.area);
- const chip = (label, value) => {
-  const b = el("button", "chip", label); b.type = "button";
-  b.dataset.area = value === null ? "" : value;
-  const on = value === null ? !board.area : !!board.area && areaKey(board.area) === areaKey(value);
-  b.setAttribute("role", "radio"); // one choice → radio group, one tab stop (roving tabindex)
-  b.setAttribute("aria-checked", String(on));
-  b.addEventListener("click", () => setBoardFilter({ area: value }));
-  return b;
- };
- const other = el("button", "chip", "Other area…"); other.type = "button";
- other.dataset.area = "(other)";
- other.setAttribute("aria-expanded", String(!$("other-area").hidden));
- other.addEventListener("click", () => {
-  const box2 = $("other-area");
-  box2.hidden = !box2.hidden;
-  other.setAttribute("aria-expanded", String(!box2.hidden));
-  if (!box2.hidden) $("other-area-input").focus();
- });
- // the radios sit in their own radiogroup (display:contents keeps one scrolling strip); "Other area…" opens a field, so it is a plain button after it
- const set = el("div", "chip-set");
- set.append(chip("Any area", null), ...names.map(n => chip(n, n)));
- rovingChips(set, "radio", "Destination");
- box.replaceChildren(set, other);
- if (focused !== undefined) {
-  const again = Array.from(box.querySelectorAll("button")).find(c => c.dataset.area === focused);
-  if (again) again.focus({ preventScroll: true });
- }
- syncAreaFade();
+// ---------- filters: Area · Restaurant · Pickup point · Day · Time (the same dropdown fields as Food) ----------
+function filtersSet() { return !!(board.area || board.restaurant || board.pickup) || board.day !== "any" || board.time !== "any"; }
+/** Put the board state into the form (after a load, a Plan hand-off or Clear). */
+function syncRideFilters() {
+ $("rf-area").value = board.area || "";
+ $("rf-restaurant").value = board.restaurant ? board.restaurant.label || board.restaurant.name : "";
+ $("rf-pickup").value = board.pickup || "";
+ $("rf-day").value = board.day;
+ $("rf-time").value = board.time;
+ $("rf-clear").hidden = !filtersSet();
 }
-const DAY_WORDS = { any: "Any day", today: "Today", tomorrow: "Tomorrow" };
-const TIME_WORDS = { any: "", day: "before 6 pm", evening: "after 6 pm" };
-function syncFilterChips() {
- document.querySelectorAll("#day-chips .chip").forEach(c => c.setAttribute("aria-checked", String(c.dataset.day === board.day)));
- document.querySelectorAll("#time-chips .chip").forEach(c => c.setAttribute("aria-checked", String(c.dataset.time === board.time)));
- rovingChips($("day-chips"), "radio");
- rovingChips($("time-chips"), "radio");
- // phones: one "When" chip summarises day + time and opens the small panel
- const t = TIME_WORDS[board.time] || "";
- $("when-label").textContent = board.day === "any" && t ? capitalise(t) : DAY_WORDS[board.day] + (t ? ` · ${t}` : "");
- $("when-btn").classList.toggle("is-set", board.day !== "any" || board.time !== "any");
- $("when-btn").setAttribute("aria-label", `When: ${$("when-label").textContent}. Change day or time`);
- renderAreaChips();
-}
-function whenOpen() { return $("when-panel").classList.contains("open"); }
-function setWhenOpen(open, restoreFocus) {
- $("when-panel").classList.toggle("open", open);
- $("when-btn").setAttribute("aria-expanded", String(open));
- if (open) { const on = $("when-panel").querySelector('.chip[aria-checked="true"]'); (on || $("when-done")).focus(); }
- else if (restoreFocus) $("when-btn").focus();
-}
-$("when-btn").addEventListener("click", () => setWhenOpen(!whenOpen()));
-$("when-done").addEventListener("click", () => setWhenOpen(false, true));
-$("when-panel").addEventListener("keydown", e => { if (e.key === "Escape" && whenOpen()) { e.preventDefault(); setWhenOpen(false, true); } });
-document.addEventListener("pointerdown", e => { if (whenOpen() && !e.target.closest("#when-panel, #when-btn")) setWhenOpen(false); });
-// the area strip fades at the right edge while there is more to scroll
-function syncAreaFade() {
- const sc = $("area-chips");
- $("area-scroll").classList.toggle("more", sc.scrollWidth - sc.scrollLeft - sc.clientWidth > 4);
-}
-$("area-chips").addEventListener("scroll", syncAreaFade, { passive: true });
-window.addEventListener("resize", syncAreaFade);
 function setBoardFilter(patch) {
  Object.assign(board, patch);
- store.set("fnf_board_filter", { area: board.area, day: board.day, time: board.time });
- syncFilterChips();
+ store.set("fnf_board_filter", { area: board.area, restaurant: board.restaurant, pickup: board.pickup, day: board.day, time: board.time });
+ syncRideFilters();
  $("board").setAttribute("aria-busy", "true");
  loadBoard(true);
 }
-document.querySelectorAll("#day-chips .chip").forEach(c => c.addEventListener("click", () => setBoardFilter({ day: c.dataset.day })));
-document.querySelectorAll("#time-chips .chip").forEach(c => c.addEventListener("click", () => setBoardFilter({ time: c.dataset.time })));
-function applyOtherArea() {
- const v = $("other-area-input").value.trim().replace(/\s+/g, " ");
- if (v.length < 2) { $("other-area-input").focus(); return; }
- $("other-area").hidden = true;
- $("other-area-input").value = "";
- setBoardFilter({ area: canonicalArea(v) });
-}
-$("other-area-go").addEventListener("click", applyOtherArea);
-$("other-area-input").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); applyOtherArea(); } });
+const tidyText = v => String(v || "").trim().split(" ").filter(Boolean).join(" ");
+$("rf-area").addEventListener("change", () => { const v = tidyText($("rf-area").value); setBoardFilter({ area: v.length >= 2 ? canonicalArea(v) : null }); });
+$("rf-pickup").addEventListener("change", () => { const v = tidyText($("rf-pickup").value); setBoardFilter({ pickup: v.length >= 2 ? v : null }); });
+$("rf-day").addEventListener("change", () => setBoardFilter({ day: $("rf-day").value }));
+$("rf-time").addEventListener("change", () => setBoardFilter({ time: $("rf-time").value }));
+$("rf-clear").addEventListener("click", () => setBoardFilter({ area: null, restaurant: null, pickup: null, day: "any", time: "any" }));
+$("ride-filters").addEventListener("submit", e => e.preventDefault());
+// Restaurant: suggestions come from the restaurant list as you type; a pick is remembered by id (names repeat across branches)
+const restaurantChoices = new Map();
+let restaurantLookup = 0;
+$("rf-restaurant").addEventListener("input", () => {
+ clearTimeout(restaurantLookup);
+ const q = tidyText($("rf-restaurant").value);
+ if (q.length < 2 || restaurantChoices.has(q.toLowerCase())) return;
+ restaurantLookup = setTimeout(async () => {
+  try {
+   const rows = await api("/restaurants?query=" + encodeURIComponent(q) + "&limit=8");
+   const opts = (Array.isArray(rows) ? rows : []).filter(r => r && r.id && r.name).slice(0, 8).map(r => {
+    const where = r.zoneName || (r.address ? String(r.address).split(",")[0] : "");
+    const label = where ? `${r.name} · ${where}` : r.name;
+    restaurantChoices.set(label.toLowerCase(), { id: r.id, name: r.name, label });
+    const o = el("option"); o.value = label; return o;
+   });
+   $("rf-restaurant-list").replaceChildren(...opts);
+  } catch (e) { /* suggestions are a convenience; the other filters still work */ }
+ }, 250);
+});
+$("rf-restaurant").addEventListener("change", () => {
+ const v = tidyText($("rf-restaurant").value);
+ if (!v) { setBoardFilter({ restaurant: null }); return; }
+ const hit = restaurantChoices.get(v.toLowerCase());
+ if (hit) { say($("board-status"), ""); setBoardFilter({ restaurant: hit }); }
+ else say($("board-status"), `Pick "${v}" from the suggestions so we know which restaurant you mean.`, "error");
+});
 
 /** Used by the Plan view: show the board for this area around this time. */
 function findRidesFor(area, departureDateTime) {
@@ -338,7 +307,7 @@ function findRidesFor(area, departureDateTime) {
   day = diff === 0 ? "today" : diff === 1 ? "tomorrow" : "any";
  }
  showView("rides");
- setBoardFilter({ area: area ? canonicalArea(area) : null, day, time: "any" });
+ setBoardFilter({ area: area ? canonicalArea(area) : null, restaurant: null, pickup: null, day, time: "any" });
 }
 
 // ---------- rendering ----------
@@ -346,7 +315,6 @@ function renderBoard(data, force) {
  const box = $("board");
  box.setAttribute("aria-busy", "false");
  if (data.popular) board.popular = data.popular;
- renderAreaChips();
  // don't yank a card out from under someone who is confirming a join or has focus in the board
  if (!force && (box.querySelector(".confirm-row") || box.contains(document.activeElement))) { board.pending = data; return; }
  board.pending = null;
@@ -381,14 +349,15 @@ function boardEmpty() {
  const body = el("div", "pass-body");
  const when = board.day === "today" ? (nowKL().getHours() >= 17 ? "tonight" : "today") : board.day === "tomorrow" ? "tomorrow" : "in the next two weeks";
  const timeNote = board.time === "evening" ? " after 6 pm" : board.time === "day" ? " before 6 pm" : "";
- body.append(el("h3", null, board.area ? `No rides to ${board.area} ${when}${timeNote} yet` : `No rides ${when}${timeNote} yet`),
+ const target = board.restaurant ? board.restaurant.name : board.area;
+ body.append(el("h3", null, target ? `No rides to ${target} ${when}${timeNote} yet` : `No rides ${when}${timeNote} yet`),
   el("p", null, "Start one and anyone heading the same way can join."));
  const row = el("div", "form-actions");
  const start = el("button", "button", board.area ? `Start a ride to ${board.area}` : "Start a ride"); start.type = "button";
  start.addEventListener("click", () => openRideSheet(sheetDefaults()));
  row.append(start);
- if (board.area || board.day !== "any" || board.time !== "any") {
-  row.append(smallButton("Show all rides", () => setBoardFilter({ area: null, day: "any", time: "any" }), "button quiet"));
+ if (filtersSet()) {
+  row.append(smallButton("Show all rides", () => setBoardFilter({ area: null, restaurant: null, pickup: null, day: "any", time: "any" }), "button quiet"));
  }
  body.append(row);
  wrap.append(stub, body);
@@ -521,6 +490,7 @@ document.querySelectorAll("#ride-time-chips .chip[data-chip]").forEach(chip => c
  input.removeAttribute("aria-invalid");
  input.classList.remove("prefilled");
  refreshChips();
+ syncRideBack();
  say(rideStatus, "");
 }));
 $("ride-time").addEventListener("input", refreshChips);
@@ -540,7 +510,8 @@ $("ride-size").addEventListener("change", () => setSize($("ride-size").value));
 /** Prefill from the board filter: area + a sensible time for the chosen day. */
 function sheetDefaults() {
  const kind = board.day === "tomorrow" ? "tomorrow" : "tonight";
- return { destinationArea: board.area || "", departureDateTime: toLocalInput(chipTarget(kind)) };
+ return { destinationArea: board.area || "", departureDateTime: toLocalInput(chipTarget(kind)), pickupPoint: board.pickup || "",
+  restaurantId: board.restaurant ? board.restaurant.id : "", restaurantName: board.restaurant ? board.restaurant.name : "" };
 }
 
 /** Prefill the sheet (board filter, assistant fill_carpool, AI describe). Only non-empty values overwrite. Returns names filled. */
@@ -559,8 +530,10 @@ function fillRideForm(v, mark) {
  put("ride-time", v.departureDateTime ? String(v.departureDateTime).slice(0, 16) : null, "time");
  if (v.preferredGroupSize != null && String(v.preferredGroupSize).trim() !== "") { setSize(v.preferredGroupSize); if (mark) $("ride-size").classList.add("prefilled"); filled.push("group size"); }
  put("ride-pickup", v.pickupPoint, "pickup point");
- put("ride-return", v.returnBy ? String(v.returnBy).slice(0, 5) : null, "back-by time");
- if ($("ride-pickup").value || $("ride-return").value) $("ride-more").open = true;
+ if (v.returnBy) { $("ride-back-on").checked = true; $("ride-return").dataset.touched = "1"; }
+ put("ride-return", v.returnBy ? String(v.returnBy).slice(0, 5) : null, "ride-back time");
+ syncRideBack();
+ if ($("ride-pickup").value) $("ride-more").open = true;
  refreshChips();
  return filled;
 }
@@ -585,6 +558,8 @@ function resetSheet() {
  $("ride-form").reset();
  $("ride-form").querySelectorAll(".prefilled, [aria-invalid]").forEach(n => { n.classList.remove("prefilled"); n.removeAttribute("aria-invalid"); });
  setSize(4);
+ delete $("ride-return").dataset.touched;
+ syncRideBack();
  $("ride-more").open = false;
  $("ride-describe").hidden = true;
  $("ride-describe-toggle").setAttribute("aria-expanded", "false");
@@ -619,11 +594,27 @@ function readRide() {
   departureDateTime: $("ride-time").value,
   size: $("ride-size").value.trim(),
   pickupPoint: $("ride-pickup").value.trim().replace(/\s+/g, " "),
-  returnBy: $("ride-return").value,
+  returnBy: $("ride-back-on").checked ? $("ride-return").value : "",
   restaurantId: $("ride-restaurant-id").value || ""
  };
 }
+// ---------- ride back together (team only) ----------
+/** Show the time only when riding back; suggest 2 hours after departure until the user picks their own. */
+function syncRideBack() {
+ const on = $("ride-back-on").checked;
+ $("ride-return-field").hidden = !on;
+ if (!on || $("ride-return").dataset.touched) return;
+ const dep = parseLocal($("ride-time").value);
+ if (!dep) return;
+ const back = new Date(dep.getTime() + 2 * 3600000);
+ $("ride-return").value = String(back.getHours()).padStart(2, "0") + ":" + String(back.getMinutes()).padStart(2, "0");
+}
+$("ride-back-on").addEventListener("change", () => { syncRideBack(); if ($("ride-back-on").checked) $("ride-return").focus(); });
+$("ride-return").addEventListener("input", () => { $("ride-return").dataset.touched = "1"; });
+$("ride-time").addEventListener("input", syncRideBack);
+
 function rideProblem(t) {
+ if ($("ride-back-on").checked && !t.returnBy) return ["ride-return", "When will you leave the restaurant? Pick a time, or untick Ride back together."];
  if (t.destinationArea.length < 2) return ["ride-destination", "Where are you going? Type an area, e.g. SS2."];
  if (t.destinationArea.length > 80 || !SAFE_TEXT.test(t.destinationArea))
   return ["ride-destination", "Use letters, numbers, spaces and - ' . , & / ( ) only in the destination."];
@@ -873,7 +864,7 @@ function syncChildren(box, nodes) {
 function groupSignature(g) {
  return JSON.stringify([currentUser(), g.status, g.closedReason, g.departureDateTime, g.capacity, g.memberCount,
   g.memberUserIds, g.creatorId, g.pickupPoint, g.returnBy, g.chatOpen, g.destinationArea,
-  g.fareTotal, g.farePerPerson, fareEstimateLabel(g), "fareTotal" in g]);
+  g.fareTotal, g.farePerPerson, fareEstimateLabel(g), "fareTotal" in g, g.returnAt, g.backRiders, g.ownWay, g.backFareTotal]);
 }
 function setUnreadBadge(card, n) {
  const badge = card.querySelector(".unread-badge");
@@ -914,7 +905,6 @@ function tripCard(g) {
  top.append(right);
  const when = [departureLabel(g)];
  if (g.pickupPoint) when.push(`from ${g.pickupPoint}`);
- if (g.returnBy) when.push(`back by ${friendlyClock(g.returnBy)}`);
  card.append(top, el("p", "trip-when", when.join(" · ")));
 
  // people: organiser first; earlier avatars sit on top so every corner badge stays visible
@@ -936,12 +926,16 @@ function tripCard(g) {
  people.append(avs, el("span", "people-text", ptext));
  card.append(people);
 
- if (g.status === "DEPARTED") card.append(el("p", "trip-note", "Trip time — the chat stays open for 3 hours so you can find each other."));
+ if (g.status === "DEPARTED") card.append(el("p", "trip-note", g.returnAt
+  ? "Trip time — the chat stays open until an hour after the ride back."
+  : "Trip time — the chat stays open for 3 hours so you can find each other."));
  if (g.status === "CLOSED") card.append(el("p", "trip-note closed", g.closedReason === "TRIP_FINISHED"
   ? "Trip finished. The chat was deleted; this card disappears after 24 hours." : "This group closed and its chat was deleted."));
 
  const fare = fareBlock(g, card);
  if (fare) card.append(fare);
+ const back = rideBackBlock(g, card);
+ if (back) card.append(back);
 
  const actions = el("div", "trip-actions");
  if (isActive(g) && g.chatOpen !== false) {
@@ -962,6 +956,67 @@ function tripCard(g) {
  const st = statusLine(); st.classList.add("card-status"); st.dataset.extraClass = "card-status";
  card.append(st);
  return card;
+}
+
+// ---------- ride back together: POST /carpools/{id}/ride-back {"riding": true|false}; /back-fare like /fare ----------
+/** Who rides back with the group, my own choice, and the ride-back fare split among the riders only. */
+function rideBackBlock(g, card) {
+ if (!g.returnAt || !Array.isArray(g.backRiders)) return null;
+ const me = currentUser();
+ const riders = g.backRiders, own = Array.isArray(g.ownWay) ? g.ownWay : [];
+ const total = g.memberCount || (g.memberUserIds || []).length || riders.length;
+ const box = el("div", "ride-back");
+ const head = el("p", "ride-back-head");
+ head.append(el("span", "fare-k", "Ride back "), `around ${friendlyClock(String(g.returnAt).slice(11, 16))} · `,
+  el("strong", null, `${riders.length} of ${total} riding back`));
+ const undecided = total - riders.length - own.length;
+ const extra = [own.length ? `${own.length} making their own way` : "", undecided > 0 ? `${undecided} not said yet` : ""].filter(Boolean);
+ if (extra.length) head.append(el("span", "ride-back-extra", " · " + extra.join(" · ")));
+ box.append(head);
+ if (isActive(g)) {
+  const choice = el("div", "ride-back-choice");
+  choice.setAttribute("role", "group");
+  choice.setAttribute("aria-label", "Are you riding back with the group?");
+  const mine = riders.includes(me) ? true : own.includes(me) ? false : null;
+  const pick = (label, riding) => {
+   const b = el("button", "chip", label); b.type = "button";
+   b.setAttribute("aria-pressed", String(mine === riding));
+   b.addEventListener("click", () => {
+    if (mine === riding) return;
+    withBusy(b, "Saving…", async () => {
+     try { await postGroupUpdate(g, "ride-back", { riding }); }
+     catch (err) { say(cardStatus(card), err.message, "error"); }
+    });
+   });
+   return b;
+  };
+  choice.append(pick("I'm riding back", true), pick("I'll make my own way", false));
+  box.append(choice);
+ }
+ if (typeof g.backFareTotal === "number") {
+  const n = Math.max(riders.length, 1);
+  const each = typeof g.backFarePerPerson === "number" ? g.backFarePerPerson : Math.ceil((g.backFareTotal / n) * 20 - 1e-9) / 20;
+  const line = el("p", "fare-split");
+  line.append(el("span", "fare-k", "Ride-back fare "), `${rm(g.backFareTotal)} ÷ ${n} = `, el("strong", null, `${rm(each)} each`));
+  if (isActive(g)) line.append(" ", smallButton("Change", () => box.replaceWith(fareForm(g, card, g.backFareTotal, true)), "link-btn"));
+  box.append(line);
+ } else if (isActive(g) && riders.length) {
+  box.append(smallButton("Booked the ride back? Split its fare", () => box.replaceWith(fareForm(g, card, null, true)), "link-btn fare-open"));
+ }
+ return box;
+}
+/** POST to a group action and refresh my rides with the answer (the SYSTEM message lands in the chat). */
+async function postGroupUpdate(g, action, body) {
+ const updated = await api(`/carpools/${encodeURIComponent(g.groupId)}/${action}`, { method: "POST", body });
+ if (updated && updated.groupId) {
+  const i = myGroups.findIndex(x => x.groupId === updated.groupId);
+  if (i >= 0) myGroups[i] = updated;
+ }
+ const card = $("my-rides").querySelector(`.trip-card[data-group-id="${CSS.escape(g.groupId)}"]`);
+ if (card) { card.querySelectorAll(".fare-form input").forEach(i => { i.value = ""; }); card.dataset.sig = ""; }
+ renderMyGroups();
+ refreshMyGroups();
+ if (typeof chatKick === "function") chatKick(g.groupId);
 }
 
 // ---------- fare split: POST /carpools/{id}/fare {"total": 18.40}; null clears ----------
@@ -991,12 +1046,13 @@ function fareBlock(g, card) {
  if (supported && isActive(g)) box.append(smallButton("Booked the Grab? Split the real fare", () => box.replaceWith(fareForm(g, card, null)), "link-btn fare-open"));
  return box;
 }
-function fareForm(g, card, current) {
+function fareForm(g, card, current, back) {
  const wrap = el("div", "fare");
  const form = el("form", "fare-form");
  form.noValidate = true;
- const id = "fare-" + String(g.groupId).replace(/[^A-Za-z0-9-]/g, "");
- const label = el("label", null, current != null ? "Correct the total Grab fare" : "Total Grab fare");
+ const id = (back ? "back-fare-" : "fare-") + String(g.groupId).replace(/[^A-Za-z0-9-]/g, "");
+ const label = el("label", null, back ? (current != null ? "Correct the ride-back fare" : "Total ride-back fare")
+  : current != null ? "Correct the total Grab fare" : "Total Grab fare");
  label.htmlFor = id;
  const row = el("div", "fare-input");
  const input = el("input"); input.id = id; input.type = "number"; input.min = "0.50"; input.max = "500"; input.step = "0.01";
@@ -1009,7 +1065,7 @@ function fareForm(g, card, current) {
  form.append(label, row);
  if (current != null) {
   form.append(smallButton("Clear the fare for everyone", () => confirmRow(form, "Clear the fare for everyone?", "Clear", async r => {
-   try { await postFare(g, null); r.remove(); } catch (err) { r.remove(); say(st, err.message, "error"); }
+   try { await postFare(g, null, back); r.remove(); } catch (err) { r.remove(); say(st, err.message, "error"); }
   }), "link-btn danger fare-clear"));
  }
  form.append(st);
@@ -1018,7 +1074,7 @@ function fareForm(g, card, current) {
   const v = Number(input.value);
   if (!input.value || !isFinite(v) || v < 0.5 || v > 500 || !/^\d+(\.\d{1,2})?$/.test(input.value.trim())) { say(st, "Enter the total fare in RM (0.50–500, up to 2 decimals), e.g. 18.40.", "error"); input.focus(); return; }
   withBusy(btn, "Saving…", async () => {
-   try { await postFare(g, Math.round(v * 100) / 100); }
+   try { await postFare(g, Math.round(v * 100) / 100, back); }
    catch (err) { say(st, err.status === 404 && !err.code ? "Fare splitting isn't available on this server yet." : err.message, "error"); }
   });
  });
@@ -1027,8 +1083,8 @@ function fareForm(g, card, current) {
  return wrap;
 }
 function renderMyGroupsNow(card) { card.dataset.sig = ""; renderMyGroups(); }
-async function postFare(g, total) {
- const updated = await api(`/carpools/${encodeURIComponent(g.groupId)}/fare`, { method: "POST", body: { total } });
+async function postFare(g, total, back) {
+ const updated = await api(`/carpools/${encodeURIComponent(g.groupId)}/${back ? "back-fare" : "fare"}`, { method: "POST", body: { total } });
  if (updated && updated.groupId) {
   const i = myGroups.findIndex(x => x.groupId === updated.groupId);
   if (i >= 0) myGroups[i] = updated;
@@ -1150,7 +1206,7 @@ function openEditForm(card, g) {
  const st = statusLine();
  const row = el("div", "form-actions");
  row.append(save, smallButton("Cancel", () => form.remove(), "button small quiet"));
- const g2 = el("div", "grid2"); g2.append(field("Group size (incl. you)", size), field("Back by", ret));
+ const g2 = el("div", "grid2"); g2.append(field("Group size (incl. you)", size), field("Ride back around (empty = none)", ret));
  form.append(field("Leaving", time), g2, field("Pickup point", pickup), row, st);
  form.addEventListener("submit", e => {
   e.preventDefault();
@@ -1228,8 +1284,11 @@ document.addEventListener("focusout", () => {
   board.area = typeof saved.area === "string" && saved.area ? saved.area : null;
   board.day = ["today", "tomorrow", "any"].includes(saved.day) ? saved.day : "any";
   board.time = TIME_RANGES[saved.time] ? saved.time : "any";
+  const r = saved.restaurant;
+  board.restaurant = r && typeof r === "object" && typeof r.id === "string" && typeof r.name === "string" ? r : null;
+  board.pickup = typeof saved.pickup === "string" && saved.pickup ? saved.pickup : null;
  }
- syncFilterChips();
+ syncRideFilters();
  const sk = el("div", "board-loading");
  sk.setAttribute("aria-label", "Loading rides");
  for (let i = 0; i < 3; i++) sk.append(el("div", "skeleton"));

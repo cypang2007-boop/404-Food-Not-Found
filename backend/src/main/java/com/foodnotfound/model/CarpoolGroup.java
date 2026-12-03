@@ -37,4 +37,21 @@ public class CarpoolGroup {
  public String getClosedReason(){return closedReason;} public void setClosedReason(String v){closedReason=v;}
  public String getClosedAt(){return closedAt;} public void setClosedAt(String v){closedAt=v;}
  public Integer getFareCents(){return fareCents;} public void setFareCents(Integer v){fareCents=v;}
+
+ // Ride back together: a team-only return leg, planned when returnBy is set (it never goes on the board).
+ // backRiders = members riding back with the group, ownWay = members making their own way; anyone in
+ // neither list hasn't said yet. backFareCents = the real fare of the ride back, split among backRiders only.
+ private String[] backRiders = new String[0], ownWay = new String[0];
+ private Integer backFareCents;
+ public String[] getBackRiders(){return backRiders;} public void setBackRiders(String[] v){backRiders=v==null ? new String[0] : v;}
+ public String[] getOwnWay(){return ownWay;} public void setOwnWay(String[] v){ownWay=v==null ? new String[0] : v;}
+ public Integer getBackFareCents(){return backFareCents;} public void setBackFareCents(Integer v){backFareCents=v;}
+ public boolean hasRideBack(){ return returnBy!=null; }
+ public boolean isRidingBack(String userId){ return contains(backRiders, userId); }
+ public boolean isOwnWay(String userId){ return contains(ownWay, userId); }
+ private static boolean contains(String[] list, String id){
+  if(id==null) return false;
+  for(String s:list) if(id.equals(s)) return true;
+  return false;
+ }
 }

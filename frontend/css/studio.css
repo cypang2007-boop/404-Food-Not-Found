@@ -913,3 +913,33 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
  .social-post-media{aspect-ratio:16/10}
 }
 .social-post-avatar .avatar,.social-highlight-avatar .avatar{color:#2A241E}
+
+/* ================= Rides: the same filter fields as Food ================= */
+.ride-filters{margin-bottom:var(--s3)}
+@media (min-width:973px){.search-form.ride-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.search-form.ride-filters>label:nth-of-type(1)::before{--ico:var(--i-pin)}
+.search-form.ride-filters>label:nth-of-type(2)::before{--ico:var(--i-bowl)}
+.search-form.ride-filters>label:nth-of-type(3)::before{--ico:var(--i-target)}
+.search-form.ride-filters>label:nth-of-type(4)::before{--ico:var(--i-notebook)}
+.search-form.ride-filters>label:nth-of-type(5)::before{--ico:var(--i-clock)}
+.ride-filters>label{white-space:nowrap}
+.ride-filters .optional{font-size:var(--t-2xs);font-weight:400;color:var(--muted)}
+.ride-filters-actions{display:flex;align-items:end;min-height:44px}
+.ride-filters-actions:has(> [hidden]:only-child){display:none}
+
+/* start a ride: ride back together, said once, not hidden in "more options" */
+.ride-back-plan{display:grid;gap:6px;padding:var(--s3);border:1px dashed var(--line-strong);border-radius:var(--r-input)}
+.ride-back-toggle{display:inline-flex;align-items:center;gap:8px;font-weight:650;color:var(--ink);cursor:pointer;min-height:32px}
+.ride-back-toggle input{flex:none;width:18px;height:18px;min-height:0;margin:0;padding:0;accent-color:var(--bronze-700)}
+.ride-return-field{display:grid;gap:4px;font-size:var(--t-sm);max-width:16rem}
+.ride-return-field[hidden]{display:none}
+.field-hint{margin:0;font-size:var(--t-xs);color:var(--muted)}
+
+/* trip card: the ride back is the stub of the same ticket */
+.ride-back{display:grid;gap:6px;padding-top:var(--s2);border-top:1px dashed var(--line-strong)}
+.ride-back-head{margin:0;font-size:var(--t-sm);color:var(--ink-2)}
+.ride-back-head strong{color:var(--ink);font-weight:700}
+.ride-back-extra{color:var(--muted)}
+.ride-back-choice{display:flex;flex-wrap:wrap;gap:6px}
+.ride-back-choice .chip{min-height:34px}
+.search-form.ride-filters>label>.rf-label{text-indent:19px}

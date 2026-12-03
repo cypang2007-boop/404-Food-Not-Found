@@ -6,7 +6,7 @@
  <meta name="description" content="Food and shared rides for Universiti Malaya students.">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-10">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-11">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -108,32 +108,15 @@
       </div>
       <button id="start-ride-btn" class="button" type="button">Start a ride</button>
      </div>
-     <div class="filters">
-      <div class="filter-bar">
-       <button id="when-btn" class="chip when-btn" type="button" aria-expanded="false" aria-controls="when-panel"><span id="when-label">Any day</span><svg aria-hidden="true" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-       <div id="area-scroll" class="area-scroll"><div id="area-chips" class="chips scroll"></div></div>
-      </div>
-      <div id="when-panel" class="filter-row when-panel">
-       <span class="when-title" aria-hidden="true">Day</span>
-       <div id="day-chips" class="chips" role="radiogroup" aria-label="Day">
-        <button type="button" class="chip" data-day="any" role="radio" aria-checked="true">Any day</button>
-        <button type="button" class="chip" data-day="today" role="radio" aria-checked="false">Today</button>
-        <button type="button" class="chip" data-day="tomorrow" role="radio" aria-checked="false">Tomorrow</button>
-       </div>
-       <span class="when-title" aria-hidden="true">Time</span>
-       <div id="time-chips" class="chips" role="radiogroup" aria-label="Time of day">
-        <button type="button" class="chip" data-time="any" role="radio" aria-checked="true">Any time</button>
-        <button type="button" class="chip" data-time="day" role="radio" aria-checked="false">Before 6 pm</button>
-        <button type="button" class="chip" data-time="evening" role="radio" aria-checked="false">After 6 pm</button>
-       </div>
-       <button id="when-done" class="button small when-done" type="button">Done</button>
-      </div>
-      <div id="other-area" class="other-area" hidden>
-       <label for="other-area-input" class="sr-only">Another destination area</label>
-       <input id="other-area-input" list="area-list" maxlength="80" autocomplete="off" placeholder="Type an area, e.g. TTDI">
-       <button id="other-area-go" class="button small" type="button">Show</button>
-      </div>
-     </div>
+     <form id="ride-filters" class="search-form ride-filters panel" autocomplete="off" aria-label="Filter rides">
+      <label>Area<input id="rf-area" list="area-list" maxlength="80" placeholder="Any area"></label>
+      <label><span class="rf-label">Restaurant <span class="optional">(optional)</span></span><input id="rf-restaurant" list="rf-restaurant-list" maxlength="120" placeholder="e.g. JMT"></label>
+      <label><span class="rf-label">Pickup point <span class="optional">(optional)</span></span><input id="rf-pickup" list="pickup-list" maxlength="40" placeholder="e.g. KK12"></label>
+      <label>Day<select id="rf-day"><option value="any">Any day</option><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select></label>
+      <label>Time<select id="rf-time"><option value="any">Any time</option><option value="day">Before 6 pm</option><option value="evening">After 6 pm</option></select></label>
+      <div class="ride-filters-actions"><button id="rf-clear" class="button small outline" type="button" hidden>Clear filters</button></div>
+      <datalist id="rf-restaurant-list"></datalist>
+     </form>
 
      <p id="board-status" class="status board-status" role="status" aria-live="polite"></p>
      <div id="board" aria-busy="true"><div class="board-loading" aria-label="Loading rides"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>
@@ -529,14 +512,19 @@
       </div>
      </div>
 
+     <div class="ride-back-plan">
+      <label class="ride-back-toggle"><input id="ride-back-on" type="checkbox" checked> Ride back together</label>
+      <label id="ride-return-field" for="ride-return" class="ride-return-field">Leave the restaurant around
+       <input id="ride-return" type="time">
+      </label>
+      <p class="field-hint">Only your group sees the ride back. Each member says if they're coming, and its fare is split among them.</p>
+     </div>
+
      <details id="ride-more" class="more-options">
-      <summary>More options: pickup point and return time</summary>
+      <summary>More options: pickup point</summary>
       <div class="more-grid">
        <label for="ride-pickup">Pickup point
         <input id="ride-pickup" list="pickup-list" maxlength="40" autocomplete="off" placeholder="e.g. KK8, Main Gate">
-       </label>
-       <label for="ride-return">Back by
-        <input id="ride-return" type="time">
        </label>
       </div>
      </details>
@@ -746,7 +734,7 @@
  <script src="js/core.js?v=20261204-1" defer></script>
  <script src="js/shell.js?v=20261203-7" defer></script>
  <script src="js/auth.js?v=20261203-3" defer></script>
- <script src="js/carpool.js?v=20261204-1" defer></script>
+ <script src="js/carpool.js?v=20261204-2" defer></script>
  <script src="js/chat.js?v=20261203-3" defer></script>
  <script src="js/plan.js" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>

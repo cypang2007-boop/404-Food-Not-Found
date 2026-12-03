@@ -168,6 +168,7 @@ public class CarpoolManager {
   g.setRequestId(r.getRequestId()); g.setCreatorId(user);
   g.setDestinationArea(area); g.setDepartureDateTime(r.getDepartureDateTime());
   g.setPickupPoint(pickup); g.setReturnBy(returnBy); g.setRestaurantId(restaurantId);
+  if(returnBy!=null) g.setBackRiders(new String[]{user}); // whoever plans the ride back is riding it
   g.setCapacity(r.getPreferredGroupSize());
   g.setMemberUserIds(new String[]{user}); g.setMemberCount(1);
   g.setStatus("OPEN");
@@ -478,6 +479,7 @@ public class CarpoolManager {
   if(!same(newReturn, g.getReturnBy())) change(changes, newReturn==null ? "return time removed" : "back by "+orDash(g.getReturnBy())+" → "+newReturn);
   if(changes.length()==0) return g;
   g.setDepartureDateTime(newDep); g.setCapacity(newSize); g.setPickupPoint(newPickup); g.setReturnBy(newReturn);
+  if(newReturn==null) { g.setBackRiders(null); g.setOwnWay(null); g.setBackFareCents(null); } // no ride back any more
   CarpoolRequest r = findRequest(g.getRequestId());
   if(r!=null) { r.setDepartureDateTime(newDep); r.setPreferredGroupSize(newSize); r.setPickupPoint(newPickup); r.setReturnBy(newReturn); }
   refresh(g);
@@ -511,6 +513,51 @@ public class CarpoolManager {
   return g;
  }
 
+ // ================= ride back together (team only) =================
+ /**
+  * A member says whether they ride back with the group (riding=true) or make their own way (false).
+  * 409 NO_RIDE_BACK when the group planned no return time; 409 GROUP_CLOSED once the trip is over.
+  */
+ public synchronized CarpoolGroup setRideBack(String groupId, String userId, boolean riding) {
+  String user = requireStudentId(userId);
+  CarpoolGroup g = requireGroup(groupId);
+  if(!g.isActive()) throw new ConflictException("GROUP_CLOSED", "This group is closed");
+  if(!g.isMember(user)) throw new ForbiddenException("NOT_MEMBER", "Only members of this ride can plan its ride back");
+  if(!g.hasRideBack()) throw new ConflictException("NO_RIDE_BACK", "This ride has no ride back planned. The creator can add a time to leave the restaurant.");
+  if(riding ? g.isRidingBack(user) : g.isOwnWay(user)) return g; // no change, no message
+  if(riding) { g.setBackRiders(with(g.getBackRiders(), user)); g.setOwnWay(without(g.getOwnWay(), user)); }
+  else { g.setOwnWay(with(g.getOwnWay(), user)); g.setBackRiders(without(g.getBackRiders(), user)); }
+  saveGroups();
+  int n = g.getBackRiders().length;
+  system(g, riding ? user+" is riding back with the group ("+n+" riding back at "+friendlyReturn(g)+")"
+   : user+" will make their own way back ("+n+" riding back)");
+  return g;
+ }
+
+ /** The real fare of the ride back, split only among the members riding back. null clears it. */
+ public synchronized CarpoolGroup setBackFare(String groupId, String userId, Integer cents) {
+  String user = requireStudentId(userId);
+  CarpoolGroup g = requireGroup(groupId);
+  if(!g.isActive()) throw new ConflictException("GROUP_CLOSED", "This group is closed");
+  if(!g.isMember(user)) throw new ForbiddenException("NOT_MEMBER", "Only members of this ride can set its fare");
+  if(!g.hasRideBack()) throw new ConflictException("NO_RIDE_BACK", "This ride has no ride back planned");
+  if(cents!=null && (cents<MIN_FARE_CENTS || cents>MAX_FARE_CENTS))
+   throw new IllegalArgumentException("Fare must be between RM 0.50 and RM 500");
+  if(same(cents, g.getBackFareCents())) return g;
+  g.setBackFareCents(cents);
+  saveGroups();
+  int n = Math.max(g.getBackRiders().length, 1);
+  if(cents==null) system(g, user+" cleared the ride-back fare");
+  else system(g, user+" set the ride-back fare: RM "+sen(cents)+" ÷ "+n+" riding back = RM "
+   +sen(GroupView.perPersonCents(cents, n))+" each");
+  return g;
+ }
+
+ private static String friendlyReturn(CarpoolGroup g) {
+  LocalDateTime at = GroupView.returnDateTime(g);
+  return at==null ? g.getReturnBy() : at.format(DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH));
+ }
+
  /**
   * "18.40" / "18.4" / "18" → sen (1840). At most 2 decimals, RM 0.50–500; anything else is a 400 with a
   * friendly message. BigDecimal so 18.40 never becomes 1839.9999.
@@ -541,7 +588,20 @@ public class CarpoolManager {
   * my groups stay on the board, flagged mine:true (null when signed out). No member IDs (GroupSummary).
   */
  public synchronized RidesBoard board(String area, String day, String from, String to, String me) {
+  return board(area, day, from, to, me, null, null);
+ }
+
+ /**
+  * The board with two optional filters. restaurantId: rides to that restaurant's 300 m drop-off, or to the same
+  * zone (flagged nearby:true); an id the dataset can't place falls back to the area filter. pickup: rides from
+  * that pickup point, plus rides with no pickup point set yet (still open to arrange).
+  */
+ public synchronized RidesBoard board(String area, String day, String from, String to, String me,
+                                      String restaurantId, String pickup) {
   String wantArea = area==null || area.isBlank() ? null : cleanArea(area);
+  DropoffDirectory.Place wantPlace = restaurantId==null || restaurantId.isBlank() || dropoffs==null ? null
+   : dropoffs.forRestaurant(restaurantId.strip());
+  String wantPickup = pickup==null || pickup.isBlank() ? null : AreaDirectory.key(cleanPickup(pickup));
   String d = day==null ? "" : day.trim().toLowerCase(Locale.ROOT);
   if(!d.isEmpty() && !d.matches("today|tonight|tomorrow|week|all"))
    throw new IllegalArgumentException("day must be today, tomorrow or week");
@@ -560,8 +620,13 @@ public class CarpoolManager {
    if(d.equals("tomorrow") && !dd.equals(today.plusDays(1))) continue;
    if(d.equals("week") && dd.isAfter(today.plusDays(6))) continue;
    if(!inTimeWindow(dep.toLocalTime(), fromT, toT)) continue;
+   if(wantPickup!=null && g.getPickupPoint()!=null && !wantPickup.equals(AreaDirectory.key(g.getPickupPoint()))) continue;
    Boolean nearby = null;
-   if(wantArea!=null) {
+   if(wantPlace!=null) {
+    String[] tier = placeTier(wantPlace, g, wantArea!=null ? wantArea : wantPlace.zoneName(), true);
+    if(tier==null) continue;
+    nearby = !"SAME_DROPOFF".equals(tier[0]);
+   } else if(wantArea!=null) {
     if(AreaDirectory.sameArea(wantArea, g.getDestinationArea())) nearby = Boolean.FALSE;
     else if(AreaDirectory.areNeighbours(wantArea, g.getDestinationArea())) nearby = Boolean.TRUE;
     else continue;
@@ -760,14 +825,23 @@ public class CarpoolManager {
   if(g==null || "CLOSED".equals(g.getStatus())) return false;
   LocalDateTime dep = TimeUtil.parseOrNull(g.getDepartureDateTime());
   LocalDateTime now = TimeUtil.now();
-  if(dep!=null && !now.isBefore(dep.plusHours(CHAT_HOURS_AFTER))) {
-   close(g, "TRIP_FINISHED", TimeUtil.stamp(dep.plusHours(CHAT_HOURS_AFTER)));
+  LocalDateTime end = dep==null ? null : chatEnd(g, dep);
+  if(end!=null && !now.isBefore(end)) {
+   close(g, "TRIP_FINISHED", TimeUtil.stamp(end));
    return true;
   }
   String next = dep!=null && !now.isBefore(dep) ? "DEPARTED" : g.getSeatsLeft()<=0 ? "FULL" : "OPEN";
   if(next.equals(g.getStatus())) return false;
   g.setStatus(next);
   return true;
+ }
+
+ /** The chat closes 3 h after departure, or 1 h after the ride back when that is later. */
+ private static LocalDateTime chatEnd(CarpoolGroup g, LocalDateTime dep) {
+  LocalDateTime end = dep.plusHours(CHAT_HOURS_AFTER);
+  LocalDateTime back = GroupView.returnDateTime(g);
+  if(back!=null && back.plusHours(1).isAfter(end)) end = back.plusHours(1);
+  return end;
  }
 
  private void close(CarpoolGroup g, String reason, String at) {
@@ -830,6 +904,25 @@ public class CarpoolManager {
   for(int i=0;i<g.getMemberCount() && i<g.getMemberUserIds().length;i++)
    if(!user.equals(g.getMemberUserIds()[i]) && n<members.length) members[n++]=g.getMemberUserIds()[i];
   g.setMemberUserIds(copy(members, n)); g.setMemberCount(n);
+  g.setBackRiders(without(g.getBackRiders(), user)); g.setOwnWay(without(g.getOwnWay(), user));
+ }
+
+ /** The list without one id (a new exact-length array). */
+ private static String[] without(String[] list, String id) {
+  int keep = 0;
+  for(String s:list) if(!s.equals(id)) keep++;
+  String[] out = new String[keep]; int n = 0;
+  for(String s:list) if(!s.equals(id)) out[n++] = s;
+  return out;
+ }
+
+ /** The list plus one id at the end (no duplicates). */
+ private static String[] with(String[] list, String id) {
+  for(String s:list) if(s.equals(id)) return list;
+  String[] out = new String[list.length+1];
+  for(int i=0;i<list.length;i++) out[i] = list[i];
+  out[list.length] = id;
+  return out;
  }
 
  private void system(CarpoolGroup g, String text) { if(events!=null && g.isActive()) events.systemMessage(g.getGroupId(), text); }
@@ -897,6 +990,7 @@ public class CarpoolManager {
  }
 
  // groupId|requestId|area|departure|capacity|memberCount|members|status|creatorId|pickup|returnBy|closedReason|closedAt|fare|restaurantId
+ //  |backRiders|ownWay|backFare   (ride back together: comma lists of member ids, then the ride-back fare)
  // (new fields are appended at the END, so older lines still load: no fare, no restaurant)
  String toLine(CarpoolGroup g) {
   StringBuilder members = new StringBuilder();
@@ -907,7 +1001,9 @@ public class CarpoolManager {
   return FileStore.joinFields(g.getGroupId(), g.getRequestId(), g.getDestinationArea(), g.getDepartureDateTime(),
    String.valueOf(g.getCapacity()), String.valueOf(g.getMemberCount()), members.toString(), g.getStatus(),
    g.getCreatorId(), g.getPickupPoint(), g.getReturnBy(), g.getClosedReason(), g.getClosedAt(),
-   g.getFareCents()==null ? null : sen(g.getFareCents()), g.getRestaurantId());
+   g.getFareCents()==null ? null : sen(g.getFareCents()), g.getRestaurantId(),
+   String.join(",", g.getBackRiders()), String.join(",", g.getOwnWay()),
+   g.getBackFareCents()==null ? null : sen(g.getBackFareCents()));
  }
 
  CarpoolRequest parseRequest(String line) {
@@ -939,10 +1035,30 @@ public class CarpoolManager {
   String fare = field(f, 13);
   if(fare!=null) { try { g.setFareCents(parseFareCents(fare)); } catch(IllegalArgumentException ignored) {} } // a damaged fare is dropped, not the group
   g.setRestaurantId(field(f, 14));
+  g.setBackRiders(idList(field(f, 15), members)); g.setOwnWay(idList(field(f, 16), members));
+  String backFare = field(f, 17);
+  if(backFare!=null) { try { g.setBackFareCents(parseFareCents(backFare)); } catch(IllegalArgumentException ignored) {} }
   if(g.getCreatorId()==null && members.length>0) g.setCreatorId(members[0]); // legacy v1 line
   if("CLOSED".equals(g.getStatus()) && g.getClosedReason()==null)
    g.setClosedReason(members.length==0 ? "EVERYONE_LEFT" : "TRIP_FINISHED");
   return g;
+ }
+
+ /** A saved comma list of ids, keeping only people who are still members (a damaged line can't add strangers). */
+ private static String[] idList(String raw, String[] members) {
+  if(raw==null) return new String[0];
+  String[] parts = raw.split(",");
+  String[] tmp = new String[parts.length]; int n = 0;
+  for(String p:parts) {
+   String id = p.trim();
+   boolean member = false, seen = false;
+   for(String m:members) if(m.equals(id)) member = true;
+   for(int i=0;i<n;i++) if(tmp[i].equals(id)) seen = true;
+   if(member && !seen) tmp[n++] = id;
+  }
+  String[] out = new String[n];
+  for(int i=0;i<n;i++) out[i] = tmp[i];
+  return out;
  }
 
  private static String field(String[] f, int i) {

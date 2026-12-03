@@ -36,8 +36,9 @@ public class CarpoolController {
  @GetMapping("/board")
  public RidesBoard board(@RequestHeader(value="Authorization", required=false) String authHeader,
                          @RequestParam(required=false) String area, @RequestParam(required=false) String day,
-                         @RequestParam(required=false) String from, @RequestParam(required=false) String to) {
-  return carpoolManager.board(area, day, from, to, auth.optionalUser(authHeader));
+                         @RequestParam(required=false) String from, @RequestParam(required=false) String to,
+                         @RequestParam(required=false) String restaurantId, @RequestParam(required=false) String pickup) {
+  return carpoolManager.board(area, day, from, to, auth.optionalUser(authHeader), restaurantId, pickup);
  }
 
  @GetMapping("/matches")
@@ -142,6 +143,34 @@ public class CarpoolController {
   else if(total.isNumber() || total.isString()) cents = CarpoolManager.parseFareCents(total.text());
   else throw new IllegalArgumentException("Fare must be a number like 18.40");
   return view(carpoolManager.setFare(id, me, cents));
+ }
+
+ /** Ride back together: {"riding": true} = riding back with the group, false = making my own way. Members only. */
+ @PostMapping("/{id}/ride-back")
+ public GroupView rideBack(@RequestHeader(value="Authorization", required=false) String authHeader, @PathVariable String id,
+                           @RequestBody(required=false) String body) {
+  String me = auth.requireUser(authHeader);
+  JsonText.Value v = body==null ? null : JsonText.parseOrNull(body);
+  if(v==null || !v.isObject() || !v.get("riding").isBool())
+   throw new IllegalArgumentException("Send {\"riding\": true} or {\"riding\": false}");
+  return view(carpoolManager.setRideBack(id, me, v.get("riding").asBool(false)));
+ }
+
+ /** The ride-back fare: {"total": 18.40}, or {"total": null} to clear. Split among the members riding back. */
+ @PostMapping("/{id}/back-fare")
+ public GroupView backFare(@RequestHeader(value="Authorization", required=false) String authHeader, @PathVariable String id,
+                           @RequestBody(required=false) String body) {
+  String me = auth.requireUser(authHeader);
+  String usage = "Send {\"total\": 18.40}, or {\"total\": null} to clear the fare";
+  JsonText.Value v = body==null ? null : JsonText.parseOrNull(body);
+  if(v==null || !v.isObject()) throw new IllegalArgumentException(usage);
+  JsonText.Value total = v.get("total");
+  Integer cents;
+  if(total.isMissing()) throw new IllegalArgumentException(usage);
+  else if(total.isNull()) cents = null;
+  else if(total.isNumber() || total.isString()) cents = CarpoolManager.parseFareCents(total.text());
+  else throw new IllegalArgumentException("Fare must be a number like 18.40");
+  return view(carpoolManager.setBackFare(id, me, cents));
  }
 
  @GetMapping("/{id}/messages")

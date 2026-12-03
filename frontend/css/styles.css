@@ -726,6 +726,7 @@ html.is-signed-in #welcome-strip{display:none}
 :root[data-theme="dark"]  body{background:var(--paper);color:var(--ink)}
 :root[data-theme="dark"]  .button{color:#241a08}                          /* teal stays readable: dark text on bright teal */
 :root[data-theme="dark"]  .button.quiet{color:var(--ink-2)}
+:root[data-theme="dark"]  .button.outline{background:transparent;color:var(--teal-ink);border-color:var(--teal-line)}  /* gold outline stays visible in dark (was unreadable gray) */
 :root[data-theme="dark"]  .button.danger{background:var(--surface);border-color:#5d3636}
 :root[data-theme="dark"]  a{color:var(--teal-ink)}
 :root[data-theme="dark"]  .chip{background:var(--surface);border:1px solid var(--line)}

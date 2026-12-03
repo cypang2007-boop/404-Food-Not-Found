@@ -36,15 +36,23 @@ public class FeedbackManager {
   }
  }
 
+ /** Replaces line breaks and the field separator, trims, and caps the length. */
+ private static String oneLine(String value, int max) {
+  String s = value.replace(SEPARATOR, "/").replace('\r', ' ').replace('\n', ' ').trim();
+  return s.length() > max ? s.substring(0, max) : s;
+ }
+
  public Feedback add(String restaurantId, String userId, String reason, String source) {
   if (restaurantId == null || restaurantId.isBlank()) throw new IllegalArgumentException("restaurantId is required");
   if (reason == null || reason.isBlank()) throw new IllegalArgumentException("reason is required");
   Feedback f = new Feedback();
   f.setFeedbackId("FB" + System.currentTimeMillis());
-  f.setRestaurantId(restaurantId);
-  f.setUserId(userId == null || userId.isBlank() ? "anonymous" : userId);
-  f.setReason(reason.replace(SEPARATOR, "/"));
-  f.setSource(source == null || source.isBlank() ? "USER_REPORT" : source);
+  // One report = one line in the file: no field may carry a line break or the separator.
+  f.setRestaurantId(oneLine(restaurantId, 40));
+  f.setUserId(userId == null || userId.isBlank() ? "anonymous" : oneLine(userId, 40));
+  f.setReason(oneLine(reason, 500));
+  // Only known source labels are stored; anything else from the client becomes USER_REPORT.
+  f.setSource(source != null && source.matches("[A-Z_]{1,30}") ? source : "USER_REPORT");
   f.setStatus("PENDING");
   f.setCreatedAt(LocalDateTime.now().toString());
   if (feedbackCount >= feedbacks.length) throw new ConflictException("STORAGE_FULL", "Feedback storage full");

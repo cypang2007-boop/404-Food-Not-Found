@@ -13,7 +13,7 @@
  .section-title{font-weight:700;margin-bottom:8px}
  .internal .stars{color:#f5a623;letter-spacing:2px}
  .internal .meta{color:#777;font-size:12px;margin-top:6px}
- .ext-label{font-size:12px;color:#999;margin:14px 0 6px}
+ .ext-label{font-size:12px;color:#5f6368;margin:14px 0 6px}
  gmp-place-details{width:420px}
  input,button{padding:8px 10px;border-radius:6px;border:1px solid #ccd0d6;font-size:14px}
  button{background:#2b6cf5;color:#fff;border:none;cursor:pointer}
@@ -71,23 +71,32 @@ Google renders the rating/review card client-side via the official UI Kit compon
 
   // Internal side (always works, independent of Google).
   try {
-   const res = await fetch(`http://localhost:8080/api/restaurants/${rid}/reviews`);
+   const res = await fetch(`http://localhost:8080/api/restaurants/${encodeURIComponent(rid)}/reviews`);
    const reviews = await res.json();
    internal.innerHTML = reviews.length ? "" : "<small>No internal reviews yet — be the first!</small>";
+   // Review text comes from students: build nodes and use textContent, never innerHTML.
+   const part = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
    for (const r of reviews) {
     const d = document.createElement("div");
     d.style.marginBottom = "10px";
-    d.innerHTML = `<div class="stars">${"★".repeat(r.starRating)}${"☆".repeat(5-r.starRating)}</div>`
-     + (r.comment ? `<div>${r.comment}</div>` : "")
-     + (r.photoReference ? `<img src="http://localhost:8080/api/review-photos/${r.photoReference}" style="max-width:120px;border-radius:6px;margin-top:6px">` : "")
-     + `<div class="meta">${r.userId} · ${r.timestamp}</div>`;
+    const stars = Math.max(0, Math.min(5, Math.round(Number(r.starRating) || 0)));
+    d.appendChild(part("div", "stars", "★".repeat(stars) + "☆".repeat(5 - stars)));
+    if (r.comment) d.appendChild(part("div", null, r.comment));
+    if (/^rev_[a-z0-9_]{1,80}\.(jpg|jpeg|png|gif|webp)$/i.test(String(r.photoReference || ""))) {
+     const img = document.createElement("img");
+     img.src = "http://localhost:8080/api/review-photos/" + encodeURIComponent(r.photoReference);
+     img.alt = "Review photo";
+     img.style.cssText = "max-width:120px;border-radius:6px;margin-top:6px";
+     d.appendChild(img);
+    }
+    d.appendChild(part("div", "meta", `${r.userId} · ${r.timestamp}`));
     internal.appendChild(d);
   }
   } catch (e) { internal.innerHTML = '<span class="err">Cannot reach backend on :8080</span>'; }
 
   // External side: backend gives placeId, Google UI Kit renders the card.
   try {
-   const res = await fetch(`http://localhost:8080/api/restaurants/${rid}/external-reviews`);
+   const res = await fetch(`http://localhost:8080/api/restaurants/${encodeURIComponent(rid)}/external-reviews`);
    const j = await res.json();
    if (!j.available) { status.textContent = "External section unavailable: " + (j.reason || "unknown"); return; }
    await new Promise(r => setTimeout(r, 800)); // let the maps script finish loading
@@ -99,9 +108,9 @@ Google renders the rating/review card client-side via the official UI Kit compon
    el.style.colorScheme = "light";
    // place request child + content children (official docs pattern). This FULL variant
    // includes reviews; the compact one does not (UI Kit limitation, team decision noted in contract).
-   el.innerHTML =
-    '<gmp-place-details-place-request place="' + j.placeId + '"></gmp-place-details-place-request>'
-    + '<gmp-place-all-content></gmp-place-all-content>';
+   const request = document.createElement("gmp-place-details-place-request");
+   request.setAttribute("place", String(j.placeId || ""));
+   el.append(request, document.createElement("gmp-place-all-content"));
    mount.appendChild(label); mount.appendChild(el);
   } catch (e) { status.textContent = "Cannot reach backend for placeId: " + e.message; }
  };

@@ -1,0 +1,2 @@
+restaurantId|representativeId|branchEvidence|menuEvidence|evidenceNotes
+R01601|R01561|https://food.grab.com/my/en/chain/baskin-robbins-delivery|https://www.baskinrobbins.com.my/menu|Bangsar Jalan Telawi is a listed standard branch. Representative Malaysia scoop range is a price estimate for that branch.

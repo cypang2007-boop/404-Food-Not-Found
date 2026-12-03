@@ -9,10 +9,10 @@ function prefillPlanFromRestaurant(r) {
  const st = $("plan-status");
  $("plan-restaurant").value = r.name || "";
  $("plan-restaurant-id").value = r.id || "";
- const area = findAreaInText([r.address, r.name].filter(Boolean).join(", "));
+ const area = r.destinationArea || r.zoneName || findAreaInText([r.address, r.name].filter(Boolean).join(", "));
  if (area) {
   $("plan-destination").value = area;
-  say(st, `Destination set to ${area} from the restaurant's address — change it if that's wrong.`, "info");
+  say(st, `Destination set to ${area} for this restaurant. You can edit it.`, "info");
  } else {
   $("plan-destination").value = "";
   say(st, "Couldn't tell the area from the restaurant's address — type the area it's in (e.g. SS2).", "info");

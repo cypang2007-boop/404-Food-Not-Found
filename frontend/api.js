@@ -1,4 +1,5 @@
 import { demo } from "./mock-api.js";
+import { localCatalog } from "./restaurant-catalog.js";
 
 export const settings = Object.freeze({
   mode: new URLSearchParams(location.search).get("mode") === "demo" ? "demo" : "live",
@@ -35,8 +36,11 @@ async function request(path, method = "GET", data) {
     if (json === null) throw new Error("The server returned an invalid response.");
     return json;
   } catch (error) {
-    if (error.name === "AbortError") throw new Error("The server took too long to respond. Try again.");
-    if (error instanceof TypeError) throw new Error("The backend is unreachable. Check that Spring Boot is running and allows this frontend origin.");
+    if (error.name === "AbortError" || error instanceof TypeError) {
+      const message = error.name === "AbortError" ? "The server took too long to respond. Try again."
+        : "The backend is unreachable. Check that Spring Boot is running and allows this frontend origin.";
+      throw Object.assign(new Error(message), { unreachable:true });
+    }
     throw error;
   } finally { clearTimeout(timer); }
 }
@@ -46,16 +50,31 @@ const optional = path => request(path).catch(error => {
   if ([404, 405, 501].includes(error.status)) return null;
   throw error;
 });
+const fallbackAllowed = error => error.unreachable || [404,405,501,502,503,504].includes(error.status);
+let liveCuisines;
+function discoverLiveCatalog() {
+  if (!liveCuisines) {
+    liveCuisines = request("/restaurants/cuisines").then(result => Array.isArray(result) && result.length ? result : null)
+      .catch(error => {
+        if (fallbackAllowed(error)) return null;
+        liveCuisines = undefined;
+        throw error;
+      });
+  }
+  return liveCuisines;
+}
+async function catalogRequest(liveRequest, offlineRequest) {
+  if (await discoverLiveCatalog()) {
+    try { return await liveRequest(); }
+    catch (error) { if (!fallbackAllowed(error)) throw error; }
+  }
+  return offlineRequest();
+}
 const live = {
-  list: () => request("/restaurants"),
-  search: async filters => {
-    try { return await request("/restaurants/search", "POST", filters); }
-    catch (error) {
-      if (![404,405,501].includes(error.status)) throw error;
-      throw new Error("Live restaurant search is pending Member 2’s integration. Try Demo mode to preview this workflow.");
-    }
-  },
-  restaurant: id => request(restaurant(id)),
+  list: limit => catalogRequest(() => request("/restaurants" + (limit ? "?" + query({limit}) : "")), () => localCatalog.list(limit)),
+  cuisines: () => catalogRequest(discoverLiveCatalog, localCatalog.cuisines),
+  search: filters => catalogRequest(() => request("/restaurants/search", "POST", filters), () => localCatalog.search(filters)),
+  restaurant: id => catalogRequest(() => request(restaurant(id)), () => localCatalog.restaurant(id)),
   rating: id => optional(restaurant(id) + "/external-rating"),
   menu: id => optional(restaurant(id) + "/menu"),
   reviewSummary: id => request("/ai/restaurant/" + segment(id) + "/review-summary"),

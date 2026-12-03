@@ -8,6 +8,15 @@ window.addEventListener("load", () => {
  if (embedded === "assistant" && document.getElementById("assistant-toggle").getAttribute("aria-expanded") !== "true") document.getElementById("assistant-toggle").click();
 });
 
+api("/restaurants/cuisines").then(cuisines => {
+ if (!Array.isArray(cuisines)) return;
+ $("cuisine-list").replaceChildren(...cuisines.map(tag => {
+  const option = document.createElement("option");
+  option.value = tag;
+  return option;
+ }));
+}).catch(() => { /* The existing input still accepts typed cuisines. */ });
+
 $("search-form").addEventListener("submit", async e => {
  e.preventDefault();
  const btn = e.target.querySelector("button");
@@ -23,7 +32,19 @@ $("search-form").addEventListener("submit", async e => {
    const box = $("restaurant-results");
    box.replaceChildren();
    if (list.length === 0) box.append(el("p", "", "No restaurants matched. Try relaxing your filters."));
-   list.forEach(r => { rememberRestaurant(r); box.append(restaurantCard(r)); });
+   const more = el("button", "button", "Show more");
+   more.type = "button";
+   let offset = 0;
+   const renderNext = () => {
+    more.remove();
+    const batch = document.createDocumentFragment();
+    for (const r of list.slice(offset, offset + 24)) { rememberRestaurant(r); batch.append(restaurantCard(r)); }
+    offset += 24;
+    box.append(batch);
+    if (offset < list.length) box.append(more);
+   };
+   more.onclick = renderNext;
+   renderNext();
    say($("search-status"), `Loaded ${list.length} restaurant(s). Exact matches first; check each card for what matched.`);
   } catch (err) { say($("search-status"), `Restaurant search is not fully implemented yet: ${err.message}`); }
  });
@@ -31,7 +52,25 @@ $("search-form").addEventListener("submit", async e => {
 
 function restaurantCard(r) {
  const card = el("article", "card");
- card.append(el("h3", null, r.name || "Unnamed"), el("p", null, [r.cuisine, r.address].filter(Boolean).join(" · ")));
+ const fallback = el("span", "photo-fallback", "Photo unavailable");
+ const photo = el("div", "photo");
+ const src = safeUrl(r.photoUrl);
+ if (src) {
+  const image = el("img");
+  image.alt = r.name || "Restaurant";
+  image.loading = "lazy";
+  const credit = r.photoAttribution ? el("small", "badge", r.photoAttribution) : null;
+  image.onerror = () => { image.hidden = true; fallback.hidden = false; if (credit) credit.hidden = true; };
+  fallback.hidden = true;
+  image.src = src;
+  photo.append(image);
+  if (credit) photo.append(credit);
+ }
+ photo.append(fallback);
+ const range = r.minPriceRM == null || r.maxPriceRM == null ? "Price unavailable"
+  : (r.minPriceRM === 0 ? "Up to RM" + r.maxPriceRM : "RM" + r.minPriceRM + "–RM" + r.maxPriceRM) + (r.priceMatchType === "CHAIN_ESTIMATE" ? " (chain estimate)" : "");
+ card.append(photo, el("h3", null, r.name || "Unnamed"), el("p", null, r.cuisine || "Cuisine unspecified"),
+  el("p", null, range), el("p", null, r.zoneName || "Zone unavailable"));
  const details = el("button", "button", "Details"); details.type = "button";
  details.addEventListener("click", () => openDetail(r));
  // Module 3: review intelligence summary button on each restaurant

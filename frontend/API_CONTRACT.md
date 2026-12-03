@@ -1,12 +1,13 @@
 # Frontend API integration
 
-The following is the frontend adapter’s proposed contract. The team’s shared contract is in `../docs/TEAM_API_CONTRACT.md`. Live integration is pending. All paths below are relative to `/api`. IDs must remain consistent across modules.
+The following is the frontend adapter’s proposed contract. The team’s shared contract is in `../docs/TEAM_API_CONTRACT.md`. Restaurant discovery, detail and cuisine routes are implemented on the restaurant integration branch. All paths below are relative to `/api`. IDs must remain consistent across modules.
 
 | Owner | Method and path | Request | Expected response and pending confirmation |
 |---|---|---|---|
-| Member 2 | GET /restaurants | None | Array or `restaurants`. Confirm photo URL, attribution, price and destination fields. |
-| Member 2 | POST /restaurants/search | origin, radiusKm, cuisines, maxBudget, minimumRating, excludeUmCampus, keyword | Array or grouped exactMatches, closeMatches, alternatives. Confirm keyword support, match status and explanation names. |
-| Member 2 | GET /restaurants/{id} | Restaurant ID | Restaurant object. Confirm field names and separate menu/rating availability. |
+| Member 2 | GET /restaurants | Optional `limit`, `cuisine`, `maxBudget`, `minimumRating` | Active outlets with a valid supplied price range, as an array. |
+| Member 2 | GET /restaurants/cuisines | None | Cuisine strings from the active dataset. |
+| Member 2 | POST /restaurants/search | keyword, radiusKm, cuisines, maxBudget, minimumRating, minPriceRM, maxPriceRM, maxPriceExclusive | Grouped exactMatches, closeMatches, alternatives with matchExplanation where applicable. |
+| Member 2 | GET /restaurants/{id} | Restaurant ID | Restaurant object with price provenance, zone and cluster IDs, and photo attribution. Legacy id and destinationArea remain available. |
 | Member 2 | GET /restaurants/{id}/external-rating | Restaurant ID | Source, numeric value, optional count and sourceUrl. Confirm endpoint or inline details. |
 | Member 2 | GET /restaurants/{id}/menu | Restaurant ID | Summary, source and URL. Confirm endpoint or inline menu. |
 | Member 3 | GET /restaurants/{id}/reviews | Restaurant ID | Array or `reviews`, with reviewer, rating, timestamp and optional comment and photo URL. |

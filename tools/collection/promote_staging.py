@@ -29,6 +29,7 @@ from capture_menu import MAX_BYTES, media_type, usable_image
 from make_review_page import safe_path
 from record_approval import record_approval
 from stage_approved import approval_paths, stage_approved
+from web_price_evidence import MANIFEST as WEB_PRICE_MANIFEST, web_price_inputs
 
 RID = 'R01148'
 STAGING = 'staging_20261202T073914045881Z'
@@ -574,6 +575,19 @@ def wave_inputs(root, stage):
         body['evidence'] = dict(supplements=body['evidence'],approvedExports=binding)
         if not has_facts or body['approvalSha256']:
             body['approvalSha256'] = price_hash(canonical(dict(supplement=body['approvalSha256'],exports=binding)))
+    if (stage/WEB_PRICE_MANIFEST).exists():
+        require(not has_facts and not index.exists(), 'Review web price evidence as a separate bundle')
+        tables, manifest_hash, approval = web_price_inputs(root,stage)
+        ids = {rid.encode() for rid in restaurants(root/'data/restaurants.txt')}
+        for name, staged in tables.items():
+            live = read_regular(root/'data'/name)
+            _, existing = split_table(live,name)
+            _, additions = split_table(staged,name)
+            require(not ({row[b'restaurantId'] for row in existing} &
+                         {row[b'restaurantId'] for row in additions}), 'An outlet already has published price rows')
+            changes[name] = append_wave_table(name,live,staged,ids,ENRICHMENT_KEYS[name])
+        body['evidence'] = dict(webPriceManifestSha256=manifest_hash)
+        body['approvalSha256'] = approval
     require(changes and snapshot(root)==body['before'], 'No eligible append or data changed')
     backend = root/'backend'
     paths = [backend/'pom.xml', *(path for path in (backend/'src').rglob('*') if path.is_file())]

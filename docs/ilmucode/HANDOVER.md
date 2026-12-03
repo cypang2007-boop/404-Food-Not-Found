@@ -359,3 +359,8 @@ Official capture remains pending. Existing approvals cover only the R01148 pilot
 ### Wave 1 Version 1 authorised collection — 3 Dec 2026
 
 Gate A passed (Maven 314 passed, 6 skipped, Python 194 passed, Node three passed). The nine-outlet proof passed and the authorised HTML run ended after 27 outlets across 10 distinct URLs. One collective review token `8986a3427fb4` covers 19 validated branch facts. Names-only and reference observations stay separate. No confirmed dine-in prices, hosted assets or new approvals. The Java simulation was token-free and all 56 live data files were unchanged. See collection_work/wave1/v1_staging for source outcomes, the cumulative review package and the PDF audit.
+
+
+### R2 web-menu pre-promotion verification - 3 Dec 2026
+
+On feature/restaurant at 0c2221c, all 56 production data files matched preflight. The unsigned web evidence package contains 126 rows and uses token bacae918e047. The existing Tier B review yields 20 eligible dishes for Makamakan (21 variant rows) and 13 for Nero Nero in the disposable Java scenario. All portions unknown yielded zero eligible main dishes. Makamakan appears as an unconfirmed strict-budget alternative at RM25 and RM50. Neither outlet appears with confirmed charges. Nero remains UNDATED and Makamakan carries PDF modification metadata only. Producer batches 008 and 009 were verified and queued. See docs/collection/R2_WEB_MENU_REVIEW.md. No owner approval or promotion token was issued.

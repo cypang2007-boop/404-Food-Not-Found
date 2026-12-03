@@ -218,7 +218,8 @@ def addon_notes(row, layout, text, checks):
     return notes if all(quote_found(note, text) for note in notes) else []
 
 
-def portion_review(flags, rows, checks, texts, included, images, tiers, excepted, visual, text_unavailable=False):
+def portion_review(flags, rows, checks, texts, included, images, tiers, excepted, visual,
+                   text_unavailable=False, *, bound_menu_rows=None):
     accepted, proposals, decisions = [], [], {}
     seen = set()
     for flag in flags:
@@ -236,12 +237,21 @@ def portion_review(flags, rows, checks, texts, included, images, tiers, excepted
         wording = normalize(quote)
         weak_quote = (not wording or wording in {normalize(row['dishName']), normalize(row['variantLabel'])}
                       or not re.search(r'\b(?:with|served|single|individual|one|pax|portion|plate|person|and)\b|[,;&]', quote, re.I))
-        if (row['mealType'] != 'MAIN' or page != row['sourcePhoto'] or page not in images
+        if bound_menu_rows is None:
+            valid_location = page == row['sourcePhoto'] and page in images
+        else:
+            # A previously validated web capture can bind the exact factual dish and section.
+            # The physical path still requires a real page image and an independent quote.
+            valid_location = bound_menu_rows.get(item) == (quote, fields['section'], page)
+            weak_quote = not valid_location
+        if (row['mealType'] != 'MAIN' or not valid_location
                 or UNSUITABLE.search(' '.join((row['dishName'], row['variantLabel'], fields['section'], quote)))
                 or problems or weak_quote):
             status, note = 'REJECTED_BY_CHECK', ', '.join(problems) or 'MEAL_SCOPE_OR_PAGE'
         elif item not in included:
             status, note = 'HELD_NOT_ELIGIBLE', 'Price row is held or excluded'
+        elif bound_menu_rows is not None:
+            status, note = 'PROPOSED', 'Dish and section match the retained factual menu row'
         elif quote_found(quote, text) or quote_found(quote, row['scopeNote'] + ' ' + row['variantLabel']):
             status, note = 'PROPOSED', 'Quote found'
         elif text.strip():

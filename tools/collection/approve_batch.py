@@ -8,14 +8,15 @@ import subprocess
 import tempfile
 
 from batch_common import EXCEPTION_FIELDS, INPUTS, METHOD, approve_supplements, csv_rows, digest, outlet_folder, verify_collective, verify_manifest, write_csv
-from make_review_page import PROFILE_FIELDS, ROOT, load_pack, local_file
+from make_review_page import PROFILE_FIELDS, ROOT, load_pack, local_file, safe_path
 from record_approval import record_approval
 from stage_approved import approval_paths, stage_approved
 from validate_working_sheet import FIELDS, validate
 from portion_proposals import project_portions
+from web_price_evidence import MANIFEST as WEB_PRICE_MANIFEST, review_web_prices
 
 SAFETY = ('An AI agent may run this command only if the owner’s own message contains the exact phrase '
-          '"I CONFIRM BATCH <restaurantId> <token>" "I CONFIRM COLLECTIVE BATCH <token>", or "I CONFIRM SUPPLEMENT BATCH <token>". '
+          '"I CONFIRM BATCH <restaurantId> <token>" "I CONFIRM COLLECTIVE BATCH <token>", "I CONFIRM SUPPLEMENT BATCH <token>", or "I CONFIRM WEB PRICE BATCH <token>". '
           'Otherwise print the command for the owner to run.')
 STEPS = ('Normal validator', 'Approval receipt', 'Staging import', 'Java compatibility')
 
@@ -135,12 +136,28 @@ def main():
     parser.add_argument('restaurantId', nargs='?')
     parser.add_argument('--collective-manifest', type=Path)
     parser.add_argument('--supplement-manifest', type=Path)
+    parser.add_argument('--web-price-manifest', type=Path)
+    parser.add_argument('--accept-undated', action='store_true',
+                        help='Explicit owner acceptance of undated web prices reviewed outside this tool')
     parser.add_argument('--reviewer', required=True)
     parser.add_argument('--confirm', required=True)
     parser.add_argument('--work-dir', type=Path)
     args = parser.parse_args()
-    if sum(map(bool, (args.restaurantId, args.collective_manifest, args.supplement_manifest))) != 1:
-        parser.error('Choose restaurantId, --collective-manifest or --supplement-manifest')
+    if sum(map(bool, (args.restaurantId, args.collective_manifest, args.supplement_manifest,
+                      args.web_price_manifest))) != 1:
+        parser.error('Choose restaurantId, --collective-manifest, --supplement-manifest or --web-price-manifest')
+    if args.accept_undated and not args.web_price_manifest:
+        parser.error('--accept-undated is for web price batches only')
+    if args.web_price_manifest:
+        try:
+            path = safe_path(args.web_price_manifest)
+            staging = ROOT/'collection_work/wave1/v1_staging/r2'
+            if path.name != WEB_PRICE_MANIFEST or not path.parent.is_relative_to(staging):
+                raise ValueError('Web price manifest must be under the Wave 1 R2 staging directory')
+            print(review_web_prices(ROOT, path.parent, args.reviewer, args.confirm, args.accept_undated))
+            return 0
+        except (ValueError, OSError, KeyError, TypeError) as error:
+            parser.exit(1, f'Web price batch stopped: {error}\n')
     if args.supplement_manifest:
         try:
             print(approve_supplements(args.supplement_manifest, args.confirm, args.reviewer,

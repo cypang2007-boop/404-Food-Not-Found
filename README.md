@@ -30,10 +30,14 @@ Nearby presence is never saved to disk and expires after 10 minutes without an u
 - Prototype persistence: text files; use plain Java arrays and separate counters where required by the assignment.
 
 ## Run
+One command (recommended): `scripts\run_app.bat` on Windows, `scripts/run_app.sh` elsewhere. It refuses to start if an old backend still holds port 8080, and the page itself warns when the backend is older than the page.
+
+Or by hand:
+
 1. Install Java 17+ and Maven 3.9+.
 2. Backend: `cd backend` then `mvn spring-boot:run`.
 3. Frontend: `cd frontend` then `python -m http.server 5500`.
-4. Open `http://localhost:5500`. Backend default: `http://localhost:8080`.
+4. Open `http://localhost:5500/member4.html`. Backend default: `http://localhost:8080`.
 
 Health check: `http://localhost:8080/api/health`.
 

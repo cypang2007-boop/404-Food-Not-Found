@@ -615,7 +615,8 @@ form.taste-edit{display:grid;gap:var(--s2)}
 /* before the app scripts run (see the inline script in <head>): only the first view shows, laid out as it will be */
 html:not(.js-ready) [data-view-panel]{display:none}
 html[data-first-view="rides"]:not(.js-ready) #rides,html[data-first-view="food"]:not(.js-ready) #food,
-html[data-first-view="plan"]:not(.js-ready) #plan,html[data-first-view="tastes"]:not(.js-ready) #tastes{display:block}
+html[data-first-view="plan"]:not(.js-ready) #plan,html[data-first-view="tastes"]:not(.js-ready) #tastes,
+html[data-first-view="social"]:not(.js-ready) #social,html[data-first-view="saved"]:not(.js-ready) #saved{display:block}
 html.is-signed-in #welcome-strip{display:none}
 #board[aria-busy="true"]{min-height:var(--board-h,auto)}
 .msg-role{margin-left:6px;font-size:.6875rem;font-weight:600;color:var(--warn);background:var(--warn-soft);border-radius:var(--r-pill);padding:0 6px}

@@ -13,7 +13,7 @@
 <script>
   /* first paint before the app scripts load: the right view, signed-in layout and last-known heights (no layout jump) */
   (function () {
-   var d = document.documentElement, views = /^(food|rides|plan|tastes)$/, alias = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", "ride-tools": "rides", account: "food" };
+   var d = document.documentElement, views = /^(food|rides|plan|tastes|social|saved)$/, alias = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", "ride-tools": "rides", account: "food" };
    function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
    var v = location.hash.slice(1); v = alias[v] || v;
    if (!views.test(v)) v = get("fnf_view");
@@ -57,6 +57,8 @@
     <a class="tab" href="#rides" data-view="rides"><svg aria-hidden="true"><use href="#i-ride"/></svg><span class="tab-label">Rides</span></a>
     <a class="tab" href="#plan" data-view="plan"><svg aria-hidden="true"><use href="#i-plan"/></svg><span class="tab-label">Plan</span></a>
     <a class="tab" href="#tastes" data-view="tastes"><svg aria-hidden="true"><use href="#i-taste"/></svg><span class="tab-label">My tastes</span></a>
+    <a class="tab" href="#social" data-view="social"><svg aria-hidden="true"><use href="#i-ask"/></svg><span class="tab-label">Social</span></a>
+    <a class="tab" href="#saved" data-view="saved"><svg aria-hidden="true"><use href="#i-taste"/></svg><span class="tab-label">Saved</span></a>
    </nav>
    <div class="side-bottom">
     <div class="side-account">
@@ -333,6 +335,28 @@
     <aside id="taste-profile" class="taste-profile panel" aria-live="polite"></aside>
    </div>
   </section>
+  <!-- ===================== SOCIAL (spec v4) ===================== -->
+  <section id="social" data-view-panel="social" aria-labelledby="social-title">
+   <div class="view-head" id="social-head" tabindex="-1">
+    <div><h2 id="social-title">Social</h2><p>Students you share rides with — their public profiles and what they're up to.</p></div>
+   </div>
+   <p id="social-signed-out" class="status">Sign in to see your circle — only students you've shared a group with appear here.</p>
+   <p id="social-status" class="status" role="status" aria-live="polite"></p>
+   <div id="social-peers" class="cards"></div>
+  </section>
+
+  <!-- ===================== SAVED (spec v4) ===================== -->
+  <section id="saved" data-view-panel="saved" aria-labelledby="saved-title">
+   <div class="view-head" id="saved-head" tabindex="-1">
+    <div><h2 id="saved-title">Saved</h2><p>Your favourite restaurants and the trips you're keeping an eye on.</p></div>
+   </div>
+   <p id="saved-signed-out" class="status">Sign in to see your saved favourites and trips.</p>
+   <p id="saved-status" class="status" role="status" aria-live="polite"></p>
+   <h3 id="saved-restaurants-title">Favourite restaurants</h3>
+   <div id="saved-restaurants" class="cards"></div>
+   <h3 id="saved-trips-title">Your trips</h3>
+   <div id="saved-trips" class="cards"></div>
+  </section>
  </main>
  </div><!-- /app-shell -->
 
@@ -555,6 +579,7 @@
  <script src="js/plan.js" defer></script>
  <script src="js/prefs.js" defer></script>
  <script src="js/assistant.js" defer></script>
+ <script src="js/social.js" defer></script>
  <script src="js/settings.js" defer></script>
  <script src="js/app.js" defer></script>
 </body></html>

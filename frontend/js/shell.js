@@ -2,7 +2,7 @@
 // popover in the top bar, a small toast for header messages, and shared avatar helpers.
 "use strict";
 
-const VIEWS = ["food", "rides", "plan", "tastes"];
+const VIEWS = ["food", "rides", "plan", "tastes", "social", "saved"];
 const VIEW_ALIASES = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", "ride-tools": "rides" };
 let currentView = null;
 

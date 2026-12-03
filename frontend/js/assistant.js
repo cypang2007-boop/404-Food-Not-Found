@@ -27,8 +27,10 @@ function saveAssistantStore() {
 }
 function renderWho() {
  const user = currentUser();
- $("assistant-who").textContent = user
-  ? `Signed in as ${user}.`
+ const who = $("assistant-who");
+ who.hidden = !!user;
+ who.textContent = user
+  ? ""
   : "Chatting as a guest. Food questions work; sign in to join rides or save your tastes.";
 }
 
@@ -322,7 +324,7 @@ function renderHistorySidebar() {
       return;
     }
     items.slice(0, 30).forEach(c => {
-      const item = el("button", "a-history-item" + (c.sessionId === assistant.data.sessionId ? " current" : ""));
+          const item = el("button", "a-history-item" + (c.sessionId === assistant.data.sessionId ? " current" : ""));
       item.type = "button";
       const title = el("span", "a-history-title", c.title || "New conversation");
       const meta = el("span", "a-history-meta", `${ORIGIN_LABELS[c.origin] || "Chat"} · ${shortTime(c.lastAt)}`);
@@ -353,13 +355,32 @@ if ($("assistant-panel")) histObserver.observe($("assistant-panel"), { attribute
 
 $("assistant-form").addEventListener("submit", e => { e.preventDefault(); sendToAssistant(); });
 
+function resizeAssistantInput() {
+ const input = $("assistant-input");
+ input.style.height = "auto";
+ const height = Math.min(Math.max(input.scrollHeight, 40), 144);
+ input.style.height = `${height}px`;
+ input.classList.toggle("has-multiline", height > 40 || input.value.includes("\n"));
+}
+$("assistant-input").addEventListener("input", resizeAssistantInput);
+$("assistant-input").addEventListener("keydown", event => {
+ if (!event.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+  event.preventDefault();
+  $("assistant-form").requestSubmit();
+ }
+});
+resizeAssistantInput();
+
 /** Send the input box, or `preset` (starter / suggestion chips send exactly their text). */
 async function sendToAssistant(preset) {
  const input = $("assistant-input"), btn = $("assistant-send");
  const text = (typeof preset === "string" ? preset : input.value).trim();
  if (!text || btn.dataset.busy === "1") return;
  addEntry({ role: "user", text });
- if (typeof preset !== "string") input.value = "";
+ if (typeof preset !== "string") {
+  input.value = "";
+  resizeAssistantInput();
+ }
  const key = assistant.key; // the conversation this turn belongs to
  const log = $("assistant-log");
  log.querySelectorAll(".a-suggest").forEach(n => n.remove());
@@ -378,6 +399,9 @@ async function sendToAssistant(preset) {
    const r = await api("/assistant/chat", { method: "POST", body }) || {};
    typing.remove();
    if (assistant.key !== key) return; // signed in/out while waiting: don't mix histories
+   if (typeof r.aiDiagnostic === "string" && r.aiDiagnostic) {
+    console.warn("[404 Food Not Found] AI fallback used:", r.aiDiagnostic);
+   }
    if (typeof r.sessionId === "string") assistant.data.sessionId = r.sessionId;
    addEntry({ role: "ai", text: r.reply || "(no reply)", actions: cleanActions(r.actions), suggestions: strList(r.suggestions), usedNotes: strList(r.usedNotes) });
    if (cleanActions(r.actions).some(a => a.type === "undo_pref") && typeof refreshPrefs === "function") refreshPrefs();
@@ -416,8 +440,7 @@ function assistantToggle(open, opts) {
  if (show) assistantOpener = document.activeElement;
  panel.hidden = !show;
  ["assistant-toggle", "tabbar-ask"].forEach(id => $(id).setAttribute("aria-expanded", String(show)));
- // the visible "Ask" stays in the accessible name ("Ask the assistant"); aria-expanded says whether it is open
- $("assistant-toggle").removeAttribute("aria-label");
+ // Keep the explicit name for the icon-only collapsed sidebar button.
  document.body.classList.toggle("assistant-open", show);
  if (isWideScreen()) store.set("fnf_assistant_open", show); // #95 only remembered on wide screens
  if (show) {
@@ -435,6 +458,204 @@ $("tabbar-ask").addEventListener("click", () => assistantToggle());
 $("assistant-close").addEventListener("click", () => assistantToggle(false));
 $("assistant-panel").addEventListener("keydown", e => { if (e.key === "Escape") assistantToggle(false); });
 
+// ---------- phone sheet resizing ----------
+(function setupAssistantSheetResize() {
+ const panel = $("assistant-panel"), grip = $("assistant-sheet-grab"), status = $("assistant-sheet-size-status");
+ const sizes = [
+  { id: "compact", label: "Compact" },
+  { id: "standard", label: "Standard" },
+  { id: "expanded", label: "Expanded" }
+ ];
+ const isPhone = () => window.matchMedia("(max-width:650px)").matches;
+ let drag = null, ignoreNextClick = false, snapTimer = null;
+
+ function announceSize(size, announce) {
+  const label = sizes.find(item => item.id === size)?.label || "Standard";
+  grip.setAttribute("aria-label", `Assistant height: ${label}. Activate to cycle sizes.`);
+  if (announce && status) status.textContent = `Assistant height changed to ${label.toLowerCase()}.`;
+ }
+
+ function stopSnapping() {
+  if (snapTimer) { clearTimeout(snapTimer); snapTimer = null; }
+  if (panel.classList.contains("assistant-sheet-snapping")) panel.style.height = `${panel.getBoundingClientRect().height}px`;
+  panel.classList.remove("assistant-sheet-snapping");
+ }
+
+ function getSnapPoints() {
+  const previousSize = panel.dataset.sheetSize;
+  stopSnapping();
+  const previousHeight = panel.style.height;
+  panel.style.removeProperty("height");
+  const points = sizes.map(size => {
+   panel.dataset.sheetSize = size.id;
+   return { ...size, height: panel.getBoundingClientRect().height };
+  });
+  if (previousSize) panel.dataset.sheetSize = previousSize;
+  else delete panel.dataset.sheetSize;
+  if (previousHeight) panel.style.height = previousHeight;
+  return points;
+ }
+
+ function setSheetSize(size, animate) {
+  const currentHeight = panel.getBoundingClientRect().height;
+  stopSnapping();
+  if (animate && !panel.hidden && isPhone()) {
+   panel.style.height = `${currentHeight}px`;
+   panel.dataset.sheetSize = size.id;
+   panel.classList.add("assistant-sheet-snapping");
+   requestAnimationFrame(() => {
+    panel.style.removeProperty("height");
+    snapTimer = window.setTimeout(() => {
+     panel.classList.remove("assistant-sheet-snapping");
+     snapTimer = null;
+    }, 360);
+   });
+  } else {
+   panel.dataset.sheetSize = size.id;
+   panel.style.removeProperty("height");
+  }
+  announceSize(size.id, true);
+ }
+
+ function nextSize() {
+  const current = panel.dataset.sheetSize || "standard";
+  const index = sizes.findIndex(size => size.id === current);
+  return sizes[(index + 1) % sizes.length];
+ }
+
+ grip.addEventListener("click", event => {
+  if (ignoreNextClick) { ignoreNextClick = false; event.preventDefault(); return; }
+  if (!isPhone() || panel.hidden) return;
+  setSheetSize(nextSize(), true);
+ });
+
+ grip.addEventListener("pointerdown", event => {
+  if (!isPhone() || panel.hidden || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+  const points = getSnapPoints();
+  drag = { pointerId: event.pointerId, startY: event.clientY, startHeight: panel.getBoundingClientRect().height, points, moved: false };
+  grip.setPointerCapture(event.pointerId);
+  panel.classList.add("assistant-sheet-dragging");
+ });
+
+ grip.addEventListener("pointermove", event => {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  const delta = drag.startY - event.clientY;
+  if (!drag.moved && Math.abs(delta) < 6) return;
+  drag.moved = true;
+  const min = drag.points[0].height, max = drag.points[drag.points.length - 1].height;
+  panel.style.height = `${Math.max(min, Math.min(max, drag.startHeight + delta))}px`;
+  event.preventDefault();
+ });
+
+ function finishDrag(event) {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  const completed = drag;
+  drag = null;
+  if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+  panel.classList.remove("assistant-sheet-dragging");
+  if (!completed.moved) return;
+  ignoreNextClick = true;
+  window.setTimeout(() => { ignoreNextClick = false; }, 0);
+  const height = panel.getBoundingClientRect().height;
+  const target = completed.points.reduce((best, point) => Math.abs(point.height - height) < Math.abs(best.height - height) ? point : best);
+  setSheetSize(target, true);
+ }
+ grip.addEventListener("pointerup", finishDrag);
+ grip.addEventListener("pointercancel", finishDrag);
+ announceSize(panel.dataset.sheetSize || "standard", false);
+})();
+
+// ---------- desktop panel width resizing ----------
+(function setupAssistantPanelWidthResize() {
+ const panel = $("assistant-panel"), grip = $("assistant-panel-resize"), status = $("assistant-panel-resize-status");
+ const isDesktop = () => window.matchMedia("(min-width:961px)").matches;
+ let drag = null, ignoreNextClick = false;
+
+ function defaultWidth() {
+  const viewportWidth = document.documentElement.clientWidth;
+  return viewportWidth <= 1280 ? Math.min(400, viewportWidth * 0.34) : Math.min(460, viewportWidth * 0.38);
+ }
+
+ function limits() {
+  const width = document.documentElement.clientWidth, standard = defaultWidth();
+  return { min: Math.min(320, standard), standard, max: Math.max(standard, Math.min(width * 0.7, 900)) };
+ }
+
+ function currentWidth() {
+  return panel.getBoundingClientRect().width || defaultWidth();
+ }
+
+ function announceWidth(width, announce) {
+  const value = Math.round(width);
+  grip.setAttribute("aria-label", `Resize assistant panel width. Current width: ${value} pixels.`);
+  if (announce && status) status.textContent = `Assistant panel width changed to ${value} pixels.`;
+ }
+
+ function setWidth(width, announce) {
+  const bounds = limits();
+  const value = Math.round(Math.max(bounds.min, Math.min(bounds.max, width)));
+  document.documentElement.style.setProperty("--assistant-w", `${value}px`);
+  announceWidth(value, announce);
+ }
+
+ function presets() {
+  const bounds = limits();
+  return Array.from(new Set([bounds.min, bounds.standard, bounds.max].map(Math.round))).sort((a, b) => a - b);
+ }
+
+ grip.addEventListener("click", event => {
+  if (ignoreNextClick) { ignoreNextClick = false; event.preventDefault(); return; }
+  if (!isDesktop() || panel.hidden) return;
+  const choices = presets(), width = currentWidth();
+  const index = choices.reduce((best, value, i) => Math.abs(value - width) < Math.abs(choices[best] - width) ? i : best, 0);
+  setWidth(choices[(index + 1) % choices.length], true);
+ });
+
+ grip.addEventListener("keydown", event => {
+  if (!isDesktop() || panel.hidden) return;
+  const bounds = limits(), width = currentWidth();
+  if (event.key === "ArrowLeft") setWidth(width + 32, true);
+  else if (event.key === "ArrowRight") setWidth(width - 32, true);
+  else if (event.key === "Home") setWidth(bounds.min, true);
+  else if (event.key === "End") setWidth(bounds.max, true);
+  else return;
+  event.preventDefault();
+ });
+
+ grip.addEventListener("pointerdown", event => {
+  if (!isDesktop() || panel.hidden || !event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+  const bounds = limits();
+  drag = { pointerId: event.pointerId, startX: event.clientX, startWidth: currentWidth(), bounds, moved: false };
+  grip.setPointerCapture(event.pointerId);
+  panel.classList.add("assistant-panel-resizing");
+ });
+
+ grip.addEventListener("pointermove", event => {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  const delta = drag.startX - event.clientX;
+  if (!drag.moved && Math.abs(delta) < 6) return;
+  drag.moved = true;
+  const width = Math.max(drag.bounds.min, Math.min(drag.bounds.max, drag.startWidth + delta));
+  document.documentElement.style.setProperty("--assistant-w", `${Math.round(width)}px`);
+  event.preventDefault();
+ });
+
+ function finishDrag(event) {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  const completed = drag;
+  drag = null;
+  if (grip.hasPointerCapture(event.pointerId)) grip.releasePointerCapture(event.pointerId);
+  panel.classList.remove("assistant-panel-resizing");
+  if (!completed.moved) return;
+  ignoreNextClick = true;
+  window.setTimeout(() => { ignoreNextClick = false; }, 0);
+  announceWidth(currentWidth(), true);
+ }
+ grip.addEventListener("pointerup", finishDrag);
+ grip.addEventListener("pointercancel", finishDrag);
+ announceWidth(defaultWidth(), false);
+})();
+
 // ---------- start ----------
 store.remove("fnf_assistant_history"); // v1 keys were shared by everyone on this browser
 store.remove("fnf_assistant_session");
@@ -444,31 +665,47 @@ if (isWideScreen() && store.get("fnf_assistant_open", false) === true) assistant
 document.documentElement.classList.remove("assistant-first"); // the real open/closed state has taken over (see <head>)
 
 
-// ---------- chat history collapsible (spec v3 #4): desktop collapses the ENTIRE strip to a slim edge
-// (like the ILMUcode sidebar), phones slide the drawer ----------
+// ---------- chat history controls: the back arrow closes the rail; History toggles its list ----------
 (function(){
-  const btn = $("a-history-collapse"), list = $("assistant-history"), note = document.querySelector(".a-history-note");
+  const btn = $("a-history-collapse"), list = $("assistant-history");
   const strip = document.querySelector(".a-history");
+  const backBtn = $("a-history-back");
   const expandBtn = document.querySelector(".a-history-expand");
+  const phoneBtn = $("a-history-toggle-phone");
   const KEY = "fnf_history_hidden";
+  const LIST_KEY = "fnf_history_list_hidden";
   const isPhone = () => window.matchMedia("(max-width:960px)").matches;
-  function setCollapsed(c){
+  function setRailCollapsed(c){
     if(isPhone()) {
       if(strip) { strip.classList.remove("hidden-panel"); strip.classList.toggle("phone-open", !c); }  // drawer logic only
     } else {
       if(strip) { strip.classList.remove("phone-open"); strip.classList.toggle("hidden-panel", c); }  // strip collapses to 28px
     }
-    if(btn){ btn.setAttribute("aria-expanded", String(!c)); btn.textContent = c ? "History ▸" : "History ▾"; }
-    if(expandBtn) expandBtn.setAttribute("aria-label", c ? "Show chat history" : "Hide chat history");
+    if(backBtn) backBtn.setAttribute("aria-expanded", String(!c));
+    if(expandBtn) {
+      expandBtn.setAttribute("aria-expanded", String(c));
+      expandBtn.setAttribute("aria-label", c ? "Show chat history" : "Hide chat history");
+    }
     localStorage.setItem(KEY, String(c));
   }
-  const phoneBtn = $("a-history-toggle-phone");
-  const toggle = () => {
-    if(isPhone()) setCollapsed(!strip.classList.contains("phone-open"));
-    else setCollapsed(!strip.classList.contains("hidden-panel"));
-  };
-  if(btn) btn.addEventListener("click", toggle);
-  if(expandBtn) expandBtn.addEventListener("click", () => setCollapsed(false));
-  if(phoneBtn) phoneBtn.addEventListener("click", toggle);
-  if(!isPhone() && localStorage.getItem(KEY) === "true") setCollapsed(true);
+  function railIsCollapsed(){
+    return isPhone() ? !strip.classList.contains("phone-open") : strip.classList.contains("hidden-panel");
+  }
+  function setListCollapsed(c){
+    if(list) list.hidden = c;
+    if(btn) {
+      btn.setAttribute("aria-expanded", String(!c));
+      btn.textContent = c ? "History ▸" : "History ▾";
+    }
+    localStorage.setItem(LIST_KEY, String(c));
+  }
+  const toggleRail = () => setRailCollapsed(!railIsCollapsed());
+  if(backBtn) backBtn.addEventListener("click", () => setRailCollapsed(true));
+  if(btn) btn.addEventListener("click", () => setListCollapsed(!list.hidden));
+  if(expandBtn) expandBtn.addEventListener("click", () => setRailCollapsed(false));
+  if(phoneBtn) phoneBtn.addEventListener("click", () => {
+    if(isPhone()) toggleRail();
+  });
+  if(!isPhone() && localStorage.getItem(KEY) === "true") setRailCollapsed(true);
+  setListCollapsed(localStorage.getItem(LIST_KEY) === "true");
 })();

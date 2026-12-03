@@ -16,10 +16,13 @@ An AI-assisted off-campus food discovery and student ride-buddy matching platfor
 - Internal review: compulsory 1–5 star rating; optional comment/photo.
 - Carpool requests matched by destination area and compatible departure time; preferred group size/capacity.
 - Join/leave groups and temporary chat; group closes when all members leave.
+- Public ride-participant profiles and mutual friend requests; ride connections can open an active shared ride chat, but there are no persistent direct messages.
+- Social suggestions from shared rides and nearby discovery: opening Social requests browser GPS permission; if allowed, location is shared only while Social is open and only approximate distance is shown.
 - Public transport guidance and Google Maps directions link.
 - AI assists natural-language carpool request interpretation; Java validates and performs deterministic matching.
 
 The application does not provide drivers, book Grab, collect fares or guarantee complete restaurant/transit coverage.
+Nearby presence is never saved to disk and expires after 10 minutes without an update. GPS coordinates are used only for coarse proximity matching and are never returned by the API.
 
 ## Stack
 - Frontend: HTML, CSS, JavaScript

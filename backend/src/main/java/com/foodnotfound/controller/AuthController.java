@@ -1,5 +1,6 @@
 package com.foodnotfound.controller;
 import com.foodnotfound.service.AuthManager;
+import com.foodnotfound.service.AccountDeletionService;
 import com.foodnotfound.service.ProfileStore;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,7 +17,10 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
  private final AuthManager auth;
  private final ProfileStore profiles;
- public AuthController(AuthManager auth, ProfileStore profiles) { this.auth=auth; this.profiles=profiles; }
+ private final AccountDeletionService accountDeletion;
+ public AuthController(AuthManager auth, ProfileStore profiles, AccountDeletionService accountDeletion) {
+  this.auth=auth; this.profiles=profiles; this.accountDeletion=accountDeletion;
+ }
 
  public record LoginBody(String studentId, String pin) {}
  public record CodeRequestBody(String studentId, String purpose) {}
@@ -25,6 +29,7 @@ public class AuthController {
  public record Me(String studentId, String displayName) {}
  public record ProfileBody(String displayName) {}
  public record ChangePinBody(String oldPin, String newPin) {}
+ public record DeleteAccountBody(String pin) {}
  public record NameResult(String studentId, String displayName) {}
 
  @PostMapping("/login")
@@ -103,6 +108,15 @@ public class AuthController {
                      @RequestBody ChangePinBody body) {
   if(body==null) throw new IllegalArgumentException("oldPin and newPin are required");
   auth.changePin(authHeader, body.oldPin(), body.newPin());
+  return new Ok(true);
+ }
+
+ /** Irreversible account deletion; the current PIN is required in addition to the signed-in token. */
+ @DeleteMapping("/account")
+ public Ok deleteAccount(@RequestHeader(value="Authorization", required=false) String authHeader,
+                         @RequestBody(required=false) DeleteAccountBody body) throws java.io.IOException {
+  if(body==null) throw new IllegalArgumentException("The current PIN is required");
+  accountDeletion.delete(authHeader, body.pin());
   return new Ok(true);
  }
 }

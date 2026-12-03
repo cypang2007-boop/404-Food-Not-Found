@@ -1,0 +1,57 @@
+package com.foodnotfound.service;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** Removes private account data while preserving shared ride history and group conversations. */
+@Service
+public class AccountDeletionService {
+ private final AuthManager auth;
+ private final CarpoolManager carpools;
+ private final PreferenceManager preferences;
+ private final FriendManager friends;
+ private final NearbyPresenceStore nearby;
+ private final ConversationStore conversations;
+ private final ProfileStore profiles;
+ private final AssistantOrchestrator assistant;
+ private final Path avatarDir;
+
+ public AccountDeletionService(AuthManager auth, CarpoolManager carpools, PreferenceManager preferences,
+                               FriendManager friends, NearbyPresenceStore nearby, ConversationStore conversations,
+                               ProfileStore profiles, AssistantOrchestrator assistant,
+                               @Value("${carpool.data.dir:../data}") String dataDir) {
+  this.auth = auth;
+  this.carpools = carpools;
+  this.preferences = preferences;
+  this.friends = friends;
+  this.nearby = nearby;
+  this.conversations = conversations;
+  this.profiles = profiles;
+  this.assistant = assistant;
+  Path dataPath = Path.of(dataDir).toAbsolutePath().normalize();
+  Path parent = dataPath.getParent();
+  if(parent==null) throw new IllegalArgumentException("The data directory must have a parent directory");
+  this.avatarDir = parent.resolve("backend").resolve("uploads").resolve("avatars");
+ }
+
+ public void delete(String authorizationHeader, String pin) throws IOException {
+  String user = auth.verifyAccountDeletion(authorizationHeader, pin);
+  carpools.leaveAllActiveGroups(user);
+  conversations.deleteForUser(user);
+  assistant.deleteForStudent(user);
+  preferences.deleteForUser(user);
+  friends.deleteForUser(user);
+  nearby.clear(user);
+  profiles.deleteForUser(user);
+  deleteAvatarFiles(user);
+  auth.deleteAccount(authorizationHeader, pin);
+ }
+
+ private void deleteAvatarFiles(String user) throws IOException {
+  for(String extension : new String[]{"jpg", "png", "webp", "gif"})
+   Files.deleteIfExists(avatarDir.resolve(user+"."+extension));
+ }
+}

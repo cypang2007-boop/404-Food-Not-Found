@@ -5,6 +5,7 @@
 const VIEWS = ["food", "rides", "plan", "tastes", "social", "saved"];
 const VIEW_ALIASES = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", "ride-tools": "rides" };
 let currentView = null;
+window.fnfProfileCache = window.fnfProfileCache || Object.create(null);
 
 /** Show one section. opts.focus moves keyboard focus to its heading (used for tab clicks). */
 function showView(name, opts) {
@@ -12,7 +13,10 @@ function showView(name, opts) {
  if (!VIEWS.includes(name)) name = "rides";
  const changed = currentView !== name;
  currentView = name;
- document.querySelectorAll("[data-view-panel]").forEach(p => { p.hidden = p.dataset.viewPanel !== name; });
+ const main = $("main");
+ const activePanel = main.querySelector(`[data-view-panel="${name}"]`);
+ if (activePanel && activePanel !== main.firstElementChild) main.insertBefore(activePanel, main.firstElementChild);
+ main.querySelectorAll("[data-view-panel]").forEach(p => { p.hidden = p !== activePanel; });
  document.querySelectorAll("[data-view]").forEach(t => {
   if (t.dataset.view === name) t.setAttribute("aria-current", "page"); else t.removeAttribute("aria-current");
  });
@@ -50,6 +54,7 @@ function closeAuthPanel(restoreFocus) {
 $("auth-open").addEventListener("click", () => authPanelOpen() ? closeAuthPanel(true) : openAuthPanel());
 $("auth-close").addEventListener("click", () => closeAuthPanel(true));
 const welcomeBtn = $("welcome-signin"); if (welcomeBtn) welcomeBtn.addEventListener("click", openAuthPanel);
+const savedSignInBtn = $("saved-signin-open"); if (savedSignInBtn) savedSignInBtn.addEventListener("click", openAuthPanel);
 $("auth-pop").addEventListener("keydown", e => {
  // auth.js uses Esc inside the code form to go back to sign-in (it calls preventDefault)
  if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); closeAuthPanel(true); }
@@ -150,14 +155,67 @@ function avatarColour(id) {
  for (const ch of String(id || "")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
  return AVATAR_COLOURS[h % AVATAR_COLOURS.length];
 }
-/** A round avatar for a student ID; opts {creator, me}. Title holds the full ID; the organiser gets a corner badge. */
+/** A round student avatar; the organiser gets a corner badge. */
 function avatarNode(id, opts) {
  opts = opts || {};
  const a = el("span", "avatar" + (opts.me ? " is-me" : "") + (opts.creator ? " is-organiser" : "") + (opts.extraClass ? " " + opts.extraClass : ""), initialsFor(id));
+ a.dataset.profileId = String(id);
  a.style.background = avatarColour(id);
- a.title = String(id) + (opts.me ? " (you)" : "") + (opts.creator ? " · organiser" : "");
- if (opts.creator) { const c = el("span", "avatar-badge", "★"); c.setAttribute("aria-hidden", "true"); a.append(c); }
+ a.title = (opts.displayName || (opts.me ? "Your profile" : "Student profile")) + (opts.creator ? " · organiser" : "");
+ if (opts.creator) {
+  const c = el("span", "avatar-badge");
+  c.setAttribute("aria-hidden", "true");
+  const mark = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  mark.setAttribute("viewBox", "0 0 24 24");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "m12 2.8 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9Z");
+  mark.append(path);
+  c.append(mark);
+  a.append(c);
+ }
+ const profile = window.fnfProfileCache[String(id)];
+ if (profile) paintProfileAvatar(a, String(id), profile);
  return a;
+}
+function paintProfileAvatar(avatar, id, profile) {
+ const badge = avatar.querySelector(".avatar-badge");
+ const name = typeof profile.displayName === "string" ? profile.displayName.trim() : "";
+ const words = name.split(/\s+/).filter(Boolean);
+ const initials = words.length > 1
+  ? (words[0][0] + words[1][0]).toUpperCase()
+  : words[0] ? words[0].slice(0, 2).toUpperCase() : initialsFor(id);
+ const candidate = typeof profile.avatarFile === "string" ? profile.avatarFile : "";
+ const safeFile = /^\d{8}\.(jpg|png|webp|gif)$/.test(candidate) && candidate.startsWith(id + ".");
+ avatar.replaceChildren();
+ if (safeFile) {
+  const img = el("img", "avatar-img");
+  img.alt = "";
+  img.src = API + "/avatars/" + encodeURIComponent(candidate) + "?v=" + (profile.loadedAt || Date.now());
+  img.onerror = () => {
+   if (!img.isConnected) return;
+   avatar.replaceChildren(document.createTextNode(initials));
+   if (badge) avatar.append(badge);
+   avatar.style.background = avatarColour(id);
+  };
+  avatar.append(img);
+  avatar.style.background = "none";
+ } else {
+  avatar.textContent = initials;
+  avatar.style.background = avatarColour(id);
+ }
+ if (badge) avatar.append(badge);
+}
+function profileAvatarButton(id, opts) {
+ opts = opts || {};
+ const button = el("button", "avatar-profile-button" + (opts.buttonClass ? " " + opts.buttonClass : ""));
+ button.type = "button";
+ button.dataset.profileId = String(id);
+ button.setAttribute("aria-label", opts.displayName ? `View ${opts.displayName}'s profile` : "View student profile");
+ button.append(avatarNode(id, { me: opts.me, creator: opts.creator, displayName: opts.displayName, extraClass: opts.extraClass }));
+ button.addEventListener("click", () => document.dispatchEvent(new CustomEvent("fnf:profile-open", {
+  detail: { studentId: String(id), trigger: button }
+ })));
+ return button;
 }
 
 // ---------- start ----------
@@ -168,25 +226,48 @@ document.documentElement.classList.add("js-ready"); // from here the [hidden] at
 
 // ---------- spec v3 #4: collapsible sidebar ----------
 (function(){
-  const sidebar = $("sidebar"), collapseBtn = $("sidebar-collapse"), openBtn = $("sidebar-open");
+  const sidebar = $("sidebar"), collapseBtn = $("sidebar-collapse"), menuBtn = $("tabbar-menu");
   const KEY = "fnf_sidebar_collapsed";
   function setCollapsed(collapsed, persist){
     sidebar.classList.toggle("collapsed", collapsed);
     sidebar.classList.remove("mobile-open");
-    if(openBtn) openBtn.hidden = !collapsed;
-    if(collapseBtn) collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+    if(menuBtn) {
+      menuBtn.setAttribute("aria-expanded", "false");
+      menuBtn.setAttribute("aria-label", "Open navigation");
+    }
+    if(collapseBtn) {
+      collapseBtn.setAttribute("aria-expanded", String(!collapsed));
+      collapseBtn.setAttribute("aria-label", collapsed ? "Expand navigation" : "Collapse navigation");
+    }
     if(persist) localStorage.setItem(KEY, String(collapsed));
   }
   if(localStorage.getItem(KEY) === "true") setCollapsed(true, false);
   if(collapseBtn) collapseBtn.addEventListener("click", () => { setCollapsed(!sidebar.classList.contains("collapsed"), true); if(typeof syncMeMenuPosition === "function") syncMeMenuPosition(); });
-  if(openBtn) openBtn.addEventListener("click", () => { sidebar.classList.remove("collapsed"); sidebar.classList.add("mobile-open"); if(openBtn) openBtn.hidden = false; });
+  if(menuBtn) menuBtn.addEventListener("click", () => {
+    sidebar.classList.remove("collapsed");
+    const open = sidebar.classList.toggle("mobile-open");
+    menuBtn.setAttribute("aria-expanded", String(open));
+    menuBtn.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+  });
   // clicking a nav item on phone closes the drawer
   sidebar.querySelectorAll(".side-nav .tab").forEach(t => t.addEventListener("click", () => {
-    if(window.matchMedia("(max-width:860px)").matches) sidebar.classList.remove("mobile-open");
+    if(window.matchMedia("(max-width:860px)").matches) {
+      sidebar.classList.remove("mobile-open");
+      if(menuBtn) {
+        menuBtn.setAttribute("aria-expanded", "false");
+        menuBtn.setAttribute("aria-label", "Open navigation");
+      }
+    }
   }));
   // clicking outside closes the mobile drawer
   document.addEventListener("pointerdown", e => {
     if(window.matchMedia("(max-width:860px)").matches && sidebar.classList.contains("mobile-open")
-       && !e.target.closest("#sidebar, #sidebar-open")) sidebar.classList.remove("mobile-open");
+       && !e.target.closest("#sidebar, #tabbar-menu")) {
+      sidebar.classList.remove("mobile-open");
+      if(menuBtn) {
+        menuBtn.setAttribute("aria-expanded", "false");
+        menuBtn.setAttribute("aria-label", "Open navigation");
+      }
+    }
   });
 })();

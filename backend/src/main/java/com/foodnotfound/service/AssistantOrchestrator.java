@@ -64,6 +64,9 @@ public class AssistantOrchestrator {
  /** A brand-new session id for the "New conversation" button. */
  public String reset(String studentId) { return sessions.create(studentId).getSessionId(); }
 
+ /** Forget the in-memory session state for an account that is being deleted. */
+ public void deleteForStudent(String studentId) { sessions.deleteForStudent(studentId); }
+
  private TurnResult turn(ConversationSession s, String text) {
   Turns.log(s, "user", text);
   String pending = Turns.takePending(s);

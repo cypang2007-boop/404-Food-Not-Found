@@ -362,6 +362,15 @@ public class CarpoolManager {
   return g;
  }
 
+ /** Apply the normal leave and creator-handoff rules to every current active ride for a student. */
+ public synchronized void leaveAllActiveGroups(String userId) {
+  String user = requireStudentId(userId);
+  for(int i=0;i<groupCount;i++) {
+   CarpoolGroup group = groups[i];
+   if(group.isActive() && group.isMember(user)) leave(group.getGroupId(), user);
+  }
+ }
+
  /** #32 creator removes a member. */
  public synchronized CarpoolGroup removeMember(String groupId, String creatorId, String memberId) {
   String actor = requireStudentId(creatorId);

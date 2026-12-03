@@ -102,11 +102,20 @@ $("settings-form").addEventListener("submit", async e => {
     try {
       await api("/auth/settings", { method: "PUT", body: { settings } });
       const name = $("st-name").value.trim();
-      if (name) { try { await api("/auth/profile", { method: "PUT", body: { displayName: name } }); } catch (ignored) {} }
+      let profileError = null;
+      if (name) {
+        try { await api("/auth/profile", { method: "PUT", body: { displayName: name } }); }
+        catch (err) { profileError = err; }
+      }
       applyTheme(settings.theme);
       localStorage.setItem("fnf_dynamic_greetings", $("st-dynamic").checked ? "on" : "off");
-      say(st, "Saved. IC and contact stay visible only to you.", "ok");
       if (typeof renderShellAuth === "function") renderShellAuth();
+      if (profileError) {
+        say(st, `Settings saved, but the display name could not be updated: ${profileError.message}`, "error");
+        return;
+      }
+      say(st, "Saved. IC and contact stay visible only to you.", "ok");
+      document.dispatchEvent(new CustomEvent("fnf:profile-updated", { detail: { studentId: currentUser() } }));
     } catch (err) {
       say(st, err.message, "error");
     }
@@ -151,23 +160,20 @@ $("st-avatar-file").addEventListener("change", async e => {
   try {
     const form = new FormData();
     form.append("file", file);
-    const res = await fetch(API + "/auth/avatar", { method: "POST", body: form });
-    if (!res.ok) {
-      let msg = "Upload failed (" + res.status + ")";
-      try { const b = await res.json(); if (b.error) msg = b.error; } catch {}
-      throw new Error(msg);
+    const r = await api("/auth/avatar", { method: "POST", body: form });
+    const savedAvatar = r && r.avatar;
+    if (typeof savedAvatar !== "string" || !new RegExp("^" + currentUser() + "\\.(jpg|png|webp|gif)$").test(savedAvatar)) {
+      throw new Error("The server did not return a valid avatar filename.");
     }
-    const r = await res.json();
-    avatarFileName = r.avatar || "";
-    // persist immediately — the avatar shouldn't require a second Save press to show up
-    try {
-      await api("/auth/settings", { method: "PUT", body: { settings: { avatar: r.avatar || "" } } });
-      say(st, "Avatar saved.", "ok");
-      if (typeof renderShellAuth === "function") renderShellAuth();   // chip picks up the image now
-    } catch (e2) { say(st, "Uploaded, but saving failed: " + e2.message, "error"); }
+    avatarFileName = savedAvatar;
+    img.src = API + "/avatars/" + encodeURIComponent(avatarFileName) + "?v=" + Date.now();
+    say(st, "Avatar saved.", "ok");
+    if (typeof renderShellAuth === "function") renderShellAuth();
+    document.dispatchEvent(new CustomEvent("fnf:profile-updated", { detail: { studentId: currentUser() } }));
   } catch (err) {
     say(st, err.message, "error");
     $("st-avatar-img").replaceChildren();
+    $("st-avatar-file").value = "";
   } finally { URL.revokeObjectURL(url); }
 });
 

@@ -1,17 +1,118 @@
 package com.foodnotfound.service;
+
 import com.foodnotfound.model.TransportJourney;
+import com.foodnotfound.util.AreaDirectory;
 import org.springframework.stereotype.Service;
+
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+/**
+ * Public transport route guidance from Universiti Malaya to KL/PJ dining hubs,
+ * paired with a Google Maps transit directions link for live departures.
+ */
 @Service
 public class TransportationManager {
- public TransportJourney directionsFallback(String origin,String destination) {
-  TransportJourney j=new TransportJourney(); j.setOrigin(origin); j.setDestination(destination);
-  j.setSummary("Detailed public transport itinerary is not configured yet.");
+ private static final String DEFAULT_ORIGIN = "Universiti Malaya";
+
+ public TransportJourney directionsFallback(String origin, String destination) {
+  return planPublicTransit(origin, destination);
+ }
+
+ public TransportJourney planPublicTransit(String origin, String destination) {
+  String cleanOrigin = cleanPlace(origin, DEFAULT_ORIGIN);
+  String cleanDest = cleanPlace(destination, null);
+  if(cleanDest == null) throw new IllegalArgumentException("Destination is required");
+  if(cleanOrigin.length() > 120 || cleanDest.length() > 120)
+   throw new IllegalArgumentException("Origin and destination must be at most 120 characters");
+
+  String area = AreaDirectory.findInText(cleanDest);
+  if(area == null) area = AreaDirectory.canonicalName(cleanDest);
+  String key = AreaDirectory.key(area);
+
+  TransportJourney j = new TransportJourney();
+  j.setOrigin(cleanOrigin);
+  j.setDestination(cleanDest);
   j.setDirectionsUrl("https://www.google.com/maps/dir/?api=1&origin="
-   +URLEncoder.encode(origin,StandardCharsets.UTF_8)+"&destination="
-   +URLEncoder.encode(destination,StandardCharsets.UTF_8)+"&travelmode=transit");
+   + URLEncoder.encode(cleanOrigin + ", Kuala Lumpur", StandardCharsets.UTF_8)
+   + "&destination=" + URLEncoder.encode(cleanDest + ", Malaysia", StandardCharsets.UTF_8)
+   + "&travelmode=transit");
+
+  List<String> steps = stepsFor(key, cleanOrigin, area);
+  j.setSteps(steps);
+  j.setSummary(summaryFor(key, area));
   return j;
  }
- // TODO Member 3: verified transit data source and supported in-app journey steps.
+
+ private static List<String> stepsFor(String key, String origin, String area) {
+  return switch(key) {
+   case "ss2", "seapark", "tamanparamount" -> List.of(
+    "Board UM Shuttle or RapidKL T789 from " + origin + " to LRT Universiti.",
+    "Take the LRT Kelana Jaya Line (towards Putra Heights) to LRT Taman Bahagia (3 stops).",
+    "Transfer to RapidKL feeder bus T789 / T790 or walk ~12 min into " + area + ".",
+    "Estimated total: 25–35 min · ESTIMATE RM2.50–RM4.00 per trip."
+   );
+   case "section14", "section17", "jayaone" -> List.of(
+    "Take RapidKL T789 / T815 from " + origin + " towards Section 14 / Jaya One.",
+    "Alternatively, take LRT Kelana Jaya Line from LRT Universiti to LRT Asia Jaya (2 stops), then RapidKL T787.",
+    "Estimated total: 18–30 min · ESTIMATE RM1.50–RM3.00 per trip."
+   );
+   case "midvalley", "bangsarsouth", "kerinchi" -> List.of(
+    "Board RapidKL T789 from " + origin + " to LRT Kerinchi or KL Gateway–Universiti.",
+    "For Mid Valley, take LRT Kelana Jaya Line (towards Gombak) 1–2 stops to LRT Abdullah Hukum and cross the pedestrian bridge.",
+    "Estimated total: 15–25 min · ESTIMATE RM1.60–RM3.00 per trip."
+   );
+   case "bangsar" -> List.of(
+    "Take RapidKL T789 from " + origin + " to LRT Universiti.",
+    "Ride LRT Kelana Jaya Line (towards Gombak) 3 stops to LRT Bangsar, or take RapidKL 751 along Jalan Bangsar.",
+    "Estimated total: 18–25 min · ESTIMATE RM1.80–RM2.50 per trip."
+   );
+   case "klsentral", "brickfields" -> List.of(
+    "Take RapidKL T789 from " + origin + " to LRT Universiti.",
+    "Ride LRT Kelana Jaya Line (towards Gombak) 4 stops directly to KL Sentral (walk via NU Sentral into Brickfields).",
+    "Estimated total: 20–28 min · ESTIMATE RM2.00–RM2.80 per trip."
+   );
+   case "ttdi", "damansarauptown", "damansarautama" -> List.of(
+    "Take RapidKL T815 from UM to MRT Phileo Damansara (via Section 16 / Eastin).",
+    "Ride MRT Kajang Line (towards Kwasa Damansara) 1 stop to MRT TTDI, then walk or take T813 to Uptown/Utama.",
+    "Estimated total: 25–38 min · ESTIMATE RM2.50–RM4.20 per trip."
+   );
+   case "bukitbintang" -> List.of(
+    "Take RapidKL T789 from " + origin + " to LRT Universiti and ride LRT Kelana Jaya Line to Pasar Seni (5 stops).",
+    "Interchange inside Pasar Seni to MRT Kajang Line (towards Kajang) 2 stops to MRT Bukit Bintang.",
+    "Estimated total: 30–40 min · ESTIMATE RM3.00–RM4.50 per trip."
+   );
+   case "ss15" -> List.of(
+    "Take RapidKL T789 from " + origin + " to LRT Universiti.",
+    "Ride LRT Kelana Jaya Line (towards Putra Heights) 7 stops directly to LRT SS15.",
+    "Estimated total: 28–38 min · ESTIMATE RM2.80–RM3.80 per trip."
+   );
+   default -> List.of(
+    "Walk or take UM Shuttle / RapidKL T789 from " + origin + " to LRT Universiti (Kelana Jaya Line) or RapidKL T815 to MRT Phileo Damansara.",
+    "Check live bus and train arrival times in Google Maps transit directions before heading out to " + area + ".",
+    "Typical Klang Valley transit fare: ESTIMATE RM2.00–RM4.50 per trip."
+   );
+  };
+ }
+
+ private static String summaryFor(String key, String area) {
+  return switch(key) {
+   case "midvalley", "bangsarsouth", "kerinchi", "bangsar" ->
+    "Suggested UM → " + area + " transit route via LRT Kelana Jaya Line / RapidKL T789 (15–25 min typical · ESTIMATE RM1.60–RM3.00). Check Google Maps for live timings.";
+   case "klsentral", "brickfields" ->
+    "Suggested UM → " + area + " transit route via LRT Universiti to KL Sentral (20–28 min typical · ESTIMATE RM2.00–RM2.80). Check Google Maps for live timings.";
+   case "ss2", "seapark", "tamanparamount", "section14", "section17", "jayaone" ->
+    "Suggested UM → " + area + " transit route via RapidKL T789/T815 or LRT Kelana Jaya Line (18–35 min typical · ESTIMATE RM1.50–RM4.00). Check Google Maps for live timings.";
+   case "ttdi", "damansarauptown", "damansarautama", "bukitbintang", "ss15" ->
+    "Suggested UM → " + area + " transit route via LRT Kelana Jaya / MRT Kajang Line (25–40 min typical · ESTIMATE RM2.50–RM4.50). Check Google Maps for live timings.";
+   default ->
+    "Suggested UM → " + area + " transit guidance via LRT Universiti / MRT Phileo Damansara (ESTIMATE RM2.00–RM4.50). Open Google Maps for live step-by-step transit.";
+  };
+ }
+
+ private static String cleanPlace(String value, String fallback) {
+  if(value == null || value.isBlank()) return fallback;
+  return value.trim().replaceAll("\\s+", " ");
+ }
 }

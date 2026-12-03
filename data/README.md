@@ -29,6 +29,7 @@ The folder is set by `carpool.data.dir` (default `../data`).
 | `reports.txt` | `reportId\|groupId\|reporterId\|reportedStudentId\|messageId\|reason\|createdAt\|reported message text` |
 | `user_pins.txt` | `studentId\|saltHex\|sha256Hex(salt+pin)\|createdAt`. The PIN itself is never stored |
 | `auth_tokens.txt` | `sha256Hex(token)\|studentId\|expiresAt`. The token itself is never stored. A PIN reset (#18) removes every token of that student |
+| `social_connections.txt` | `requesterStudentId\|recipientStudentId\|PENDING/ACCEPTED`. Friend requests are mutual-consent; no direct messages are stored here |
 
 **Email verification codes (#18) are memory-only.** The 6-digit sign-up / forgot-PIN codes are kept as salted
 SHA-256 hashes in arrays inside `AuthManager` and are never written to any file; restarting the server forgets them
@@ -42,6 +43,7 @@ Times are Malaysia local time (`Asia/Kuala_Lumpur`): departures as `yyyy-MM-ddTH
 - **Closed groups and requests** stay visible to their members for 24 hours (closedReason `TRIP_FINISHED`), then are
   removed from the files, so the 500-record limit never fills up permanently.
 - **Expired sign-in tokens** (older than 7 days) are dropped from `auth_tokens.txt` on startup.
+- **Nearby presence is memory-only.** Broad campus areas and temporary GPS coordinates are never written to disk; location presence expires after 10 minutes without an update and the frontend clears it when Social is left or its tab is hidden. GPS coordinates are used only to calculate a coarse “within 1 km” match and are never returned by the API. The Social screen requests browser GPS permission automatically on entry; if allowed, updates continue only while Social is open.
 - **Kept for safety review:** `moderation_log.txt` (only flagged messages, first 200 characters) and `reports.txt`
   (with a copy of the reported message, because the chat itself is deleted). These are not purged automatically.
   The team deletes them by hand at the end of the semester.

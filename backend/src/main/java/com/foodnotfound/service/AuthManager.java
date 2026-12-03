@@ -206,6 +206,48 @@ public class AuthManager {
   tokenCount=n; saveTokens();
  }
 
+ /** Verifies the current user's PIN before any account-deletion side effects are started. */
+ public synchronized String verifyAccountDeletion(String authorizationHeader, String pin) {
+  String user = requireUser(authorizationHeader);
+  String p = checkPin(pin);
+  int u = findUser(user);
+  if(u<0) throw new AuthException("Please sign in again");
+  if(!sameHash(sha256(salts[u]+p), pinHashes[u]))
+   throw new ForbiddenException("WRONG_PIN", "The current PIN doesn't match");
+  return user;
+ }
+
+ /** Remove the account and revoke every token and outstanding verification code for its student ID. */
+ public synchronized void deleteAccount(String authorizationHeader, String pin) {
+  String user = verifyAccountDeletion(authorizationHeader, pin);
+  int u = findUser(user);
+  for(int i=u;i<userCount-1;i++) {
+   userIds[i]=userIds[i+1]; salts[i]=salts[i+1]; pinHashes[i]=pinHashes[i+1];
+   createdAt[i]=createdAt[i+1]; displayNames[i]=displayNames[i+1];
+   fails[i]=fails[i+1]; failWindowStart[i]=failWindowStart[i+1]; lockedUntil[i]=lockedUntil[i+1];
+  }
+  userCount--;
+  userIds[userCount]=null; salts[userCount]=null; pinHashes[userCount]=null;
+  createdAt[userCount]=null; displayNames[userCount]=null;
+  fails[userCount]=0; failWindowStart[userCount]=null; lockedUntil[userCount]=null;
+  saveUsers();
+
+  int n=0;
+  for(int i=0;i<tokenCount;i++) {
+   if(tokenUsers[i].equals(user)) continue;
+   tokenHashes[n]=tokenHashes[i]; tokenUsers[n]=tokenUsers[i]; tokenExpiry[n]=tokenExpiry[i];
+   n++;
+  }
+  for(int i=n;i<tokenCount;i++) {
+   tokenHashes[i]=null; tokenUsers[i]=null; tokenExpiry[i]=null;
+  }
+  tokenCount=n;
+  saveTokens();
+
+  int codeRow=findCodeRow(user);
+  if(codeRow>=0) removeCodeRow(codeRow);
+ }
+
  private String currentTokenHash(String authorizationHeader) {
   if(authorizationHeader==null) return "";
   String raw = authorizationHeader.toLowerCase().startsWith("bearer ") ? authorizationHeader.substring(7) : authorizationHeader;
@@ -296,6 +338,19 @@ public class AuthManager {
  }
 
  private void destroyCode(int r) { codeHash[r]=null; codeSalt[r]=null; codePurpose[r]=null; codeExpires[r]=null; codeTries[r]=0; }
+
+ private void removeCodeRow(int r) {
+  for(int i=r;i<codeRowCount-1;i++) {
+   codeIds[i]=codeIds[i+1]; codePurpose[i]=codePurpose[i+1]; codeSalt[i]=codeSalt[i+1];
+   codeHash[i]=codeHash[i+1]; codeExpires[i]=codeExpires[i+1]; codeLastSent[i]=codeLastSent[i+1];
+   codeHourStart[i]=codeHourStart[i+1]; codeTries[i]=codeTries[i+1]; codeHourCount[i]=codeHourCount[i+1];
+  }
+  codeRowCount--;
+  int last=codeRowCount;
+  codeIds[last]=null; codePurpose[last]=null; codeSalt[last]=null; codeHash[last]=null;
+  codeExpires[last]=null; codeLastSent[last]=null; codeHourStart[last]=null;
+  codeTries[last]=0; codeHourCount[last]=0;
+ }
 
  private int findCodeRow(String id) {
   for(int i=0;i<codeRowCount;i++) if(codeIds[i].equals(id)) return i;

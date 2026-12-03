@@ -1,6 +1,7 @@
 package com.foodnotfound.controller;
 
 import com.foodnotfound.service.AuthManager;
+import com.foodnotfound.service.ProfileStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -19,11 +20,15 @@ import java.nio.file.Path;
 @RestController
 public class AvatarController {
  private final AuthManager auth;
+ private final ProfileStore profiles;
  private final Path avatarDir;
 
- public AvatarController(AuthManager auth, @Value("${carpool.data.dir:../data}") String dataDir) {
+ public AvatarController(AuthManager auth, ProfileStore profiles, @Value("${carpool.data.dir:../data}") String dataDir) {
   this.auth = auth;
-  this.avatarDir = Path.of(dataDir).getParent().resolve("backend").resolve("uploads").resolve("avatars");
+  this.profiles = profiles;
+  Path parent = Path.of(dataDir).toAbsolutePath().normalize().getParent();
+  if(parent==null) throw new IllegalStateException("The data directory must have a parent directory");
+  this.avatarDir = parent.resolve("backend").resolve("uploads").resolve("avatars");
   try { Files.createDirectories(avatarDir); } catch(Exception e) { throw new IllegalStateException("Could not create avatar directory", e); }
  }
 
@@ -54,7 +59,9 @@ public class AvatarController {
   }
   Path dest = avatarDir.resolve(user+"."+ext);
   file.transferTo(dest);
-  return new AvatarResult(user+"."+ext);
+  String savedAvatar = user+"."+ext;
+  profiles.save(user, java.util.Map.of("avatar", savedAvatar));
+  return new AvatarResult(savedAvatar);
  }
 
  private static boolean looksLikeImage(byte[] head, String ext) {

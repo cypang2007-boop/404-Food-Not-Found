@@ -65,6 +65,7 @@ public final class Turns {
   TurnResult r = new TurnResult();
   r.reply = composed[0]+d.suffix+ctx.notesText();
   r.aiComposed = "ai".equals(composed[1]);
+  r.aiDiagnostic = d.aiDiagnostic;
   r.intent = intent;
   if(isTopic(intent)) s.intent = IntentRouter.JOIN.equals(intent) ? IntentRouter.CARPOOL : intent;
   if(d.listed!=null) s.lastListed = d.listed;

@@ -29,21 +29,45 @@ public class ReplyComposer {
 
  /** {text, "ai"|"java"}. */
  public String[] compose(TurnContext ctx, Draft d) {
-  if(d.data==null || ai==null || !ai.isEnabled()) return new String[]{d.fallback, "java"};
+  if(d.data==null) return new String[]{d.fallback, "java"};
   String language = language(ctx.text);
   if(d.javaWhenEnglish && language.equals("English")) return new String[]{d.fallback, "java"};
+  if(ai==null) {
+   d.aiDiagnostic = "AI composer is unavailable";
+   return new String[]{d.fallback, "java"};
+  }
+  if(!ai.isEnabled()) {
+   d.aiDiagnostic = "AI is not configured (missing ai.api.key)";
+   return new String[]{d.fallback, "java"};
+  }
   String raw;
   try { raw = ai.ask(system(language, d.maxWords), user(ctx, d)); }
-  catch(AIServiceException e) { lastRejection = "ai-error: "+e.getMessage(); log.info("AI compose failed, Java reply used: {}", e.getMessage()); return new String[]{d.fallback, "java"}; }
+  catch(AIServiceException e) { d.aiDiagnostic = safeDiagnostic(e); lastRejection = "ai-error: "+d.aiDiagnostic; log.info("AI compose failed, Java reply used: {}", d.aiDiagnostic); return new String[]{d.fallback, "java"}; }
   String reply = AiHelper.stripCodeFence(raw).trim();
   String why = gate(reply, d.data, d.mustMention, d.noPick);
   if(why==null) why = wrongLanguage(reply, language);
-  if(why!=null) { lastRejection = why; log.info("AI reply rejected by the grounding gate ({}), Java reply used", why); return new String[]{d.fallback, "java"}; }
+  if(why!=null) { d.aiDiagnostic = "AI reply rejected by grounding or language checks"; lastRejection = why; log.info("AI reply rejected by the grounding gate ({}), Java reply used", why); return new String[]{d.fallback, "java"}; }
   lastRejection = null;
   return new String[]{reply, "ai"};
  }
 
  public String lastRejection() { return lastRejection; }
+
+ private static final Pattern HTTP_STATUS = Pattern.compile("\\bHTTP\\s+(\\d{3})\\b", Pattern.CASE_INSENSITIVE);
+
+ private static String safeDiagnostic(AIServiceException error) {
+  String message = error.getMessage();
+  if(message==null) return "AI request failed";
+  Matcher status = HTTP_STATUS.matcher(message);
+  if(status.find()) return "AI provider returned HTTP "+status.group(1);
+  if(message.contains("not configured")) return "AI is not configured (missing ai.api.key)";
+  if(message.contains("timed out") || message.contains("did not answer")) return "AI provider timed out";
+  if(message.contains("rejected the request")) return "AI provider rejected the request";
+  if(message.contains("isn't JSON")) return "AI provider returned a non-JSON response";
+  if(message.contains("no message content")) return "AI provider returned an empty response";
+  if(message.contains("request failed")) return "AI request failed at network/protocol layer";
+  return "AI request failed";
+ }
 
  private static final Pattern FORBIDDEN = Pattern.compile(
   "\\b(drivers?|chauffeur|book|booked|booking|bookings|reserve|reserved|reservation|confirmed|guaranteed?|i(?:'ve| have) (?:joined|added|signed)|"

@@ -4,8 +4,8 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <title>404 Food Not Found</title>
  <meta name="description" content="Food and shared rides for Universiti Malaya students.">
- <link rel="stylesheet" href="css/styles.css">
- <link rel="stylesheet" href="css/member1-theme.css">
+ <link rel="stylesheet" href="css/styles.css?v=20261203-25">
+ <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = JSON.parse(localStorage.getItem("fnf_theme")); if (t === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -42,8 +42,12 @@
   <symbol id="i-food" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18a9 8 0 0 1-18 0Z"/><path d="M8.5 8c0-1.6 1.2-2 1.2-3.6M12.5 8c0-1.6 1.2-2 1.2-3.6"/></symbol>
   <symbol id="i-ride" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15.5 5.7 10a2 2 0 0 1 1.9-1.4h8.8a2 2 0 0 1 1.9 1.4l1.7 5.5v2.7a.8.8 0 0 1-.8.8h-1.6a.8.8 0 0 1-.8-.8V17H7.2v1.2a.8.8 0 0 1-.8.8H4.8a.8.8 0 0 1-.8-.8Z"/><path d="M7.5 14h.01M16.5 14h.01"/></symbol>
   <symbol id="i-plan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.7-6.5-11a6.5 6.5 0 0 1 13 0c0 5.3-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></symbol>
+  <symbol id="i-bus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6c0-1.1 3.1-2 7-2s7 .9 7 2v12"/><path d="M5 8h14M5 14h14M7 18v2M17 18v2"/><circle cx="8" cy="11" r=".7"/><circle cx="16" cy="11" r=".7"/></symbol>
   <symbol id="i-taste" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10.2A4.1 4.1 0 0 1 12 7.4a4.1 4.1 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20Z"/></symbol>
+  <symbol id="i-social" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.5 14.5a4.5 4.5 0 0 1 5 4.5"/></symbol>
+  <symbol id="i-saved" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 4.5h11a1 1 0 0 1 1 1V20l-6.5-4-6.5 4V5.5a1 1 0 0 1 1-1Z"/></symbol>
   <symbol id="i-ask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-8.5L6 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/></symbol>
+  <symbol id="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4 10 14"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></symbol>
  </svg>
 
  <div id="app-shell" class="app-shell">
@@ -53,14 +57,17 @@
     <button id="sidebar-collapse" class="icon-btn side-collapse" type="button" aria-label="Collapse navigation" aria-expanded="true">‹</button>
    </div>
    <nav class="side-nav" aria-label="Sections">
+    <p class="nav-group-label">Explore</p>
     <a class="tab" href="#food" data-view="food"><svg aria-hidden="true"><use href="#i-food"/></svg><span class="tab-label">Food</span></a>
     <a class="tab" href="#rides" data-view="rides"><svg aria-hidden="true"><use href="#i-ride"/></svg><span class="tab-label">Rides</span></a>
     <a class="tab" href="#plan" data-view="plan"><svg aria-hidden="true"><use href="#i-plan"/></svg><span class="tab-label">Plan</span></a>
+    <p class="nav-group-label">Your space</p>
     <a class="tab" href="#tastes" data-view="tastes"><svg aria-hidden="true"><use href="#i-taste"/></svg><span class="tab-label">My tastes</span></a>
-    <a class="tab" href="#social" data-view="social"><svg aria-hidden="true"><use href="#i-ask"/></svg><span class="tab-label">Social</span></a>
-    <a class="tab" href="#saved" data-view="saved"><svg aria-hidden="true"><use href="#i-taste"/></svg><span class="tab-label">Saved</span></a>
+    <a class="tab" href="#social" data-view="social"><svg aria-hidden="true"><use href="#i-social"/></svg><span class="tab-label">Social</span></a>
+    <a class="tab" href="#saved" data-view="saved"><svg aria-hidden="true"><use href="#i-saved"/></svg><span class="tab-label">Saved</span></a>
    </nav>
    <div class="side-bottom">
+    <button id="assistant-toggle" class="ask-btn" type="button" aria-label="Ask the assistant" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg><span class="ask-label">Ask</span><span id="assistant-dot" class="assistant-dot" hidden></span></button>
     <div class="side-account">
      <button id="auth-open" class="button outline auth-open" type="button" aria-expanded="false" aria-controls="auth-pop">Sign in</button>
      <div id="signed-in" class="signed-in" hidden>
@@ -72,31 +79,25 @@
        <p class="me-menu-who">Signed in as <strong id="me-menu-id" class="board-font"></strong></p>
        <p class="me-menu-note">UM student ID, checked with a code sent to your siswamail.</p>
        <div class="me-menu-links">
-        <button id="settings-btn" class="button small outline" type="button">⚙ Settings</button>
+        <button id="settings-btn" class="button small outline" type="button">Settings</button>
         <button id="change-pin-btn" class="button small outline" type="button">Change PIN</button>
        </div>
-       <button id="signout-btn" class="button outline" type="button">Sign out</button>
+       <button id="account-delete-btn" class="button danger account-delete-action" type="button">Delete account</button>
+       <button id="signout-btn" class="button signout-action" type="button">Sign out</button>
       </div>
      </div>
     </div>
    </div>
   </aside>
-  <header class="topbar">
-   <button id="sidebar-open" class="icon-btn side-open" type="button" aria-label="Open navigation" hidden>☰</button>
-   <span class="spacer"></span>
-   <button id="assistant-toggle" class="ask-btn" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="assistant-dot" class="assistant-dot" hidden></span><span class="sr-only"> the assistant</span></button>
-  </header>
  
  <main id="main" class="app-main">
-  <h1 class="sr-only">404 Food Not Found — food and shared rides for UM students</h1>
-
   <!-- ===================== RIDES ===================== -->
   <section id="rides" data-view-panel="rides" aria-labelledby="rides-title">
    <div class="rides-layout">
     <div class="board-col">
      <div class="view-head" id="rides-head" tabindex="-1">
       <div>
-       <h2 id="rides-title">Who's heading out</h2>
+       <h1 id="rides-title">Rides</h1>
        <p>UM students sharing a Grab. Join a ride to get its group chat, or start your own.</p>
       </div>
       <button id="start-ride-btn" class="button" type="button">Start a ride</button>
@@ -130,7 +131,14 @@
 
      <p id="board-status" class="status board-status" role="status" aria-live="polite"></p>
      <div id="board" aria-busy="true"><div class="board-loading" aria-label="Loading rides"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>
-     <p class="board-note">You arrange the ride together and book the car yourselves — this app never books a Grab or supplies a driver. Fares are estimates until someone enters the real one.</p>
+     <p class="board-note">You arrange the ride together and book the car yourselves. This app never books a Grab or supplies a driver. Fares are estimates until someone enters the real one.</p>
+     <aside class="outing-next-step" aria-labelledby="outing-next-title">
+      <div>
+       <h2 id="outing-next-title">Plan a food outing</h2>
+       <p>Choose a restaurant in Food, then check the destination against rides and transit.</p>
+      </div>
+      <a class="button small outline" href="#food" data-view="food">Browse food</a>
+     </aside>
     </div>
 
     <aside class="trips-col" aria-label="Your trips">
@@ -152,7 +160,7 @@
       <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-labelledby="chat-title" tabindex="0"></div>
       <button id="chat-jump" class="chip chat-jump" type="button" hidden>New messages ↓</button>
       <div class="chat-foot">
-       <div id="chat-quick" class="quick" role="toolbar" aria-label="Quick replies — tap to send"></div>
+       <div id="chat-quick" class="quick" role="toolbar" aria-label="Quick replies. Tap to send"></div>
        <form id="chat-form" class="chat-form">
         <label for="chat-text" class="sr-only">Message</label>
         <input id="chat-text" placeholder="Message the group…" maxlength="500" autocomplete="off" required>
@@ -169,41 +177,44 @@
   <!-- ===================== HOME (spec v3: craving search absorbs Explore) ===================== -->
   <section id="food" data-view-panel="food" aria-labelledby="food-title">
    <div class="craving-hero">
-    <div class="craving-star" aria-hidden="true">★</div>
-    <h2 id="food-title">What are you craving?</h2>
+    <h1 id="food-title">Food</h1>
     <p class="craving-sub" id="craving-sub">Discover great food beyond campus. Find someone to go with.</p>
     <form id="craving-form" class="craving-form">
      <label for="craving-input" class="sr-only">Search by name, cuisine, or area</label>
-     <input id="craving-input" placeholder="Try Japanese or SS2" maxlength="120" autocomplete="off"
+     <input id="craving-input" placeholder="Try Japanese, spicy under RM15, or SS2…" maxlength="120" autocomplete="off"
        aria-describedby="craving-hint">
      <button class="button" type="submit">Search →</button>
+     <button id="craving-ask-btn" class="button outline" type="button">Ask AI</button>
     </form>
-    <p id="craving-hint" class="sr-only">Type a cuisine, area or budget — the assistant can also fill the filters for you.</p>
+    <p id="craving-hint" class="sr-only">Type a cuisine, area or budget. Search filters places directly, or tap Ask AI for personalised recommendations.</p>
     <div class="craving-chips" role="toolbar" aria-label="Quick searches">
-     <button type="button" class="chip" data-craving="Japanese food under RM25">Japanese food under RM25</button>
-     <button type="button" class="chip" data-craving="Affordable lunch">Affordable lunch</button>
-     <button type="button" class="chip" data-craving="Cafés">Cafés</button>
-     <button type="button" class="chip" data-craving="Rated 4.0 and above">Rated 4.0 and above</button>
+     <button type="button" class="chip" data-craving="Japanese food under RM25">Japanese under RM25</button>
+     <button type="button" class="chip" data-craving="Affordable lunch under RM15">Under RM15</button>
+     <button type="button" class="chip" data-craving="Thai">Thai</button>
+     <button type="button" class="chip" data-craving="Rated 4.0 and above">Rated 4.0+</button>
+     <button type="button" class="chip" data-craving="Bangsar">Bangsar</button>
     </div>
    </div>
    <div class="view-head" id="food-head" tabindex="-1">
-    <div><h2 id="food-filters-title" class="t-sm">Filters</h2></div>
+    <div><h2 id="food-filters-title" class="t-sm">Filter off-campus spots within 10 km</h2></div>
    </div>
    <div class="food-grid">
     <div id="discover">
      <form id="search-form" class="search-form panel">
+      <label>Cuisine<input id="cuisine" placeholder="e.g. Japanese, Thai" list="cuisine-list"></label>
+      <label>Area<input id="area-filter" placeholder="e.g. SS2, Bangsar" list="area-list"></label>
       <label>Min budget (RM)<input id="budget-min" type="number" min="0" inputmode="numeric" placeholder="e.g. 5"></label>
-      <label>Cuisine<input id="cuisine" placeholder="e.g. Japanese" list="cuisine-list"></label>
-      <label>Max budget (RM)<input id="budget" type="number" min="0" inputmode="numeric" placeholder="e.g. 15"></label>
+      <label>Max budget (RM)<input id="budget" type="number" min="0" inputmode="numeric" placeholder="e.g. 20"></label>
       <label>Radius (km)<input id="radius" type="number" min="1" max="10" value="10" inputmode="numeric"></label>
       <label>Minimum rating<select id="rating"><option value="">Any</option><option>3</option><option>4</option><option>4.5</option></select></label>
-      <button class="button" type="submit">Search</button>
+      <div class="search-form-actions">
+       <button class="button" type="submit">Apply filters</button>
+       <button id="search-reset-btn" class="button outline" type="button">Reset</button>
+      </div>
      </form>
-     <p id="search-status" class="status" role="status" aria-live="polite">Pick a cuisine or budget, or just press Search.</p>
-     <div id="restaurant-results" class="cards"></div>
-     <div id="search-detail" class="search-detail panel" hidden>
-      <div id="restaurant-detail-body"></div>
-      <button id="search-detail-close" class="link" type="button">Close</button>
+     <p id="search-status" class="status" role="status" aria-live="polite">Loading off-campus restaurants around UM…</p>
+     <div id="restaurant-results" class="cards">
+      <p class="list-empty">Loading off-campus restaurants within 10 km of UM…</p>
      </div>
     </div>
     <div id="transport" class="panel transport-panel">
@@ -222,7 +233,7 @@
   <!-- ===================== PLAN ===================== -->
   <section id="plan" data-view-panel="plan" aria-labelledby="plan-title">
    <div class="view-head" id="plan-head" tabindex="-1">
-    <div><h2 id="plan-title">Plan an outing</h2><p>Where you're eating, when you leave, and how you'll get there and back — from verified data.</p></div>
+    <div><h1 id="plan-title">Plan an outing</h1><p>Choose where to eat, when to leave, and how to get there and back using verified data.</p></div>
    </div>
    <div class="plan-layout">
     <form id="plan-form" class="plan-form panel" novalidate>
@@ -248,19 +259,61 @@
      <p id="plan-status" class="status" role="status" aria-live="polite"></p>
     </form>
     <div class="plan-result-col">
-     <div id="plan-result" aria-live="polite"><p class="plan-empty">Your plan shows up here: the departure, carpool groups you could join, and directions. The AI only words it — every fact comes from our data.</p></div>
+     <div id="plan-result" aria-live="polite">
+      <div class="plan-empty">
+       <h3>Your outing</h3>
+       <p>Enter a destination and departure time to check:</p>
+       <ul>
+        <li>A route from UM based on your departure time</li>
+        <li>Open rides that match the destination area and time</li>
+        <li>Train or bus directions, when available</li>
+       </ul>
+       <p class="plan-note">Coordinate rides with the group. Booking happens separately.</p>
+       <a class="link" href="#food" data-view="food">Find a restaurant in Food</a>
+      </div>
+     </div>
     </div>
    </div>
+   <section class="service-shortcuts" aria-labelledby="service-shortcuts-title">
+    <div class="section-head">
+     <div><h2 id="service-shortcuts-title">Open a travel service</h2><p>These shortcuts open provider websites, app listings or Telegram. Check each provider for current availability.</p></div>
+    </div>
+    <div class="service-shortcut-list">
+     <a class="service-shortcut" href="https://www.grab.com/my/" target="_blank" rel="noopener noreferrer" aria-label="Open Grab Malaysia in a new tab">
+      <svg class="service-shortcut-icon" aria-hidden="true"><use href="#i-ride"/></svg>
+      <span class="service-shortcut-copy"><strong>Grab</strong><span>Open Grab Malaysia</span></span>
+      <svg class="service-shortcut-external" aria-hidden="true"><use href="#i-open"/></svg>
+     </a>
+     <a class="service-shortcut" href="https://www.sapu-my.com/" target="_blank" rel="noopener noreferrer" aria-label="Open the SAPU website in a new tab">
+      <svg class="service-shortcut-icon" aria-hidden="true"><use href="#i-ride"/></svg>
+      <span class="service-shortcut-copy"><strong>SAPU</strong><span>Community ride sharing</span></span>
+      <svg class="service-shortcut-external" aria-hidden="true"><use href="#i-open"/></svg>
+     </a>
+     <div class="service-shortcut service-shortcut-app">
+      <svg class="service-shortcut-icon" aria-hidden="true"><use href="#i-bus"/></svg>
+      <span class="service-shortcut-copy"><strong>Bus Malaya</strong><span>UM Touch app for iOS and Android</span></span>
+      <span class="service-shortcut-actions" role="group" aria-label="UM Touch app downloads">
+       <a class="service-store-link" href="https://apps.apple.com/my/app/um-touch/id1386498918" target="_blank" rel="noopener noreferrer" aria-label="Open UM Touch in the App Store in a new tab">App Store</a>
+       <a class="service-store-link" href="https://play.google.com/store/apps/details?id=my.edu.um.app" target="_blank" rel="noopener noreferrer" aria-label="Open UM Touch on Google Play in a new tab">Google Play</a>
+      </span>
+     </div>
+     <a class="service-shortcut" href="https://t.me/+4X6RAYGA560zNDc1" target="_blank" rel="noopener noreferrer" aria-label="Open the DRIVE2U at UM Telegram group invite in a new tab">
+      <svg class="service-shortcut-icon" aria-hidden="true"><use href="#i-ask"/></svg>
+      <span class="service-shortcut-copy"><strong>DRIVE2U@UM</strong><span>Open the Telegram ride group</span></span>
+      <svg class="service-shortcut-external" aria-hidden="true"><use href="#i-open"/></svg>
+     </a>
+    </div>
+   </section>
   </section>
 
   <!-- ===================== MY TASTES ===================== -->
   <section id="tastes" data-view-panel="tastes" aria-labelledby="tastes-title">
    <div class="view-head" id="tastes-head" tabindex="-1">
-    <div><h2 id="tastes-title">My tastes</h2><p>Tell us what you love, avoid or need, in your own words. We keep your sentence as you wrote it and show what we understood.</p></div>
+    <div><h1 id="tastes-title">My tastes</h1><p>Tell us what you love, avoid or need, in your own words. We keep your sentence as you wrote it and show what we understood.</p></div>
    </div>
    <div class="tastes-layout">
     <div>
-     <p id="pref-signed-out" class="status">Sign in to save your tastes — the assistant uses them to pick food for you.</p>
+     <p id="pref-signed-out" class="status">Sign in to save your tastes. The assistant uses them to pick food for you.</p>
      <form id="pref-form" class="taste-form panel" novalidate>
       <fieldset id="pref-fieldset" class="plain-fieldset">
        <legend class="sr-only">Add a taste note</legend>
@@ -287,24 +340,69 @@
   <!-- ===================== SOCIAL (spec v4) ===================== -->
   <section id="social" data-view-panel="social" aria-labelledby="social-title">
    <div class="view-head" id="social-head" tabindex="-1">
-    <div><h2 id="social-title">Social</h2><p>Students you share rides with — their public profiles and what they're up to.</p></div>
+    <div><h1 id="social-title">Social</h1><p>Find your ride connections, keep up with friends, and meet students nearby.</p></div>
    </div>
-   <p id="social-signed-out" class="status">Sign in to see your circle — only students you've shared a group with appear here.</p>
-   <p id="social-status" class="status" role="status" aria-live="polite"></p>
-   <div id="social-peers" class="cards"></div>
+   <p id="social-signed-out" class="status">Sign in to see your friends and ride connections.</p>
+   <div id="social-content" hidden>
+    <p id="social-status" class="status" role="status" aria-live="polite"></p>
+    <div class="social-counts" role="group" aria-label="Your social counts">
+     <div><span>Friends</span><strong id="social-friends-count">0</strong></div>
+     <div><span>Requests to review</span><strong id="social-requests-count">0</strong></div>
+     <div><span>Ride connections</span><strong id="social-rides-count">0</strong></div>
+    </div>
+    <section class="social-highlights-section" aria-labelledby="social-highlights-title">
+     <div class="social-section-head">
+      <div><h2 id="social-highlights-title">Your people</h2><p>Friends and students you have shared rides with.</p></div>
+     </div>
+     <div id="social-highlights" class="social-highlights" aria-label="Friends and ride connections"></div>
+    </section>
+    <section class="social-section" aria-labelledby="social-requests-title">
+     <div class="social-section-head"><div><h2 id="social-requests-title">Friend requests</h2><p>Choose who to add to your circle.</p></div></div>
+     <div id="social-incoming" class="cards social-feed"></div>
+     <h3>Sent</h3>
+     <div id="social-outgoing" class="cards social-feed"></div>
+    </section>
+    <section class="social-section" aria-labelledby="social-friends-title">
+     <div class="social-section-head"><div><h2 id="social-friends-title">Friends</h2><p>Your people, beyond the ride.</p></div></div>
+     <div id="social-friends" class="cards social-feed"></div>
+    </section>
+    <section class="social-section" aria-labelledby="social-suggestions-title">
+     <div class="social-section-head"><div><h2 id="social-suggestions-title">Ride connections</h2><p>Students from shared rides. Keep ride chat in the group.</p></div></div>
+     <div id="social-suggestions" class="cards social-feed"></div>
+    </section>
+    <section class="social-section social-discovery panel" aria-labelledby="social-discovery-title">
+     <div class="social-section-head"><div><h2 id="social-discovery-title">Nearby</h2><p>Meet students who have chosen to share their approximate location.</p></div></div>
+     <p>The first time you open Social, your browser may ask for location permission. If you allow it, nearby matches update while Social is open. You can stop sharing at any time. Other students see only an approximate distance; your exact coordinates are never shown or saved. Sharing stops when you leave Social or hide this tab, and presence expires after 10 minutes without an update.</p>
+     <div class="social-location-controls">
+      <button id="social-stop-sharing" class="button small quiet" type="button" hidden>Stop nearby sharing</button>
+     </div>
+     <p id="social-location-status" class="status" role="status" aria-live="polite"></p>
+     <h3>People nearby</h3>
+     <div id="social-nearby" class="cards social-feed"></div>
+    </section>
+   </div>
   </section>
 
   <!-- ===================== SAVED (spec v4) ===================== -->
   <section id="saved" data-view-panel="saved" aria-labelledby="saved-title">
    <div class="view-head" id="saved-head" tabindex="-1">
-    <div><h2 id="saved-title">Saved</h2><p>Your favourite restaurants and the trips you're keeping an eye on.</p></div>
+    <div><h1 id="saved-title">Saved</h1><p>Your favourite restaurants and the trips you're keeping an eye on.</p></div>
    </div>
-   <p id="saved-signed-out" class="status">Sign in to see your saved favourites and trips.</p>
+   <div id="saved-signed-out" class="saved-gate panel">
+    <p>Sign in to see your saved favourites and trips.</p>
+    <button id="saved-signin-open" class="button outline" type="button">Sign in</button>
+   </div>
    <p id="saved-status" class="status" role="status" aria-live="polite"></p>
-   <h3 id="saved-restaurants-title">Favourite restaurants</h3>
-   <div id="saved-restaurants" class="cards"></div>
-   <h3 id="saved-trips-title">Your trips</h3>
-   <div id="saved-trips" class="cards"></div>
+   <div id="saved-content" class="saved-content" hidden>
+    <section class="saved-section" aria-labelledby="saved-restaurants-title">
+     <h2 id="saved-restaurants-title">Favourite restaurants</h2>
+     <div id="saved-restaurants" class="cards"></div>
+    </section>
+    <section class="saved-section" aria-labelledby="saved-trips-title">
+     <h2 id="saved-trips-title">Your trips</h2>
+     <div id="saved-trips" class="cards"></div>
+    </section>
+   </div>
   </section>
  </main>
  </div><!-- /app-shell -->
@@ -312,7 +410,7 @@
   <div id="auth-pop" class="auth-pop" role="dialog" aria-labelledby="auth-pop-title" hidden>
    <div class="auth-pop-head">
     <h2 id="auth-pop-title">Sign in with your student ID</h2>
-    <button id="auth-close" class="icon-btn" type="button" aria-label="Close sign-in">✕</button>
+    <button id="auth-close" class="icon-btn" type="button" aria-label="Close sign-in"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
    </div>
    <form id="signin-form" class="signin-form" novalidate>
     <label for="signin-id">Student ID
@@ -355,7 +453,7 @@
   </div>
  <p id="auth-toast" class="auth-toast" role="status" aria-live="polite" hidden></p>
  <div id="net-banner" class="net-banner" role="status" aria-live="polite" hidden>
-  <span><strong>Can't reach the server.</strong> We'll keep trying — anything on screen may be out of date.</span>
+  <span><strong>Can't reach the server.</strong> We'll keep trying. Anything on screen may be out of date.</span>
   <button id="net-retry" class="button small outline" type="button">Retry now</button>
  </div>
 
@@ -367,7 +465,7 @@
      <h2 id="ride-sheet-title">Start a ride</h2>
      <p>Others heading the same way will see it on the board and can join.</p>
     </div>
-    <button id="ride-close" class="icon-btn" type="button" aria-label="Close">✕</button>
+    <button id="ride-close" class="icon-btn" type="button" aria-label="Close"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
    </div>
 
    <div id="ride-step-form">
@@ -413,7 +511,7 @@
      </div>
 
      <details id="ride-more" class="more-options">
-      <summary>More options — pickup point, back-by time</summary>
+      <summary>More options: pickup point and return time</summary>
       <div class="more-grid">
        <label for="ride-pickup">Pickup point
         <input id="ride-pickup" list="pickup-list" maxlength="40" autocomplete="off" placeholder="e.g. KK8, Main Gate">
@@ -445,26 +543,40 @@
  </dialog>
 
  <!-- ===================== Assistant (spec v3: history sidebar + chat) ===================== -->
- <aside id="assistant-panel" class="assistant-panel" aria-labelledby="assistant-heading" hidden>
-  <nav class="a-history" aria-label="Chat history">
-   <button class="a-history-expand" type="button" aria-label="Show chat history" title="Show history">»</button>
-   <button id="assistant-reset" class="button small outline a-new-chat" type="button">＋ New chat</button>
+ <aside id="assistant-panel" class="assistant-panel" data-sheet-size="expanded" aria-labelledby="assistant-heading" hidden>
+  <button id="assistant-panel-resize" class="assistant-panel-resize" type="button" aria-label="Resize assistant panel width" aria-describedby="assistant-panel-resize-hint">
+   <span aria-hidden="true"></span>
+  </button>
+  <span id="assistant-panel-resize-hint" class="sr-only">On desktop, drag the panel edge left or right to resize it. Use Left and Right Arrow keys to adjust width, Home or End for the smallest or largest size, or activate to cycle preset widths.</span>
+  <span id="assistant-panel-resize-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
+  <nav id="assistant-history-rail" class="a-history" aria-label="Chat history">
+   <div class="a-history-top">
+    <button id="a-history-back" class="icon-btn a-history-back" type="button" aria-expanded="true" aria-controls="assistant-history-rail" aria-label="Close chat history">←</button>
+    <button id="assistant-reset" class="button small outline a-new-chat" type="button">＋ New chat</button>
+   </div>
+   <button class="a-history-expand" type="button" aria-expanded="false" aria-controls="assistant-history-rail" aria-label="Show chat history" title="Show history">»</button>
    <button id="a-history-collapse" class="a-history-collapse" type="button" aria-expanded="true" aria-controls="assistant-history">History ▾</button>
    <div id="assistant-history" class="a-history-list" role="list"></div>
-   <p class="a-history-note muted">Every AI chat — from Home, Rides or Plan too — is kept here. New chat never deletes anything.</p>
+   <p class="a-history-note muted">Every AI chat from Food, Rides or Plan is kept here. New chat never deletes anything.</p>
   </nav>
   <div class="a-main">
+   <button id="assistant-sheet-grab" class="assistant-sheet-grab" type="button" aria-label="Assistant height: Standard. Activate to cycle sizes." aria-describedby="assistant-sheet-grab-hint">
+    <span aria-hidden="true"></span>
+   </button>
+   <span id="assistant-sheet-grab-hint" class="sr-only">On phones, drag up or down to resize the assistant. Activate to cycle through Compact, Standard, and Expanded heights.</span>
+   <span id="assistant-sheet-size-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
    <div class="assistant-head">
     <h2 id="assistant-heading">Assistant</h2>
     <span class="spacer"></span>
     <button id="a-history-toggle-phone" class="a-history-collapse a-history-phone-btn" type="button" aria-expanded="false" aria-controls="assistant-history" aria-label="Toggle chat history">History ▾</button>
-    <button id="assistant-close" class="icon-btn" type="button" aria-label="Close the assistant">✕</button>
+    <button id="assistant-close" class="icon-btn" type="button" aria-label="Close the assistant"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
    </div>
-   <p id="assistant-who" class="assistant-who"></p>
+   <p id="assistant-who" class="assistant-who" hidden></p>
    <div id="assistant-log" class="assistant-log" role="log" aria-live="polite" aria-labelledby="assistant-heading"></div>
    <form id="assistant-form" class="assistant-form">
     <label for="assistant-input" class="sr-only">Message to the assistant</label>
-    <input id="assistant-input" placeholder="Ask about food or rides…" autocomplete="off" maxlength="500">
+    <textarea id="assistant-input" rows="1" wrap="soft" enterkeyhint="enter" maxlength="500" aria-describedby="assistant-input-hint" placeholder="Ask about food or rides…"></textarea>
+    <span id="assistant-input-hint" class="sr-only">Enter adds a new line. Use Send or Control or Command plus Enter to send.</span>
     <button id="assistant-send" class="button" type="submit">Send</button>
    </form>
    <p class="assistant-note">The AI suggests; every ride, time and fare is checked against the live board; you decide. Fares are estimates.</p>
@@ -477,6 +589,7 @@
   <a href="#rides" data-view="rides"><svg aria-hidden="true"><use href="#i-ride"/></svg>Rides</a>
   <a href="#plan" data-view="plan"><svg aria-hidden="true"><use href="#i-plan"/></svg>Plan</a>
   <a href="#tastes" data-view="tastes"><svg aria-hidden="true"><use href="#i-taste"/></svg>Tastes</a>
+  <button id="tabbar-menu" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Open navigation"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Menu</button>
   <button id="tabbar-ask" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="tabbar-dot" class="assistant-dot" hidden></span></button>
  </nav>
 
@@ -488,7 +601,7 @@
      <h2 id="settings-title">Settings</h2>
      <p>Your details, who can see them, and how the app looks. IC and contact stay private to you.</p>
     </div>
-    <button id="settings-close" class="icon-btn" type="button" aria-label="Close settings">✕</button>
+    <button id="settings-close" class="icon-btn" type="button" aria-label="Close settings"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
    </div>
    <form id="settings-form" class="settings-form" novalidate>
     <fieldset class="plain-fieldset">
@@ -560,6 +673,47 @@
   </div>
  </dialog>
 
+ <dialog id="social-profile-dialog" class="sheet social-profile-dialog" aria-labelledby="social-profile-title">
+  <div class="sheet-inner">
+   <div class="sheet-head">
+    <div class="social-profile-heading">
+     <span id="social-profile-avatar" class="avatar" aria-hidden="true"></span>
+     <div>
+      <h2 id="social-profile-title">Student profile</h2>
+      <p id="social-profile-subtitle">Public profile</p>
+     </div>
+    </div>
+    <button id="social-profile-close" class="icon-btn" type="button" aria-label="Close profile"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+   </div>
+   <dl id="social-profile-details" class="social-profile-details"></dl>
+   <p id="social-profile-status" class="status" role="status" aria-live="polite"></p>
+   <div id="social-profile-actions" class="sheet-actions"></div>
+  </div>
+ </dialog>
+
+ <dialog id="account-delete-dialog" class="sheet account-delete-dialog" aria-labelledby="account-delete-title">
+  <div class="sheet-inner">
+   <div class="sheet-head">
+    <div><h2 id="account-delete-title">Delete your account?</h2><p>This cannot be undone.</p></div>
+    <button id="account-delete-close" class="icon-btn" type="button" aria-label="Close account deletion"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+   </div>
+   <p class="account-delete-copy">Your profile, avatar, saved tastes, friendships, nearby presence, and private assistant conversations will be removed. You will leave active rides using the usual ride-leaving rules. Shared ride history and group chats stay for the other members.</p>
+   <form id="account-delete-form" class="account-delete-form" novalidate>
+    <label for="account-delete-pin">Current 6-digit PIN
+     <input id="account-delete-pin" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="current-password" required>
+    </label>
+    <label for="account-delete-confirm">Type DELETE to confirm
+     <input id="account-delete-confirm" type="text" autocomplete="off" spellcheck="false" required>
+    </label>
+    <p id="account-delete-status" class="status" role="status" aria-live="polite"></p>
+    <div class="sheet-actions">
+     <button id="account-delete-cancel" class="button quiet" type="button">Cancel</button>
+     <button id="account-delete-submit" class="button danger" type="submit">Delete my account</button>
+    </div>
+   </form>
+  </div>
+ </dialog>
+
  <datalist id="area-list"></datalist>
  <datalist id="pickup-list"></datalist>
  <datalist id="cuisine-list">
@@ -570,15 +724,15 @@
  </datalist>
 
  <script src="js/config.js" defer></script>
- <script src="js/core.js" defer></script>
- <script src="js/shell.js" defer></script>
- <script src="js/auth.js" defer></script>
- <script src="js/carpool.js" defer></script>
- <script src="js/chat.js" defer></script>
+ <script src="js/core.js?v=20261203-1" defer></script>
+ <script src="js/shell.js?v=20261203-6" defer></script>
+ <script src="js/auth.js?v=20261203-3" defer></script>
+ <script src="js/carpool.js?v=20261203-3" defer></script>
+ <script src="js/chat.js?v=20261203-3" defer></script>
  <script src="js/plan.js" defer></script>
  <script src="js/prefs.js" defer></script>
- <script src="js/assistant.js" defer></script>
- <script src="js/social.js" defer></script>
- <script src="js/settings.js" defer></script>
- <script src="js/app.js" defer></script>
+ <script src="js/assistant.js?v=20261203-5" defer></script>
+ <script src="js/social.js?v=20261203-8" defer></script>
+ <script src="js/settings.js?v=20261203-4" defer></script>
+ <script src="js/app.js?v=20261203-7" defer></script>
 </body></html>

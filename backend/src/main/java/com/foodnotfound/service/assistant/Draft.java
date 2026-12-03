@@ -17,6 +17,7 @@ public class Draft {
  String[] listed;          // #61 group IDs shown, in display order (null = keep the previous list)
  String[] usedNotes;       // v3 labels of the taste notes that influenced this reply (null = none)
  String[] suggestions;     // v3 follow-up chips chosen by the specialist (null = Suggestions picks from the state)
+ String aiDiagnostic;      // safe reason a Java fallback was used instead of AI composition
  private TurnResult.Action[] actions = new TurnResult.Action[6];
  private int actionCount = 0;
 

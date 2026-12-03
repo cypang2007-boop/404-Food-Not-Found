@@ -4,6 +4,7 @@ Agree request/response JSON and shared IDs before parallel coding.
 
 | Method | Endpoint | Owner | Purpose |
 |---|---|---|---|
+| DELETE | `/api/auth/account` | Member 4 | Requires the signed-in student's current PIN; removes private account data, leaves active rides, and retains shared ride history and group chats for remaining members |
 | GET | `/api/restaurants` | Member 2 | Restaurant records |
 | POST | `/api/restaurants/search` | Member 2 | Filters, exact/partial matches |
 | GET | `/api/restaurants/{id}` | Member 2 | Restaurant details |
@@ -15,6 +16,14 @@ Agree request/response JSON and shared IDs before parallel coding.
 | POST | `/api/carpools/{id}/join` | Member 4 | Join group |
 | POST | `/api/carpools/{id}/leave` | Member 4 | Leave and close when empty |
 | GET/POST | `/api/carpools/{id}/messages` | Member 4 | Temporary group chat |
+| GET | `/api/social/connections` | Member 4 | Friends, friend requests, and shared-ride suggestions |
+| GET | `/api/social/profile?studentId=...` | Member 4 | Public profile for self, a ride connection, a friend/request, or a mutually opted-in nearby person |
+| POST | `/api/social/friend-requests` | Member 4 | Send a request to a shared-ride connection or mutually visible nearby student |
+| POST | `/api/social/friend-requests/{studentId}/accept` | Member 4 | Accept an incoming friend request |
+| DELETE | `/api/social/friend-requests/{studentId}` | Member 4 | Cancel an outgoing or decline an incoming request |
+| DELETE | `/api/social/friends/{studentId}` | Member 4 | Remove an accepted friend |
+| GET | `/api/social/nearby` | Member 4 | Find users sharing the same broad area or within 1 km; never returns GPS coordinates; includes an active shared ride chat ID when available |
+| PUT/DELETE | `/api/social/location/...` | Member 4 | Temporary campus-area/GPS presence; the Social UI requests GPS permission on entry and updates only while open; memory-only, 10-minute expiry |
 
 Shared identifiers:
 - `restaurantId` must be the same in restaurant records and reviews.

@@ -116,6 +116,7 @@ function appendMessages(c, msgs) {
  const log = $("chat-log");
  const firstLoad = !c.loaded;
  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48; // #37 measured BEFORE appending
+ warmDisplayNameCache([...(c.group.memberUserIds || []), ...msgs.map(m => m && m.senderId)]);
  let added = 0, mine = false;
  msgs.forEach(m => {
   if (!m || !m.messageId || c.ids.has(m.messageId)) return; // dedupe overlapping polls
@@ -151,8 +152,8 @@ function timeEl(m) {
 function messageLine(m, c, d) {
  if (m.type === "SYSTEM" || m.senderId === "SYSTEM") {
   const p = el("p", "msg-system");
-  const me = currentUser();
-  const text = me && String(m.text || "").startsWith(me + " ") ? "You" + String(m.text).slice(me.length) : m.text; // "You set the Grab fare…"
+  p.dataset.systemText = String(m.text || "");
+  const text = formatSystemMessage(p.dataset.systemText);
   p.append(el("span", null, text), timeEl(m));
   c.lastSender = null;
   return p;
@@ -165,28 +166,32 @@ function messageLine(m, c, d) {
  const row = el("div", "msg " + (mineMsg ? "msg-mine" : "msg-other") + (cont ? " cont" : ""));
  row.dataset.sender = m.senderId;
  row.dataset.id = m.messageId;
+ row.dataset.mine = mineMsg ? "true" : "false";
+ row.dataset.organiser = m.senderId === c.group.creatorId ? "true" : "false";
  const body = el("div", "msg-body");
- if (!mineMsg) {
-  const av = avatarNode(m.senderId, { creator: m.senderId === c.group.creatorId, extraClass: "msg-avatar" });
-  av.setAttribute("aria-hidden", "true");
-  row.append(av);
-  if (!cont) {
-   // spec v3 #1: display name (or uploaded avatar image) instead of the raw student ID
-   const who = el("span", "msg-who", displayNameCache[m.senderId] || m.senderId);
-   if (m.senderId === c.group.creatorId) who.append(el("span", "msg-role", "organiser"));
-   body.append(who);
-  }
+ const profile = displayNameCache[m.senderId];
+ const name = profile ? profile.displayName : (mineMsg ? "You" : "UM student");
+ const avatar = profileAvatarButton(m.senderId, {
+  creator: m.senderId === c.group.creatorId, displayName: profile && profile.displayName,
+  extraClass: "msg-avatar", buttonClass: "msg-avatar-button"
+ });
+ row.append(avatar);
+ if (!cont) {
+  const who = el("span", "msg-who", name);
+  if (mineMsg && profile) who.append(el("span", "msg-role", "you"));
+  if (m.senderId === c.group.creatorId) who.append(el("span", "msg-role", "organiser"));
+  body.append(who);
  }
  const bubble = el("p", "msg-bubble");
  if (mineMsg) bubble.append(el("span", "sr-only", "You: "));
- else if (cont) bubble.append(el("span", "sr-only", m.senderId + ": "));
- bubble.append(el("span", "msg-text", m.text), el("span", "msg-hidden-note", `Hidden — you hid ${m.senderId}. Show them again under Members.`));
+ else if (cont) bubble.append(el("span", "sr-only", name + ": "));
+ bubble.append(el("span", "msg-text", m.text), el("span", "msg-hidden-note", `Hidden — you hid ${profile ? profile.displayName : "this member"}. Show them again under Members.`));
  const meta = el("div", "msg-meta");
  meta.append(timeEl(m));
  if (mineMsg && m.flagged) meta.append(el("span", "flag-note", "flagged for the team to check"));
  if (!mineMsg) {
   const rep = smallButton("Report", () => openReportForm($("chat-panel"), c.groupId, m.senderId, m.messageId), "link-btn msg-report");
-  rep.setAttribute("aria-label", `Report this message from ${m.senderId}`);
+  rep.setAttribute("aria-label", `Report this message from ${profile ? profile.displayName : "this participant"}`);
   meta.append(rep);
   if (isHiddenMember(m.senderId)) row.classList.add("is-hidden");
  }
@@ -297,19 +302,75 @@ document.addEventListener("fnf:auth", () => { if (chat || !$("chat-panel").hidde
 
 
 // ---------- spec v3 #1: names + avatars in group chat ----------
-const displayNameCache = {};
-async function warmDisplayNameCache(ids){
-  const missing = [...new Set(ids)].filter(id => !(id in displayNameCache) && /^\d{8}$/.test(id));
-  await Promise.all(missing.map(async id => {
-    try {
-      const p = await api("/auth/profile-public?studentId=" + encodeURIComponent(id)) || {};
-      displayNameCache[id] = p.displayName || id;
-      if(p.avatarFile){
-       const img = document.createElement("img");
-       img.src = API + "/avatars/" + p.avatarFile; img.alt = ""; img.className = "avatar-img";
-       const holder = document.querySelector('.msg-avatar[data-sender="'+id+'"]');
-       if(holder) { holder.replaceChildren(img); holder.style.background = "none"; }
-      }
-    } catch (e) { displayNameCache[id] = id; }
-  }));
+const displayNameCache = window.fnfProfileCache;
+const profileRequests = Object.create(null);
+const PROFILE_CACHE_MS = 60 * 1000;
+function renderChatProfile(id) {
+ const profile = displayNameCache[id];
+ if (!profile) return;
+ $("chat-log").querySelectorAll(".msg-system[data-system-text]").forEach(line => {
+  const time = line.querySelector("time");
+  line.replaceChildren(el("span", null, formatSystemMessage(line.dataset.systemText)));
+  if (time) line.append(time);
+ });
+ $("chat-log").querySelectorAll(".msg[data-sender]").forEach(row => {
+  if (row.dataset.sender !== id) return;
+  const who = row.querySelector(".msg-who");
+  if (who) {
+   who.replaceChildren(document.createTextNode(profile.displayName));
+   if (row.dataset.mine === "true") who.append(el("span", "msg-role", "you"));
+   if (row.dataset.organiser === "true") who.append(el("span", "msg-role", "organiser"));
+  }
+  const button = row.querySelector(".avatar-profile-button");
+  if (button) button.setAttribute("aria-label", `View ${profile.displayName}'s profile`);
+ });
+ document.querySelectorAll(".member[data-member-id]").forEach(member => {
+  if (member.dataset.memberId !== id) return;
+  const name = member.querySelector(".member-name");
+  if (name) name.textContent = profile.displayName;
+  const button = member.querySelector(".avatar-profile-button");
+  if (button) button.setAttribute("aria-label", `View ${profile.displayName}'s profile`);
+ });
+ document.querySelectorAll(".avatar[data-profile-id]").forEach(avatar => {
+  if (avatar.dataset.profileId === id) paintProfileAvatar(avatar, id, profile);
+ });
 }
+function formatSystemMessage(text) {
+ const me = currentUser();
+ return String(text || "").replace(/\b\d{8}\b/g, id => {
+  if (id === me) return "You";
+  const profile = displayNameCache[id];
+  return profile ? profile.displayName : "A member";
+ });
+}
+async function warmDisplayNameCache(ids, force) {
+ const uniqueIds = [...new Set(ids)].filter(id => /^\d{8}$/.test(String(id)));
+ await Promise.all(uniqueIds.map(id => {
+  const cached = displayNameCache[id];
+  if (!force && cached && Date.now() - cached.loadedAt < PROFILE_CACHE_MS) return Promise.resolve();
+  if (profileRequests[id]) return profileRequests[id];
+  profileRequests[id] = api("/auth/profile-public?studentId=" + encodeURIComponent(id)).then(p => {
+   const data = p && typeof p === "object" ? p : {};
+   const candidate = typeof data.avatarFile === "string" ? data.avatarFile : "";
+   const avatarFile = new RegExp("^" + id + "\\.(jpg|png|webp|gif)$").test(candidate) ? candidate : "";
+   displayNameCache[id] = {
+    displayName: typeof data.displayName === "string" && data.displayName.trim() ? data.displayName.trim() : "UM student",
+    avatarFile,
+    loadedAt: Date.now()
+   };
+   renderChatProfile(id);
+  }).catch(err => {
+   console.error("Could not load a ride-chat participant profile.", err);
+   displayNameCache[id] = { displayName: "UM student", avatarFile: "", loadedAt: Date.now() };
+   renderChatProfile(id);
+   if (chat && !chat.closed) say($("chat-status"), "Some participant names or photos couldn't load.", "info");
+  }).finally(() => { delete profileRequests[id]; });
+  return profileRequests[id];
+ }));
+}
+document.addEventListener("fnf:profile-updated", e => {
+ const id = e.detail && e.detail.studentId;
+ if (!/^\d{8}$/.test(String(id || ""))) return;
+ delete displayNameCache[id];
+ warmDisplayNameCache([id], true);
+});

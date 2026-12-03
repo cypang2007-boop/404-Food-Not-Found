@@ -29,7 +29,6 @@ public class ProfileStore {
  };
  /** Fields any signed-in student may see about another (group contexts): none of the sensitive ones. */
  public static final String[] PUBLIC_FIELDS = {"faculty","course","residence","avatar"};
- private static final String[] PRIVATE_FIELDS = {"contact","ic","carPlate","carModel","hasCar","carShare","email","theme"};
 
  public ProfileStore(@Value("${carpool.data.dir:../data}") String dataDir) {
   this.file = Path.of(dataDir, "profiles.txt");
@@ -103,6 +102,18 @@ public class ProfileStore {
  public synchronized String carPlateForGroup(String studentId) {
   if(!"yes".equals(get(studentId,"carShare"))) return "";
   return get(studentId,"carPlate");
+ }
+
+ /** Remove all private profile fields for a deleted account. */
+ public synchronized void deleteForUser(String studentId) {
+  for(int i=0;i<count;i++) {
+   if(!ids[i].equals(studentId)) continue;
+   for(int j=i;j<count-1;j++) { ids[j]=ids[j+1]; bundles[j]=bundles[j+1]; }
+   ids[--count]=null;
+   bundles[count]=null;
+   persist();
+   return;
+  }
  }
 
  private void persist() {

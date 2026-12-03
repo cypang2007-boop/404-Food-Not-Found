@@ -10,6 +10,8 @@ public class TurnResult {
  public String[][] slots = new String[0][];
  public Action[] actions = new Action[0];
  public boolean aiComposed;
+ /** Safe reason AI composition failed or was rejected; never includes credentials or provider response bodies. */
+ public String aiDiagnostic;
  public String sessionId;
  /** v3: labels of the student's taste notes that really shaped this reply (ranking reasons that cite a note, or a memory reply); [] when none. */
  public String[] usedNotes = new String[0];

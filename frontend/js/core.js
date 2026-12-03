@@ -54,14 +54,17 @@ function friendlyStatus(status) {
 
 /**
  * Call the backend. `path` starts with "/" (e.g. "/carpools/groups").
- * opts: {method, body (object → JSON), auth (default true: send the token when signed in)}.
+ * opts: {method, body (object → JSON, FormData → multipart), auth (default true: send the token when signed in)}.
  * Throws an Error carrying .status, .code and .body (the parsed {error, code, matches?, groupId?}).
  * Any 401 to a request that carried a token clears the stored auth (contract §6).
  */
 async function api(path, opts = {}) {
  const headers = { "Accept": "application/json" };
  const init = { method: opts.method || "GET", headers };
- if (opts.body !== undefined) { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
+ if (opts.body !== undefined) {
+  if (typeof FormData !== "undefined" && opts.body instanceof FormData) init.body = opts.body;
+  else { headers["Content-Type"] = "application/json"; init.body = JSON.stringify(opts.body); }
+ }
  const auth = opts.auth === false ? null : getAuth();
  if (auth) headers["Authorization"] = "Bearer " + auth.token;
  let res;

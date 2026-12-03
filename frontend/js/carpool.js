@@ -437,7 +437,7 @@ function rideCard(g, opts) {
 
 function askJoin(card, g, st, joinBtn) {
  if (!requireSignIn(st, "join a ride")) return;
- confirmRow(card, `Join the ride to ${g.destinationArea}, ${departureLabel(g)}? You'll be in the group chat and the others will see your student ID.`,
+ confirmRow(card, `Join the ride to ${g.destinationArea}, ${departureLabel(g)}? You'll be in the group chat and the others will see your display name and any avatar you added.`,
   "Yes, join", async row => {
    try {
     const joined = await joinGroupById(g.groupId);
@@ -898,6 +898,7 @@ function tripCard(g) {
  const ids = (Array.isArray(g.memberUserIds) ? g.memberUserIds : []).slice()
   .sort((a, b) => (b === g.creatorId) - (a === g.creatorId));
  const shown = ids.slice(0, 6);
+ if (typeof warmDisplayNameCache === "function") warmDisplayNameCache(shown);
  shown.forEach((id, i) => {
   const a = avatarNode(id, { me: id === me, creator: id === g.creatorId });
   a.style.zIndex = String(shown.length - i);
@@ -926,7 +927,7 @@ function tripCard(g) {
   actions.append(chatBtn);
  }
  if (creator && (g.status === "OPEN" || g.status === "FULL")) actions.append(smallButton("Edit", () => openEditForm(card, g), "button small outline"));
- if (isActive(g)) actions.append(smallButton("Leave", () => askLeave(card, g, creator), "button small quiet push"));
+ if (isActive(g)) actions.append(smallButton("Leave", () => askLeave(card, g, creator), "button small danger push"));
  card.append(actions);
 
  const details = el("details", "trip-members");
@@ -1017,9 +1018,17 @@ async function postFare(g, total) {
 /** #34 members: creator ★, "you", per-member Hide messages / Report / Remove (creator only). */
 function membersList(g, me, creator, card) {
  const ul = el("ul", "member-list");
- (g.memberUserIds || []).forEach(id => {
+ const ids = g.memberUserIds || [];
+ if (typeof warmDisplayNameCache === "function") warmDisplayNameCache(ids);
+ ids.forEach(id => {
   const li = el("li", "member");
-  li.append(avatarNode(id, { me: id === me, creator: id === g.creatorId }), el("span", "member-id", id));
+  li.dataset.memberId = id;
+  const profile = window.fnfProfileCache[id];
+  const name = profile ? profile.displayName : "UM student";
+  li.append(profileAvatarButton(id, {
+   me: id === me, creator: id === g.creatorId, displayName: profile && profile.displayName,
+   buttonClass: "member-avatar-button"
+  }), el("span", "member-name", name));
   if (id === g.creatorId) li.append(el("span", "member-tag", "organiser"));
   if (id === me) li.append(el("span", "member-tag", "you"));
   if (id !== me && isActive(g)) {
@@ -1027,7 +1036,7 @@ function membersList(g, me, creator, card) {
    const hide = smallButton("", () => setHiddenMember(id, !isHiddenMember(id)), "link-btn hide-toggle");
    hide.dataset.member = id;
    setHideLabel(hide, isHiddenMember(id));
-   hide.setAttribute("aria-label", `Hide or show messages from ${id}`);
+   hide.setAttribute("aria-label", "Hide or show this member's messages");
    tools.append(hide, smallButton("Report", () => openReportForm(card, g.groupId, id, null), "link-btn"));
    if (creator) tools.append(smallButton("Remove", () => askRemove(card, g, id), "link-btn danger"));
    li.append(tools);

@@ -372,6 +372,27 @@ class AssistantOrchestratorTest {
   assertEquals(1, ai.calls, "#65 at most one AI call per turn");
  }
 
+ @Test void aiProviderFailureReturnsSafeDiagnosticForBrowserConsole() {
+  StubAi ai = new StubAi("") {
+   @Override public String ask(String system, String prompt) {
+    calls++;
+    throw new AIServiceException("AI service returned HTTP 402 sensitive provider response");
+   }
+  };
+  TurnResult r = orchestrator(ai).chat(ME, null, "Reply with exactly: pong.");
+  assertFalse(r.aiComposed);
+  assertEquals("AI provider returned HTTP 402", r.aiDiagnostic);
+  assertFalse(r.aiDiagnostic.contains("sensitive provider response"));
+ }
+
+ @Test void missingAiKeyIsReportedOnlyWhenAiCompositionIsNeeded() {
+  AssistantOrchestrator o = orchestrator(null);
+  TurnResult intentionalJava = o.chat(ME, null, "anyone riding to SS2 tomorrow 7pm?");
+  assertNull(intentionalJava.aiDiagnostic, "intentional Java replies do not need an AI warning");
+  TurnResult missingKey = o.chat(ME, null, "Reply with exactly: pong.");
+  assertEquals("AI is not configured (missing ai.api.key)", missingKey.aiDiagnostic);
+ }
+
  @Test void groundedAiReplyIsUsed() {
   orchestrator(null); // only sets up cp / restaurants / prefs; the test talks to withAi below
   String gid = seed("26000001", "SS2", "2026-11-29T19:00", 4);
@@ -379,6 +400,7 @@ class AssistantOrchestratorTest {
   AssistantOrchestrator withAi = new AssistantOrchestrator(ai, cp, restaurants, new ReviewManager(), prefs, new Recommender());
   TurnResult english = withAi.chat(ME, null, "anyone riding to SS2 tomorrow 7pm?");
   assertFalse(english.aiComposed, "#65 an English carpool list is already exact — no AI call");
+  assertNull(english.aiDiagnostic, "intentional Java replies are not AI errors");
   assertEquals(0, ai.calls);
   TurnResult r = withAi.chat(ME, null, "boleh tumpang ke SS2 esok jam 7 malam?");
   assertTrue(r.aiComposed, r.reply);

@@ -1,21 +1,21 @@
 @import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 
-/* Member 1's light palette (beige paper, ink buttons) — the app's DEFAULT look.
+/* Member 1's light palette (neutral paper, ink buttons) — the app's DEFAULT look.
    Scoped to :root:not([data-theme="dark"]) so the dark theme in styles.css wins
    cleanly instead of fighting over which :root lands last. */
 :root:not([data-theme="dark"]) {
-  --paper:#F5F1E8;
+  --paper:#F4F5F5;
   --surface:#FFFFFF;
-  --sunken:#eee5d6;
-  --soft:#F1ECE0;
-  --line:#D9D5CC;
-  --line-strong:#c9bfb0;
+  --sunken:#e8edef;
+  --soft:#f0f4f5;
+  --line:#dbe2e5;
+  --line-strong:#bfc9ce;
   --ink:#222222;
   --ink-2:#423c34;
   --muted:#625c53;
   --teal:#222222;
   --teal-ink:#664d2c;
-  --teal-soft:#eee5d6;
+  --teal-soft:#e8eeed;
   --teal-line:#B79B72;
   --sambal:#8d3a34;
   --sambal-soft:#f8e9e4;
@@ -26,8 +26,8 @@
   --focus:#664d2c;
   --font-ui:"Plus Jakarta Sans",system-ui,sans-serif;
   --font-board:var(--font-ui);
-  --r-input:10px;
-  --r-card:15px;
+  --r-input:6px;
+  --r-card:8px;
 }
 html[data-embedded] .topbar > .brand,
 html[data-embedded] .topbar > .tabs {display:none}

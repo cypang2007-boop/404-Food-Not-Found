@@ -44,21 +44,73 @@ $("signin-form").addEventListener("submit", e => {
     $("signin-pin").value = "";
     openCodeFlow("register", "No account for " + studentId + " yet — create one with a code sent to your siswamail.");
    } else if (err.code === "LOCKED") {
-    say(statusNode, err.message || "Too many wrong PINs — try again in 5 minutes.", "error",
-     [smallButton("Forgot PIN?", () => openCodeFlow("reset"))]);
+    say(statusNode, err.message || "Too many wrong PINs — try again in 5 minutes.", "error");
    } else if (err.code === "WRONG_PIN") {
-    say(statusNode, err.message, "error", [smallButton("Forgot PIN?", () => openCodeFlow("reset"))]);
+    say(statusNode, err.message, "error");
    } else say(statusNode, err.message, "error");
   }
  });
 });
 
 $("signout-btn").addEventListener("click", () => withBusy($("signout-btn"), "Signing out…", async () => {
+ if (typeof stopNearbySharing === "function") await stopNearbySharing(true);
  try { await api("/auth/logout", { method: "POST", body: {} }); } catch (e) { /* signing out locally anyway */ }
  clearAuth(null);
  say($("signin-status"), "Signed out.", "ok");
  $("auth-open").focus();
 }));
+
+const accountDeleteDialog = $("account-delete-dialog");
+function closeAccountDeleteDialog() {
+ accountDeleteDialog.close();
+ $("account-delete-form").reset();
+ say($("account-delete-status"), "");
+}
+$("account-delete-btn").addEventListener("click", () => {
+ if (typeof closeMeMenu === "function") closeMeMenu(false);
+ $("account-delete-form").reset();
+ say($("account-delete-status"), "");
+ accountDeleteDialog.showModal();
+ $("account-delete-pin").focus();
+});
+$("account-delete-close").addEventListener("click", closeAccountDeleteDialog);
+$("account-delete-cancel").addEventListener("click", closeAccountDeleteDialog);
+$("account-delete-dialog").addEventListener("close", () => {
+ $("account-delete-form").reset();
+ say($("account-delete-status"), "");
+});
+$("account-delete-form").addEventListener("submit", async event => {
+ event.preventDefault();
+ const pin = $("account-delete-pin").value.trim();
+ if (!/^\d{6}$/.test(pin)) {
+  say($("account-delete-status"), "Enter your current 6-digit PIN.", "error");
+  $("account-delete-pin").focus();
+  return;
+ }
+ if ($("account-delete-confirm").value.trim() !== "DELETE") {
+  say($("account-delete-status"), "Type DELETE exactly to confirm account deletion.", "error");
+  $("account-delete-confirm").focus();
+  return;
+ }
+ const button = $("account-delete-submit");
+ button.disabled = true;
+ button.textContent = "Deleting…";
+ try {
+  await api("/auth/account", { method: "DELETE", body: { pin } });
+  closeAccountDeleteDialog();
+  clearAuth(null);
+  sayBriefly("Account deleted. Shared ride history remains for other members.");
+  $("auth-open").focus();
+ } catch (err) {
+  if (!currentUser()) {
+   closeAccountDeleteDialog();
+   $("auth-open").focus();
+  } else say($("account-delete-status"), err.message, "error");
+ } finally {
+  button.disabled = false;
+  button.textContent = "Delete my account";
+ }
+});
 
 // ---------- #18 create account / forgot PIN ----------
 $("create-account-link").addEventListener("click", () => openCodeFlow("register"));

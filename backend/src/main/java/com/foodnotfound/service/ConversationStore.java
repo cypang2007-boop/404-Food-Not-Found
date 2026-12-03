@@ -115,6 +115,44 @@ public class ConversationStore {
   return out;
  }
 
+ /** Delete private assistant threads and their messages while leaving shared ride chats untouched. */
+ public synchronized void deleteForUser(String userId) {
+  String[] removedSessions = new String[convCount];
+  int removedCount = 0, kept = 0;
+  for(int i=0;i<convCount;i++) {
+   if(userIds[i].equals(userId)) {
+    removedSessions[removedCount++] = sessionIds[i];
+    continue;
+   }
+   sessionIds[kept]=sessionIds[i]; userIds[kept]=userIds[i]; titles[kept]=titles[i];
+   origins[kept]=origins[i]; createdAt[kept]=createdAt[i]; lastAt[kept]=lastAt[i];
+   kept++;
+  }
+  if(removedCount==0) return;
+  for(int i=kept;i<convCount;i++) {
+   sessionIds[i]=null; userIds[i]=null; titles[i]=null; origins[i]=null;
+   createdAt[i]=null; lastAt[i]=null;
+  }
+  convCount=kept;
+  int keptMessages=0;
+  for(int i=0;i<msgCount;i++) {
+   boolean remove = false;
+   for(int j=0;j<removedCount;j++) {
+    if(msgSessions[i].equals(removedSessions[j])) { remove=true; break; }
+   }
+   if(remove) continue;
+   msgIds[keptMessages]=msgIds[i]; msgSessions[keptMessages]=msgSessions[i];
+   msgRoles[keptMessages]=msgRoles[i]; msgTexts[keptMessages]=msgTexts[i]; msgAt[keptMessages]=msgAt[i];
+   keptMessages++;
+  }
+  for(int i=keptMessages;i<msgCount;i++) {
+   msgIds[i]=null; msgSessions[i]=null; msgRoles[i]=null; msgTexts[i]=null; msgAt[i]=null;
+  }
+  msgCount=keptMessages;
+  persistConversations();
+  persistMessages();
+ }
+
  /** Rename a conversation (owner only). */
  public synchronized void rename(String sessionId, String userId, String title) {
   int c = findConv(sessionId);
@@ -142,6 +180,12 @@ public class ConversationStore {
  private void appendMessage(int i) {
   FileStore.appendLine(messagesFile, FileStore.joinFields(
    msgIds[i], msgSessions[i], msgRoles[i], escape(msgTexts[i]), TimeUtil.stamp(msgAt[i])));
+ }
+ private void persistMessages() {
+  String[] lines = new String[msgCount];
+  for(int i=0;i<msgCount;i++) lines[i]=FileStore.joinFields(
+   msgIds[i], msgSessions[i], msgRoles[i], escape(msgTexts[i]), TimeUtil.stamp(msgAt[i]));
+  FileStore.writeLines(messagesFile, lines);
  }
  private static String escape(String s) { return s==null?"":s.replace("|","/").replace("\n"," ").replace("\r"," "); }
  private static String unescape(String s) { return s==null?"":s; }

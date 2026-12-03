@@ -41,6 +41,17 @@ public class SessionStore {
 
  public synchronized int size() { return count; }
 
+ /** Forget the in-memory assistant state for a deleted account. */
+ public synchronized void deleteForStudent(String studentId) {
+  int kept=0;
+  for(int i=0;i<count;i++) {
+   if(studentId.equals(sessions[i].studentId)) continue;
+   sessions[kept++]=sessions[i];
+  }
+  for(int i=kept;i<count;i++) sessions[i]=null;
+  count=kept;
+ }
+
  /** Owner check: a student only gets their own sessions; a guest only gets guest sessions. */
  private static boolean belongsTo(ConversationSession s, String studentId) {
   if(studentId==null) return s.studentId==null;

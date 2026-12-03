@@ -19,3 +19,24 @@ backend/uploads/*
 
 # Local browser-facing Google Maps Embed API key
 /frontend/maps.local.json
+/data/social_connections.txt
+
+# Runtime data written by the backend (each machine keeps its own copy)
+/data/auth_tokens.txt
+/data/carpool_*.txt
+/data/chat_counters.txt
+/data/conversation*.txt
+/data/favourites.txt
+/data/group_messages.txt
+/data/history.txt
+/data/preferences.txt
+/data/profiles.txt
+/data/reviews.txt
+/data/user_pins.txt
+/data/friend*.txt
+/data/nearby*.txt
+
+# Local tool output
+.taste-skill/
+backend/*.err
+test-*.log

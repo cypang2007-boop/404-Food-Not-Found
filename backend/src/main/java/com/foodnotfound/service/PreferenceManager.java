@@ -182,6 +182,18 @@ public class PreferenceManager {
 
  public synchronized int noteCount(String userId) { return notes(userId).length; }
 
+ /** Delete every saved taste note owned by an account. */
+ public synchronized void deleteForUser(String userId) {
+  boolean changed = false;
+  for(int i=0;i<count;) {
+   if(notes[i].userId.equals(userId)) {
+    removeAt(i);
+    changed = true;
+   } else i++;
+  }
+  if(changed) persist();
+ }
+
  /** Likes, avoids, diet, budget, rating, vibes, favourites and untagged notes — newest note wins per topic. */
  public synchronized Summary summary(String userId) {
   Note[] mine = notes(userId); // newest first: the first time a topic is seen, that note wins

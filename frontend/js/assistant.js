@@ -444,16 +444,28 @@ if (isWideScreen() && store.get("fnf_assistant_open", false) === true) assistant
 document.documentElement.classList.remove("assistant-first"); // the real open/closed state has taken over (see <head>)
 
 
-// ---------- chat history collapsible (spec v3 #4) ----------
+// ---------- chat history collapsible (spec v3 #4): desktop collapses the list, phones slide the drawer ----------
 (function(){
   const btn = $("a-history-collapse"), list = $("assistant-history"), note = document.querySelector(".a-history-note");
+  const strip = document.querySelector(".a-history");
   const KEY = "fnf_history_collapsed";
+  const isPhone = () => window.matchMedia("(max-width:960px)").matches;
   function setCollapsed(c){
-    if(list) list.hidden = c;
-    if(note) note.hidden = c;
+    if(isPhone()) {
+      if(strip) strip.classList.toggle("phone-open", !c);   // drawer slides in/out
+    } else {
+      if(list) list.hidden = c;
+      if(note) note.hidden = c;
+    }
     if(btn){ btn.setAttribute("aria-expanded", String(!c)); btn.textContent = c ? "History ▸" : "History ▾"; }
     localStorage.setItem(KEY, String(c));
   }
-  if(btn) btn.addEventListener("click", () => setCollapsed(list && list.hidden === false));
-  if(localStorage.getItem(KEY) === "true") setCollapsed(true);
+  const phoneBtn = $("a-history-toggle-phone");
+  const toggle = () => {
+    if(isPhone()) setCollapsed(!strip.classList.contains("phone-open"));
+    else setCollapsed(list && list.hidden === false);
+  };
+  if(btn) btn.addEventListener("click", toggle);
+  if(phoneBtn) phoneBtn.addEventListener("click", toggle);
+  if(!isPhone() && localStorage.getItem(KEY) === "true") setCollapsed(true);
 })();

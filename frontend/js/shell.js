@@ -91,7 +91,12 @@ async function fetchMyProfile() {
 
 // ---------- account menu (avatar → "Signed in as …" + Sign out); keeps the phone header to logo + avatar ----------
 function meMenuOpen() { return !$("me-menu").hidden; }
-function openMeMenu() { $("me-menu").hidden = false; $("me-btn").setAttribute("aria-expanded", "true"); $("signout-btn").focus(); }
+// keep the account popover beside the sidebar, whether collapsed or not
+function syncMeMenuPosition(){
+  const menu = $("me-menu"); if(!menu) return;
+  menu.classList.toggle("near-collapsed", $("sidebar") && $("sidebar").classList.contains("collapsed"));
+}
+function openMeMenu() { syncMeMenuPosition(); $("me-menu").hidden = false; $("me-btn").setAttribute("aria-expanded", "true"); $("signout-btn").focus(); }
 function closeMeMenu(restoreFocus) {
  if (!meMenuOpen()) return;
  $("me-menu").hidden = true;
@@ -164,7 +169,7 @@ document.documentElement.classList.add("js-ready"); // from here the [hidden] at
     if(persist) localStorage.setItem(KEY, String(collapsed));
   }
   if(localStorage.getItem(KEY) === "true") setCollapsed(true, false);
-  if(collapseBtn) collapseBtn.addEventListener("click", () => setCollapsed(!sidebar.classList.contains("collapsed"), true));
+  if(collapseBtn) collapseBtn.addEventListener("click", () => { setCollapsed(!sidebar.classList.contains("collapsed"), true); if(typeof syncMeMenuPosition === "function") syncMeMenuPosition(); });
   if(openBtn) openBtn.addEventListener("click", () => { sidebar.classList.remove("collapsed"); sidebar.classList.add("mobile-open"); if(openBtn) openBtn.hidden = false; });
   // clicking a nav item on phone closes the drawer
   sidebar.querySelectorAll(".side-nav .tab").forEach(t => t.addEventListener("click", () => {

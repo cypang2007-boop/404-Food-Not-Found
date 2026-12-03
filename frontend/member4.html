@@ -59,7 +59,6 @@
     <a class="tab" href="#tastes" data-view="tastes"><svg aria-hidden="true"><use href="#i-taste"/></svg><span class="tab-label">My tastes</span></a>
    </nav>
    <div class="side-bottom">
-    <button id="assistant-toggle" class="ask-btn" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="assistant-dot" class="assistant-dot" hidden></span><span class="sr-only"> the assistant</span></button>
     <div class="side-account">
      <button id="auth-open" class="button outline auth-open" type="button" aria-expanded="false" aria-controls="auth-pop">Sign in</button>
      <div id="signed-in" class="signed-in" hidden>
@@ -84,6 +83,7 @@
    <button id="sidebar-open" class="icon-btn side-open" type="button" aria-label="Open navigation" hidden>☰</button>
    <span class="topbar-title" id="topbar-title">404 Food Not Found</span>
    <span class="spacer"></span>
+   <button id="assistant-toggle" class="ask-btn" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="assistant-dot" class="assistant-dot" hidden></span><span class="sr-only"> the assistant</span></button>
   </header>
   <!-- #79 the ONE sign-in panel for the whole app -->
   <div id="auth-pop" class="auth-pop" role="dialog" aria-labelledby="auth-pop-title" hidden>
@@ -434,6 +434,7 @@
    <div class="assistant-head">
     <h2 id="assistant-heading">Assistant</h2>
     <span class="spacer"></span>
+    <button id="a-history-toggle-phone" class="a-history-collapse a-history-phone-btn" type="button" aria-expanded="false" aria-controls="assistant-history" aria-label="Toggle chat history">History ▾</button>
     <button id="assistant-close" class="icon-btn" type="button" aria-label="Close the assistant">✕</button>
    </div>
    <p id="assistant-who" class="assistant-who"></p>

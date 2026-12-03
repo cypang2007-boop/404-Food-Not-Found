@@ -406,7 +406,14 @@ form.taste-edit{display:grid;gap:var(--s2)}
 .a-history-empty{font-size:.8rem;color:var(--muted);padding:8px 6px}
 .a-history-note{font-size:.68rem;line-height:1.35;padding:4px 6px}
 @media(min-width:961px){.a-history{display:flex}}
-@media(max-width:960px){.assistant-panel{flex-direction:column}}
+/* phones: the history strip becomes a slide-down drawer under the assistant head */
+@media(max-width:960px){
+ .assistant-panel{flex-direction:column}
+ .a-history{display:flex;width:auto;border-right:0;border-bottom:1px solid var(--line);max-height:40vh;
+  position:absolute;top:0;left:0;right:0;z-index:5;box-shadow:var(--lift);transform:translateY(-100%);transition:transform var(--fast) var(--ease)}
+ .a-history.phone-open{transform:none}
+ .a-new-chat{position:absolute;top:52px;left:8px;z-index:6;box-shadow:var(--lift)}
+}
 .assistant-head{display:flex;align-items:center;gap:var(--s2);padding:var(--s3) var(--s3) var(--s3) var(--s4);border-bottom:1px solid var(--line)}
 .assistant-head h2{font-size:var(--t-md)}
 .assistant-head .spacer{flex:1}
@@ -461,9 +468,12 @@ form.taste-edit{display:grid;gap:var(--s2)}
 .tabbar{display:none}
 
 /* ---------- responsive ---------- */
-@media (max-width:860px){
+@media (max-width:1160px){
  .rides-layout{grid-template-columns:minmax(0,1fr)}
- .trips-col{position:static;order:-1}
+ .trips-col{position:static}
+}
+@media (max-width:860px){
+ .trips-col{order:-1}   /* board first on phones; on tablets/desktop the board already fills the row above */
  .chat-panel{position:fixed;inset:0;z-index:90;height:auto;border-radius:0;border:0}
  .plan-layout,.tastes-layout{grid-template-columns:minmax(0,1fr)}
  .taste-profile{position:static;order:-1}
@@ -553,7 +563,8 @@ form.taste-edit{display:grid;gap:var(--s2)}
 .me-id{font-family:var(--font-board);font-size:var(--t-base);font-weight:600;font-variant-numeric:tabular-nums}
 .me-caret{width:12px;height:12px;color:var(--muted)}
 .signed-in{position:relative}
-.me-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:70;width:260px;display:grid;gap:var(--s2);padding:var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--lift)}
+.me-menu{position:fixed;left:230px;bottom:16px;z-index:90;width:280px;display:grid;gap:var(--s2);padding:var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--lift)}
+ .me-menu.near-collapsed{left:70px}
 .me-menu-who{font-size:var(--t-sm);color:var(--ink-2)}
 .me-menu-who strong{font-size:var(--t-md);color:var(--ink);display:block}
 .me-menu-note{font-size:var(--t-xs);color:var(--muted)}
@@ -740,6 +751,7 @@ html.is-signed-in #welcome-strip{display:none}
 .side-bottom .ask-btn{justify-content:flex-start}
 .side-account .me-btn{width:100%;justify-content:flex-start;gap:8px}
 .topbar{grid-area:topbar;display:flex;align-items:center;gap:var(--s2);padding:8px var(--s4);border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:40}
+.topbar .spacer{flex:1}
 .topbar-title{font-weight:750}
 .app-main{grid-area:main;min-width:0}
 @media(max-width:860px){
@@ -749,7 +761,8 @@ html.is-signed-in #welcome-strip{display:none}
  .side-open{display:inline-flex}
 }
 /* the assistant panel sits above everything as before; wide input on desktop */
-@media(min-width:961px){ .assistant-panel{width:min(520px,42vw)} .assistant-form input{min-width:0} }
+@media(min-width:961px){ .assistant-panel{width:min(460px,38vw)} .assistant-form input{min-width:0} }
+@media(min-width:961px) and (max-width:1280px){ .assistant-panel{width:min(400px,34vw)} }
 /* chat history collapsible */
 .a-history-collapse{background:none;border:0;color:var(--muted);cursor:pointer;font-size:.75rem;text-align:left;padding:2px 4px}
 
@@ -762,3 +775,7 @@ html.is-signed-in #welcome-strip{display:none}
 .avatar-field{display:grid;gap:6px}
 .avatar-preview-row{display:flex;gap:10px;align-items:center}
 .avatar-preview{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;font-size:1.2rem;flex:0 0 auto}
+
+
+.a-history-phone-btn{display:none}
+@media(max-width:960px){ .a-history-phone-btn{display:inline-flex} .a-history{padding-top:52px} }

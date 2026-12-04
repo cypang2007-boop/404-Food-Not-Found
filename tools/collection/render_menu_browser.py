@@ -34,9 +34,11 @@ def render(url, mime, body, user_agent, fetch_resource, label=''):
         for line in bridge.stdout:
             request = json.loads(line)
             if request['type']=='resource':
-                allowed = fetch_resource(request['url'],request['kind'])
+                allowed = fetch_resource(request['url'],request['kind'],request.get('html'))
                 response = dict(type='reply',id=request['id'])
-                if allowed:
+                if isinstance(allowed, dict):
+                    response.update(allowed)
+                elif allowed:
                     response.update(mime=allowed[0],body=encode(allowed[1]))
                 send(response)
             elif request['type']=='result':

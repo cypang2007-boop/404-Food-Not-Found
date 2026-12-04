@@ -49,6 +49,13 @@ class Site(BaseHTTPRequestHandler):
             '/menu': ('<main><ul id="list"></ul><a href="/other">View full menu</a></main>'
                       '<script>document.getElementById("list").innerHTML='
                       '"<li>Rice RM 11</li><li>Soup RM 12</li><li>Noodles RM 13</li>"</script>'),
+            '/menu/table': (Path(__file__).parent/'fixtures/rendered_menu_table.html').read_text(encoding='utf-8'),
+            '/menu/spa': ('<main><a href="/menu/inside">View full menu</a></main>'
+                          '<script>document.querySelector("a").onclick = (event) => {'
+                          'event.preventDefault(); history.pushState(null, "", "/menu/inside");'
+                          'document.querySelector("main").innerHTML = "<li>Soup RM 12</li>"; };</script>'),
+            '/menu/blank': ('<div id="root"></div><script src="/assets/app.js"></script>'
+                            '<link rel="stylesheet" href="https://fonts.example.net/font.css?opaque=value">'),
             '/menu/gate': '<main><script>document.write("<label>Login<input type=password></label>")</script></main>',
             '/menu/bot': '<main><script>document.write("<p>Verify you are human</p>")</script></main>',
         }.get(self.path,'')
@@ -97,6 +104,34 @@ class BrowserFixtureTest(unittest.TestCase):
         self.assertEqual(3,len(list(menu_facts(actual['page'],actual))))
         self.assertEqual('BROWSER_RENDERED',actual['renderMethod'])
         self.assertEqual(2, Site.hits.count('/menu'))
+
+    def test_table_pairs_named_cells_and_ignores_description_and_hidden_rows(self):
+        parsed = self.session(render).read('R01871',self.origin+'/menu/table')
+        rows = list(menu_facts(parsed['page'],parsed))
+        self.assertEqual(5,len(rows))
+        self.assertEqual(('Kaya Toast (B01)','5.90','BREAKFAST_SET'),
+                         (rows[0]['itemName'],rows[0]['priceRM'],rows[0]['menuContext']))
+        self.assertEqual({'Hot','Iced','With ice','Without ice'},{row['variant'] for row in rows[1:]})
+
+    def test_click_keeps_the_spa_context_and_does_not_refetch_menu_document(self):
+        capture = self.session(render).read('R01871',self.origin+'/menu/spa','View full menu')
+        self.assertEqual(self.origin+'/menu/inside',capture['sourceUrl'])
+        self.assertEqual('Soup',next(menu_facts(capture['page'],capture))['itemName'])
+        self.assertNotIn('/menu/inside',Site.hits)
+        self.assertEqual(2,len(capture['renderDiagnostics']))
+
+    def test_blank_document_keeps_diagnostics_and_never_fetches_refused_resources(self):
+        session = self.session(render)
+        with self.assertRaisesRegex(CaptureIssue,'menu link'):
+            session.read('R01871',self.origin+'/menu/blank','View full menu')
+        root = session.render_audit['renderDiagnostics'][0]
+        self.assertGreater(root['renderedHtmlLength'],0)
+        self.assertEqual(0,root['visibleTextLength'])
+        self.assertEqual(0,root['bodyDomTextLength'])
+        refused = session.render_audit['refusedRequests']
+        self.assertEqual({'PATH_SCOPE_BLOCKED','CROSS_ORIGIN_BLOCKED'},{row['reason'] for row in refused})
+        self.assertFalse(any('?' in row['url'] for row in refused))
+        self.assertNotIn('/assets/app.js',Site.hits)
 
     def test_out_of_scope_link_is_refused(self):
         with self.assertRaisesRegex(CaptureIssue,'owner access gate'):

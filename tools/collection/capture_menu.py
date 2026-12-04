@@ -4,11 +4,13 @@ from collections import Counter
 from calendar import monthrange
 import csv
 from datetime import date
+from decimal import Decimal
 from http.client import HTTPException
 import hashlib
 from io import BytesIO
 from html.parser import HTMLParser
 import json
+import posixpath
 from pathlib import Path
 import re
 import shutil
@@ -182,8 +184,8 @@ def usable_image(body):
     return True
 
 
-def checked_get(fetch, url, robots):
-    """Check every resource path; cache robots per origin on the shared request clock."""
+def check_origin_robots(fetch, url, robots):
+    """Check the path against cached, live origin rules before any request or navigation."""
     parts = urlsplit(url)
     origin = f'{parts.scheme}://{parts.netloc}'
     if origin not in robots:
@@ -201,6 +203,24 @@ def checked_get(fetch, url, robots):
     if not robots_allows(robot, rules, url):
         raise CaptureIssue('ORIGIN_ROBOTS_DISALLOWED', f'robots.txt disallows {url}')
     apply_robot_delay(fetch, robot)
+
+
+def resource_only_url(url):
+    parts = urlsplit(url)
+    path = ('/'+unquote(parts.path).replace('\\','/').lstrip('/')).casefold()
+    # Deny both entering and leaving this resource-only tree by path normalization.
+    return approval_host(parts.hostname or '')=='vishalfood.com' and any(
+        name=='/assets' or name.startswith('/assets/') for name in (path,posixpath.normpath(path)))
+
+
+def refuse_resource_page(url):
+    if resource_only_url(url):
+        raise CaptureIssue('RESOURCE_ONLY_PATH','Vishal assets are renderer subresources only')
+
+
+def checked_get(fetch, url, robots):
+    refuse_resource_page(url)
+    check_origin_robots(fetch,url,robots)
     return fetch.get(url)
 
 
@@ -263,8 +283,39 @@ def freshness(evidence_date, captured_at):
     return 'STALE' if evidence < date(year,month,min(captured.day,monthrange(year,month)[1])) else 'CURRENT'
 
 
+def named_table_prices(rows):
+    """Pair only the title and price cells in each visible menu row."""
+    amount = r'RM\s*(\d{1,5}(?:\.\d{1,2})?)'
+    seen = set()
+    for row in rows:
+        name, listed = row['title'], row['price']
+        if single := re.fullmatch(amount,listed,re.I):
+            variants = (('',single[1]),)
+        elif hot_iced := re.fullmatch('Hot '+amount+' / Iced '+amount,listed,re.I):
+            variants = (('Hot',hot_iced[1]),('Iced',hot_iced[2]))
+        elif ice := re.fullmatch(amount+r' \(with ice\) / '+amount+r' \(without ice\)',listed,re.I):
+            variants = (('With ice',ice[1]),('Without ice',ice[2]))
+        else:
+            continue
+        for variant, price in variants:
+            normalized = f'{Decimal(price):.2f}'
+            key = name.casefold(), variant.casefold(), normalized, row['context']
+            if name and Decimal(price)>0 and key not in seen:
+                seen.add(key)
+                yield dict(itemName=name,variant=variant,priceRM=normalized,menuContext=row['context'])
+
+
 def menu_facts(page, meta):
     """Read unambiguous names/prices. Dates, outlet applicability and channel come from evidence."""
+    structured = getattr(page,'named_price_rows',None)
+    if structured is not None:
+        # A recognized table must never fall back to adjacent description text.
+        for row in named_table_prices(structured):
+            yield dict(row,category=meta.get('category',''),menuKind=meta.get('menuKind','UNKNOWN'),
+                       portionText='',charges='',chargeStatus='UNKNOWN',
+                       staleness=freshness(meta.get('evidenceDate',''),meta['capturedAt']),
+                       disposition='REFERENCE_ONLY')
+        return
     prices = r'[0-9]{1,5}(?:\.[0-9]{1,2})?'
     line = re.compile(rf'(?P<name>.+?)\s+(?P<promo>from\s+)?(?:RM|MYR)\s*(?P<price>{prices})(?P<extra>\s*\+\+)?$',re.I)
     amount = re.compile(rf'(?P<promo>from\s+)?(?:RM|MYR)\s*(?P<price>{prices})(?P<extra>\s*\+\+)?$',re.I)
@@ -305,9 +356,12 @@ class PageSession:
         self.approvals, self.scopes = approvals, scopes
         self.client = client or Client()
         self.robots, self.pages = {}, {}
+        self.render_audit = {}
         self.allow_aux_login_forms, self.renderer = allow_aux_login_forms, renderer
 
-    def verify_url(self, rid, url):
+    def verify_url(self, rid, url, *, assets=False):
+        if not assets:
+            refuse_resource_page(url)
         parsed = urlsplit(url)
         reason = access_reason(rid,url,self.approvals,self.scopes)
         if reason:
@@ -331,11 +385,9 @@ class PageSession:
                 page = PageFacts(body)
             if diagnostics:
                 details['guardDiagnostic'] = ' | '.join(filter(None,(diagnostics,details.get('guardDiagnostic'))))
-            if 'linkedCapture' in details:
-                self.pages[key] = details['linkedCapture']
-            else:
-                self.pages[key] = dict(sourceUrl=url,capturedAt=now(),contentSha256=hashlib.sha256(body).hexdigest(),
-                                       page=page,robotsStatus=self.robots_status(url),**details)
+            source_url = details.pop('sourceUrl',url)
+            self.pages[key] = dict(sourceUrl=source_url,capturedAt=now(),contentSha256=hashlib.sha256(body).hexdigest(),
+                                   page=page,robotsStatus=self.robots_status(source_url),**details)
         return self.pages[key]
 
     def robots_status(self, url):
@@ -343,36 +395,60 @@ class PageSession:
         entry = self.robots.get(origin)
         return entry[2] if entry else None
 
-    def read_rendered(self, rid, url, mime, body, link_text):
-        origin = urlsplit(url)[:2]
+    def renderer_resource(self, rid, page_url, mime, target, kind, rendered_html=None):
+        if urlsplit(target)[:2] != urlsplit(page_url)[:2]:
+            return dict(reason='CROSS_ORIGIN_BLOCKED')
+        assets = resource_only_url(target)
+        if assets and (rid!='R01696' or kind not in {'script','stylesheet'}):
+            return dict(reason='RESOURCE_ONLY_PATH')
+        if assets and any(marker in target for marker in ('?', '#', '\\')):
+            return dict(reason='PATH_SCOPE_BLOCKED')
+        if menu_file(target):
+            return dict(reason='FILE_REQUIRES_PERMISSION')
+        try:
+            self.verify_url(rid,target,assets=assets)
+            if kind=='navigation':
+                check_public_html(200,mime,rendered_html.encode(),self.allow_aux_login_forms)
+                check_origin_robots(self.client,target,self.robots)
+                return dict(approved=True)
+            if assets:
+                check_origin_robots(self.client,target,self.robots)
+                response = self.client.get(target)
+            else:
+                response = checked_get(self.client,target,self.robots)
+            status,content_type,content = response[:3]
+            if status!=200:
+                return dict(reason=f'HTTP_{status}')
+            if kind=='document':
+                check_public_html(status,content_type,content,self.allow_aux_login_forms)
+            elif (content_type not in RESOURCE_TYPES[kind]
+                  or assets and content.removeprefix(b'\xef\xbb\xbf').lstrip().startswith(b'<')):
+                return dict(reason='CONTENT_TYPE_BLOCKED')
+            if len(content)>2_000_000:
+                return dict(reason='FILE_TOO_LARGE')
+        except CaptureIssue as issue:
+            return dict(reason=issue.code)
+        except (ValueError,OSError):
+            return dict(reason='RESOURCE_UNAVAILABLE')
+        return content_type,content
 
-        def resource(target, kind):
-            if urlsplit(target)[:2] != origin or menu_file(target):
-                return None
-            try:
-                self.verify_url(rid,target)
-                status,content_type,content = checked_get(self.client,target,self.robots)[:3]
-            except (ValueError,OSError):
-                return None
-            if status != 200 or content_type not in RESOURCE_TYPES[kind] or len(content) > 2_000_000:
-                return None
-            return content_type,content
+    def read_rendered(self, rid, url, mime, body, link_text):
+        def resource(target, kind, rendered_html=None):
+            return self.renderer_resource(rid,url,mime,target,kind,rendered_html)
 
         result = self.renderer(url,mime,body,UA,resource,link_text)
+        self.render_audit = dict(renderDiagnostics=result['diagnostics'],refusedRequests=result['refused'],
+                                 blockedRequests=len(result['refused']))
         diagnostic = check_public_html(200,mime,result['html'].encode(),self.allow_aux_login_forms)
-        if link_text:
-            if len(result['links']) != 1:
-                raise CaptureIssue('LINK_LABEL_MISSING_OR_AMBIGUOUS','Rendered page has no unique menu anchor')
-            target = result['links'][0]
-            if urlsplit(target)[:2] != origin:
-                raise CaptureIssue('PATH_SCOPE_BLOCKED','Rendered menu link leaves the approved origin')
-            self.verify_url(rid,target)
-            return dict(linkedCapture=self.read(rid,target)), b'', None
+        if result['linkError']:
+            raise CaptureIssue(result['linkError'],'Rendered menu link could not be followed within the owner access gate')
         text = result['text'].encode('utf-8')
         page = PageFacts(b'')
         page.text = [line.strip() for line in result['text'].splitlines() if line.strip()]
-        return dict(renderMethod='BROWSER_RENDERED',blockedRequests=result['refused'],
-                    guardDiagnostic=diagnostic),text,page
+        if result['structuredMenu']:
+            page.named_price_rows = result['rows']
+        return dict(renderMethod='BROWSER_RENDERED',guardDiagnostic=diagnostic,
+                    sourceUrl=result['sourceUrl'],**self.render_audit),text,page
 
 
 def capture_pages(rid, entries, session, snapshot_dir=None):
@@ -464,6 +540,7 @@ def follow_file_redirect(fetch, url, response, approvals):
             or not menu_file(url) or original.path.rsplit('/', 1)[-1] != target_parts.path.rsplit('/', 1)[-1]
             or Counter(filter(None, target_parts.query.split('&'))) - Counter(filter(None, original.query.split('&')))):
         raise CaptureIssue('REDIRECT_NOT_ALLOWED', f'{diagnostic}; redirect requires review')
+    refuse_resource_page(target)
     accept_unavailable, approval_ref = cdn_approval(host, approvals, diagnostic)
     robots_status = cdn_robots_status(fetch, target, accept_unavailable, diagnostic)
     final_url = target.split('#', 1)[0]
@@ -966,8 +1043,8 @@ def scoped_facts(args):
     audit = dict(restaurantId=args.restaurant_id,sourceUrl=args.menu_url)
     try:
         captured = session.read(args.restaurant_id,args.menu_url,args.link_text or '')
-        page = captured.pop('page')
-        audit.update(captured)
+        page = captured['page']
+        audit.update({key:value for key,value in captured.items() if key!='page'})
         # The scoped route prepares review-only observations. A later reviewed bundle binds the facts.
         meta = dict(audit,menuKind=args.menu_kind or 'UNKNOWN',evidenceDate=args.evidence_date or '',
                     branchApplicability=args.branch_applicability)
@@ -982,6 +1059,7 @@ def scoped_facts(args):
         audit.update(status='BLOCKED',rule=getattr(issue,'code','CAPTURE_FAILED'),diagnostic=str(issue))
         raise
     finally:
+        audit.update(session.render_audit)
         robots_status = session.robots_status(audit['sourceUrl'])
         if robots_status:
             audit.setdefault('robotsStatus', robots_status)

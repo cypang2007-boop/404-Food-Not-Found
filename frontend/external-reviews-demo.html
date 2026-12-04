@@ -26,6 +26,24 @@
  // The browser key comes from the backend (GOOGLE_MAPS_API_KEY in config.properties); else a local
  // git-ignored maps.local.json if present; else the placeholder below.
  const DEMO_KEY_FALLBACK = "PUT_YOUR_DEMO_KEY_HERE";
+ // App-side daily cap for UI Kit card loads (Member 4's suggestion: ~300/day).
+ const UIKIT_DAILY_LIMIT = 300;
+ function uikitQuotaLeft() {
+  try {
+   const today = new Date().toISOString().slice(0, 10);
+   const rec = JSON.parse(localStorage.getItem("uikit_quota") || "{}");
+   if (rec.date !== today) return UIKIT_DAILY_LIMIT;
+   return Math.max(0, UIKIT_DAILY_LIMIT - (rec.count || 0));
+  } catch (e) { return UIKIT_DAILY_LIMIT; }
+ }
+ function uikitQuotaUse() {
+  try {
+   const today = new Date().toISOString().slice(0, 10);
+   const rec = JSON.parse(localStorage.getItem("uikit_quota") || "{}");
+   const count = rec.date === today ? (rec.count || 0) + 1 : 1;
+   localStorage.setItem("uikit_quota", JSON.stringify({ date: today, count }));
+  } catch (e) { /* private mode etc — never block on quota bookkeeping */ }
+ }
  async function loadMaps() {
   let key = DEMO_KEY_FALLBACK;
   try {
@@ -106,6 +124,10 @@ Google renders the rating/review card client-side via the official UI Kit compon
    const res = await fetch(`http://localhost:8080/api/restaurants/${encodeURIComponent(rid)}/external-reviews`);
    const j = await res.json();
    if (!j.available) { status.textContent = "External section unavailable: " + (j.reason || "unknown"); return; }
+   if (uikitQuotaLeft() <= 0) {
+    status.textContent = "UI Kit daily demo quota reached (300/day) — try again tomorrow or use the Google Maps link.";
+    return;
+   }
    await new Promise(r => setTimeout(r, 800)); // let the maps script finish loading
    const label = document.createElement("div");
    label.className = "ext-label";
@@ -119,6 +141,7 @@ Google renders the rating/review card client-side via the official UI Kit compon
    request.setAttribute("place", String(j.placeId || ""));
    el.append(request, document.createElement("gmp-place-all-content"));
    mount.appendChild(label); mount.appendChild(el);
+   uikitQuotaUse();
   } catch (e) { status.textContent = "Cannot reach backend for placeId: " + e.message; }
  };
  loadExternal();

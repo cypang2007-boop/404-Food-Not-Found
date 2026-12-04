@@ -34,6 +34,10 @@ public class GooglePlacesService {
  /** The same key from backend/src/main/resources/config.properties, next to the other keys (Spring imports that file). */
  @org.springframework.beans.factory.annotation.Value("${GOOGLE_PLACES_API_KEY:}")
  private String springKey;
+ // App-side daily quota caps (defence against runaway loops / leaked keys).
+ private static final int PLACES_DAILY_LIMIT = 200;
+ private int dailyCount = 0;
+ private String dailyDate = "";
 
  @PostConstruct
  public void loadKey() {
@@ -64,6 +68,23 @@ public class GooglePlacesService {
 
  public boolean isConfigured() { return configured; }
 
+ /** True once per calendar day; resets the counter when the date rolls over. */
+ private synchronized boolean quotaAvailable() {
+  String today = java.time.LocalDate.now().toString();
+  if (!today.equals(dailyDate)) { dailyDate = today; dailyCount = 0; }
+  if (dailyCount >= PLACES_DAILY_LIMIT) {
+   System.err.println("Google Places daily limit (" + PLACES_DAILY_LIMIT + ") reached; external reviews disabled until tomorrow.");
+   return false;
+  }
+  return true;
+ }
+
+ private synchronized void countCall() {
+  String today = java.time.LocalDate.now().toString();
+  if (!today.equals(dailyDate)) { dailyDate = today; dailyCount = 0; }
+  dailyCount++;
+ }
+
  // Team decision (UI Kit route): the backend only resolves the Google Place ID;
  // the frontend renders rating+reviews itself via <gmp-place-details> (Places UI Kit).
  // Text Search here requests only places.id, so it is billed as Text Search Essentials (IDs Only),
@@ -71,6 +92,7 @@ public class GooglePlacesService {
  /** The Place ID; "" when Google answered but had no match; null when not configured or the call failed. */
  public String findPlaceIdOnly(String restaurantName, double lat, double lon) {
   if (!configured || restaurantName == null || restaurantName.isBlank()) return null;
+  if (!quotaAvailable()) return null;
   try {
    return findPlaceId(restaurantName, lat, lon);
   } catch (Exception e) {
@@ -82,6 +104,7 @@ public class GooglePlacesService {
  // Returns null when not configured / not found; never throws for business-flow failures.
  public ExternalRating fetchRatingAndReviews(String restaurantName, double lat, double lon) {
   if (!configured || restaurantName == null || restaurantName.isBlank()) return null;
+  if (!quotaAvailable()) return null;
   try {
    String placeId = findPlaceId(restaurantName, lat, lon);
    if (placeId == null || placeId.isEmpty()) return null;
@@ -118,6 +141,7 @@ public class GooglePlacesService {
    .build();
   HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
   if (res.statusCode() != 200) { System.err.println("Text Search HTTP " + res.statusCode()); return null; }
+  countCall();
   // Minimal manual parse (no JSON library in scaffold): extract first "id":"..." occurrence; none = no match ("").
   String id = extractJsonString(res.body(), "id");
   return id == null ? "" : id;

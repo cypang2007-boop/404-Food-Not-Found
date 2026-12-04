@@ -23,6 +23,14 @@ class MapsConfigControllerTest {
   }
  }
 
+ @Test void member3sKeyNameIsUsedFirstWhenItHoldsARealKey() {
+  assertEquals("AIzaUiKitKey", new MapsConfigController("AIzaUiKitKey", "AIzaOtherKey").browserKey().getBody().key());
+  assertEquals("AIzaOtherKey", new MapsConfigController("replace", "AIzaOtherKey").browserKey().getBody().key(),
+   "a placeholder under the new name doesn't hide the old one");
+  assertEquals("AIzaOtherKey", new MapsConfigController("", "AIzaOtherKey").browserKey().getBody().key());
+  assertFalse(new MapsConfigController("replace", "replace").browserKey().getBody().configured());
+ }
+
  @Test void thePlacesServiceReadsTheKeyFromTheSharedConfig() {
   GooglePlacesService s = new GooglePlacesService();
   ReflectionTestUtils.setField(s, "springKey", "AIzaTestServerKey");

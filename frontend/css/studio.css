@@ -1319,3 +1319,50 @@ body.way-map-open{overflow:hidden}
  .way-opt-time{justify-items:start;grid-auto-flow:column;gap:8px;align-items:baseline}
  .way-map-tool{width:40px;height:40px}
 }
+/* Google's compact card on a restaurant card (photo, rating, attribution), shown once it has loaded */
+.restaurant-google{grid-area:photo;align-self:start;min-width:0;opacity:0;transition:opacity var(--slow) var(--ease)}
+.restaurant-google.is-ready{opacity:1}
+.restaurant-google gmp-place-details-compact{width:100%;border:0;--gmp-mat-color-outline-decorative:transparent}
+/* "Report a problem" form under a restaurant card */
+.report-form{display:grid;gap:var(--s2);margin-top:var(--s3);padding:var(--s3);border:1.5px dashed var(--line-strong);border-radius:var(--r-input);background:var(--soft)}
+.report-form .report-title{margin:0;font-weight:700;font-size:var(--t-sm)}
+.report-form label{display:grid;gap:4px;font-size:var(--t-sm)}
+.report-actions{display:flex;gap:var(--s2);flex-wrap:wrap}
+/* Google's card follows the page theme (not the computer's), and the empty plate steps aside once it has loaded */
+.restaurant-google gmp-place-details-compact,.rs-google gmp-place-details{color-scheme:light;--gmp-mat-color-surface:var(--surface)}
+:root[data-theme="dark"] .restaurant-google gmp-place-details-compact,:root[data-theme="dark"] .rs-google gmp-place-details{color-scheme:dark}
+.cards>.restaurant-card.has-google{grid-template-columns:240px minmax(0,1fr) 156px;grid-template-areas:"photo info actions" "photo review actions" "photo status status"}
+.cards>.restaurant-card.has-google>.restaurant-photo{display:none}
+@container food (max-width:760px){.cards>.restaurant-card.has-google{grid-template-columns:minmax(0,1fr);grid-template-areas:"photo" "info" "review" "actions" "status"}}
+/* list card: the name opens Details */
+.restaurant-title-btn{all:unset;cursor:pointer;font:inherit;color:inherit;border-radius:4px}
+.restaurant-title-btn:hover{text-decoration:underline;text-underline-offset:3px}
+.restaurant-title-btn:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+/* Details: a panel that slides up over the list */
+dialog.sheet.restaurant-sheet{width:min(760px,100vw);max-width:100vw;max-height:92dvh;margin:auto auto 0;padding:0;overflow:auto;border-radius:var(--r-sheet) var(--r-sheet) 0 0;border-bottom:0;overscroll-behavior:contain}
+dialog.sheet.restaurant-sheet[open]{animation:rs-up var(--slow) var(--ease) both}
+@keyframes rs-up{from{opacity:0;transform:translateY(48px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){dialog.sheet.restaurant-sheet[open]{animation:none}}
+.rs-inner{display:grid;gap:var(--s5);padding:var(--s2) var(--s5) var(--s6)}
+.rs-grip{justify-self:center;width:44px;height:5px;border-radius:var(--r-pill);background:var(--line-strong)}
+.rs-head{position:sticky;top:0;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s3);padding-block:var(--s2);background:var(--surface);border-bottom:1px solid var(--hairline)}
+.rs-head h2{font-size:var(--t-xl);font-weight:750;letter-spacing:-.025em;line-height:1.15}
+.rs-head p{margin-top:4px;font-size:var(--t-sm);color:var(--muted)}
+.rs-sec{display:grid;gap:var(--s3)}
+.rs-sec>h3{font-size:var(--t-md);font-weight:750}
+.rs-glance{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3)}
+.rs-fact{display:grid;gap:2px;padding:var(--s2) var(--s3);border:1.5px dashed var(--line-strong);border-radius:var(--r-input);background:var(--soft)}
+.rs-fact-label{font-size:var(--t-2xs);text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.rs-fact-value{font-size:var(--t-lg);font-weight:700}
+.rs-menu{display:grid;margin:0;padding:0;list-style:none}
+.rs-menu li{display:flex;justify-content:space-between;gap:var(--s3);padding:var(--s2) 0;border-bottom:1px dashed var(--hairline)}
+.rs-menu-price{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.rs-google gmp-place-details{width:100%;border:0;border-radius:var(--r-input);overflow:hidden}
+.restaurant-sheet.has-google .rs-if-no-google{display:none}
+.rs-reviews .reviews-drawer{margin:0;padding:0;border:0}
+.rs-reviews .reviews-head{display:grid;grid-template-columns:1fr auto;column-gap:var(--s3)}
+.rs-reviews .reviews-head>button{grid-column:2;grid-row:1/span 2;align-self:start}
+.rs-address{margin:0;color:var(--ink-2)}
+.rs-actions{display:flex;flex-wrap:wrap;gap:var(--s2)}
+.rs-foot{display:grid;gap:var(--s2);padding-top:var(--s4);border-top:1px dashed var(--line-strong)}
+.rs-foot .restaurant-card-status:empty{display:none}

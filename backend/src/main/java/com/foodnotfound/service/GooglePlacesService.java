@@ -65,9 +65,10 @@ public class GooglePlacesService {
  public boolean isConfigured() { return configured; }
 
  // Team decision (UI Kit route): the backend only resolves the Google Place ID;
- // the frontend renders rating+reviews itself via <gmp-place-details-compact> (Places UI Kit,
- // Essentials tier, no credit card needed with a demo key). Text Search here requests only
- // places.id,places.displayName, so this stays in the low-cost Pro tier.
+ // the frontend renders rating+reviews itself via <gmp-place-details> (Places UI Kit).
+ // Text Search here requests only places.id, so it is billed as Text Search Essentials (IDs Only),
+ // not the Pro tier that displayName would trigger.
+ /** The Place ID; "" when Google answered but had no match; null when not configured or the call failed. */
  public String findPlaceIdOnly(String restaurantName, double lat, double lon) {
   if (!configured || restaurantName == null || restaurantName.isBlank()) return null;
   try {
@@ -83,7 +84,7 @@ public class GooglePlacesService {
   if (!configured || restaurantName == null || restaurantName.isBlank()) return null;
   try {
    String placeId = findPlaceId(restaurantName, lat, lon);
-   if (placeId == null) return null;
+   if (placeId == null || placeId.isEmpty()) return null;
    return fetchDetails(placeId);
   } catch (Exception e) {
    System.err.println("Google Places lookup failed (serving empty external section): " + e.getMessage());
@@ -91,19 +92,35 @@ public class GooglePlacesService {
   }
  }
 
+ /** About 300 m in degrees of latitude (1 degree is about 111 km). */
+ static final double MATCH_BOX_DEG = 0.0027;
+
+ /**
+  * Text Search body that only accepts places inside a small box around our restaurant.
+  * locationBias was only a preference, so a same-name branch far away (e.g. in Puchong) could be returned;
+  * locationRestriction makes "nothing nearby" a no-match instead of a wrong shop.
+  * Postcondition: the box is MATCH_BOX_DEG on each side of (lat, lon).
+  */
+ static String searchBody(String name, double lat, double lon) {
+  return "{\"textQuery\":" + json(name) + ",\"locationRestriction\":{\"rectangle\":{"
+   + "\"low\":{\"latitude\":" + (lat - MATCH_BOX_DEG) + ",\"longitude\":" + (lon - MATCH_BOX_DEG) + "},"
+   + "\"high\":{\"latitude\":" + (lat + MATCH_BOX_DEG) + ",\"longitude\":" + (lon + MATCH_BOX_DEG) + "}}}}";
+ }
+
  private String findPlaceId(String name, double lat, double lon) throws IOException, InterruptedException {
-  String body = "{\"textQuery\":" + json(name) + ",\"locationBias\":{\"circle\":{\"center\":{\"latitude\":" + lat + ",\"longitude\":" + lon + "},\"radius\":200}}}";
+  String body = searchBody(name, lat, lon);
   HttpRequest req = HttpRequest.newBuilder(URI.create(PLACES_BASE + ":searchText"))
    .header("Content-Type", "application/json")
    .header("X-Goog-Api-Key", apiKey)
-   .header("X-Goog-FieldMask", "places.id,places.displayName")
+   .header("X-Goog-FieldMask", "places.id")
    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
    .timeout(Duration.ofSeconds(10))
    .build();
   HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
-  if (res.statusCode() != 200) { System.err.println("Text Search HTTP " + res.statusCode() + ": " + res.body()); return null; }
-  // Minimal manual parse (no JSON library in scaffold): extract first "id":"..." occurrence.
-  return extractJsonString(res.body(), "id");
+  if (res.statusCode() != 200) { System.err.println("Text Search HTTP " + res.statusCode()); return null; }
+  // Minimal manual parse (no JSON library in scaffold): extract first "id":"..." occurrence; none = no match ("").
+  String id = extractJsonString(res.body(), "id");
+  return id == null ? "" : id;
  }
 
  private ExternalRating fetchDetails(String placeId) throws IOException, InterruptedException {
@@ -207,7 +224,7 @@ public class GooglePlacesService {
 
  private String unescape(String s) { return s == null ? null : s.replace("\\\"", "\"").replace("\\\\", "\\"); }
 
- private String json(String s) { return "\"" + s.replace("\"", "\\\"") + "\""; }
+ private static String json(String s) { return "\"" + s.replace("\"", "\\\"") + "\""; }
 
  // Simple holder for the external rating payload (plain fields, matches TEAM_API_CONTRACT.md).
  public static class ExternalRating {

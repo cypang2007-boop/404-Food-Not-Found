@@ -187,7 +187,9 @@ function restaurantFact(label, value, kind) {
 function restaurantPhoto(r, isDemo, demoInfo) {
  const frame = el("figure", "restaurant-photo");
  const src = safeUrl(r.photoUrl || r.imageUrl) || (demoInfo ? safeUrl(`https://images.unsplash.com/photo-${demoInfo.photo}?auto=format&fit=crop&w=720&q=80`) : null);
- const fallback = el("span", "restaurant-photo-fallback", isDemo ? "Demo photo unavailable" : "Photo unavailable");
+ // No photo: the plate pattern alone. We never announce what's missing.
+ const fallback = el("span", "restaurant-photo-fallback");
+ fallback.setAttribute("aria-hidden", "true");
  fallback.hidden = !!src;
  frame.append(fallback);
  if (src) {
@@ -206,59 +208,85 @@ function restaurantPhoto(r, isDemo, demoInfo) {
   const badge = el("span", "restaurant-photo-badge", "Illustrative");
   badge.setAttribute("aria-hidden", "true");
   frame.append(badge);
- }
+ } else if (!src) watchGooglePhoto(frame, r);
  return frame;
 }
 
+/** Our own price text (evidence range, or the demo's typical dish), or null when we have none. */
+function ourPrice(r, isDemo) {
+ return priceRangeText(r) || r.priceRange || (r.priceLevel != null && Number.isFinite(Number(r.priceLevel)) && Number(r.priceLevel) > 0
+  ? `RM ${Number(r.priceLevel).toLocaleString("en-MY", { maximumFractionDigits: 1 })}` : null);
+}
+
+function halalBadge(r) {
+ if (r.halal !== "HALAL" && r.halal !== "NOT_HALAL") return null;
+ const tag = el("span", "badge halal-badge" + (r.halal === "HALAL" ? " is-halal" : " is-not-halal"),
+  r.halal === "HALAL" ? "Halal (OSM tag)" : "Not halal (OSM tag)");
+ tag.title = "Tagged by OpenStreetMap contributors. Not a JAKIM certificate: check at the shop.";
+ return tag;
+}
+
+function ourHours(r) {
+ return Array.isArray(r.openingHours) ? r.openingHours.filter(Boolean).join(" · ")
+  : typeof (r.openingHours || r.hours) === "string" ? String(r.openingHours || r.hours).trim() : "";
+}
+
+function saveRestaurant(r, btn, status) {
+ const rid = r.id || r.restaurantId;
+ if (!requireSignIn(status, "save a favourite")) return;
+ withBusy(btn, "Saving…", async () => {
+  try {
+   const result = await saveFavourite({ ...r, id: rid });
+   say(status, result && result.duplicate ? `${r.name || rid} is already a favourite.` : `Saved ${r.name || rid} to My tastes.`, "ok");
+  } catch (err) { say(status, err.message, "error"); }
+ });
+}
+
+// A list card answers "is this worth a look?": photo, name, rating, open now, price, distance.
+// Everything else (menu, hours, reviews, how to get there, report) is in Details.
 function restaurantCard(r, isAlternative) {
  const card = el("article", "card restaurant-card" + (isAlternative ? " is-alt" : ""));
  const isDemo = isDemoRestaurant(r);
  const demoInfo = isDemo ? DEMO_RESTAURANT_PRESENTATION[r.id || r.restaurantId] : null;
  const info = el("div", "restaurant-info");
  const heading = el("div", "restaurant-card-heading");
- heading.append(el("h3", null, r.name || "Unnamed"));
+ const title = el("h3");
+ const nameBtn = el("button", "restaurant-title-btn", r.name || "Unnamed"); nameBtn.type = "button";
+ nameBtn.addEventListener("click", () => openRestaurantDetails(r));
+ title.append(nameBtn);
+ heading.append(title);
  const badges = el("div", "restaurant-badges");
  if (isAlternative) badges.append(el("span", "pill pill-full", "Alternative"));
  if (isDemo) badges.append(el("span", "badge", "Demo data"));
- if (r.halal === "HALAL" || r.halal === "NOT_HALAL") {
-  const tag = el("span", "badge halal-badge" + (r.halal === "HALAL" ? " is-halal" : " is-not-halal"),
-   r.halal === "HALAL" ? "Halal (OSM tag)" : "Not halal (OSM tag)");
-  tag.title = "Tagged by OpenStreetMap contributors. Not a JAKIM certificate: check at the shop.";
-  badges.append(tag);
- }
+ const halal = halalBadge(r);
+ if (halal) badges.append(halal);
  if (badges.childNodes.length) heading.append(badges);
 
- const subParts = [r.cuisine || "Cuisine not listed", r.zoneName ? `${r.zoneName} (approx. area)` : null, distanceFromUmText(r)].filter(Boolean);
- info.append(heading, el("p", "muted restaurant-cuisine", subParts.join(" · ")));
+ info.append(heading);
+ const subParts = [r.cuisine, r.zoneName ? `${r.zoneName} (approx. area)` : null, distanceFromUmText(r)].filter(Boolean);
+ if (subParts.length) info.append(el("p", "muted restaurant-cuisine", subParts.join(" · ")));
  if (isAlternative && r.matchExplanation) info.append(el("p", "restaurant-why", r.matchExplanation));
 
- // Only facts we actually know are shown; the unknown ones are named once in a quiet line.
+ // Only facts somebody actually has are shown; nothing is announced as missing.
  const facts = el("dl", "restaurant-facts");
- const unknown = [];
- const price = priceRangeText(r) || r.priceRange || (r.priceLevel != null && Number.isFinite(Number(r.priceLevel)) && Number(r.priceLevel) > 0
-  ? `RM ${Number(r.priceLevel).toLocaleString("en-MY", { maximumFractionDigits: 1 })}` : null);
+ const price = ourPrice(r, isDemo);
  if (price) facts.append(restaurantFact(isDemo ? "Typical dish" : "Price", price, "price"));
- else unknown.push("price");
 
  const ratingRecord = r.externalRating && typeof r.externalRating === "object" ? r.externalRating : null;
  const ratingValue = Number(ratingRecord ? ratingRecord.value ?? ratingRecord.rating : r.externalRating);
- const hasRating = r.externalRating != null && Number.isFinite(ratingValue) && ratingValue > 0;
  const ratingSource = isDemo ? "Demo rating" : ratingRecord?.source || r.externalRatingSource || "External";
- if (hasRating) facts.append(restaurantFact("Rating", `★ ${ratingValue.toFixed(1)} / 5 · ${ratingSource}`, "rating"));
- else unknown.push("rating");
+ if (r.externalRating != null && Number.isFinite(ratingValue) && ratingValue > 0)
+  facts.append(restaurantFact("Rating", `★ ${ratingValue.toFixed(1)} / 5 · ${ratingSource}`, "rating"));
 
- const actualHours = Array.isArray(r.openingHours) ? r.openingHours.filter(Boolean).join(" · ")
-  : typeof (r.openingHours || r.hours) === "string" ? String(r.openingHours || r.hours).trim() : "";
+ const actualHours = ourHours(r);
  if (actualHours) facts.append(restaurantFact("Hours", actualHours, "hours"));
  else if (demoInfo?.hours) facts.append(restaurantFact("Hours", `Illustrative · ${demoInfo.hours}`, "hours"));
- else unknown.push("hours");
 
  const address = r.address || r.location || "";
  const mapUrl = isDemo && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude))
   ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${r.latitude},${r.longitude}`)}`
   : safeUrl(r.mapUrl);
  const location = address || mapUrl ? restaurantFact("Location", address || "", "location") : null;
- if (!location) unknown.push("address");
  if (mapUrl && location) {
   const mapLink = el("a", "restaurant-map-link", "Open map");
   mapLink.href = mapUrl;
@@ -269,7 +297,6 @@ function restaurantCard(r, isAlternative) {
  }
  if (location) facts.append(location);
  if (facts.childNodes.length) info.append(facts);
- if (unknown.length) info.append(el("p", "restaurant-unknown", `Not known yet: ${unknown.join(", ")}`));
 
  const actualReview = r.reviewPreview || (Array.isArray(r.reviews) && r.reviews.find(review => review && typeof review.comment === "string" && review.comment.trim())?.comment) || "";
  const reviewText = String(actualReview || demoInfo?.review || "").trim();
@@ -285,30 +312,15 @@ function restaurantCard(r, isAlternative) {
  status.setAttribute("role", "status");
  status.setAttribute("aria-live", "polite");
  const restaurantId = r.id || r.restaurantId;
+
+ const details = el("button", "button small", "Details"); details.type = "button";
+ details.setAttribute("aria-label", `Details for ${r.name || "this restaurant"}: photos, menu, hours, reviews, getting there`);
+ details.addEventListener("click", () => openRestaurantDetails(r));
+
  const save = el("button", "button small outline", "Save"); save.type = "button";
  save.disabled = !restaurantId;
  save.setAttribute("aria-label", `Save ${r.name || restaurantId || "restaurant"} to My tastes`);
- save.addEventListener("click", () => {
-  if (!requireSignIn(status, "save a favourite")) return;
-  withBusy(save, "Saving…", async () => {
-   try {
-    const result = await saveFavourite({ ...r, id: restaurantId });
-    say(status, result && result.duplicate ? `${r.name || restaurantId} is already a favourite.` : `Saved ${r.name || restaurantId} to My tastes.`, "ok");
-   } catch (err) { say(status, err.message, "error"); }
-  });
- });
- const plan = el("button", "button small outline", "Plan a trip"); plan.type = "button";
- plan.setAttribute("aria-label", `Plan a trip to ${r.name || "this restaurant"}`);
- plan.addEventListener("click", () => prefillPlanFromRestaurant(r));
-
- const reviewsBtn = el("button", "button small outline", "Reviews"); reviewsBtn.type = "button";
- reviewsBtn.disabled = !restaurantId;
- reviewsBtn.setAttribute("aria-label", `Read or write student reviews for ${r.name || "this restaurant"}`);
- reviewsBtn.addEventListener("click", () => toggleReviewsDrawer(r, card));
-
- const rev = el("button", "button small quiet", "AI summary"); rev.type = "button";
- rev.setAttribute("aria-label", `Get AI review summary for ${r.name || "this restaurant"}`);
- rev.addEventListener("click", () => withBusy(rev, "Summarising…", () => loadReviewSummary(r, card)));
+ save.addEventListener("click", () => saveRestaurant(r, save, status));
 
  // Rides to this place or within its ~300 m drop-off (only for places the dataset clusters)
  const rideBtn = el("button", "button small outline", "Rides here"); rideBtn.type = "button";
@@ -316,11 +328,238 @@ function restaurantCard(r, isAlternative) {
  rideBtn.setAttribute("aria-label", `Rides going to ${r.name || "this restaurant"} or within a short walk`);
  rideBtn.addEventListener("click", () => findRidesToRestaurant({ ...r, id: restaurantId }));
 
- actions.append(save, plan, rideBtn, reviewsBtn, rev);
+ const plan = el("button", "button small outline", "Plan a trip"); plan.type = "button";
+ plan.setAttribute("aria-label", `Plan a trip to ${r.name || "this restaurant"}`);
+ plan.addEventListener("click", () => prefillPlanFromRestaurant(r));
+
+ actions.append(details, plan, save, rideBtn);
  card.append(actions);
  if (review) card.append(review);
  card.append(status);
  return card;
+}
+
+// ---------- Restaurant details: a slide-up panel over the list ----------
+// Our facts first, then Google's full card (photos, hours, phone, website, reviews), then student reviews and how
+// to get there. A section appears only when someone has something for it: nothing is ever announced as missing.
+let detailsSheet = null;
+const CLOSE_ICON = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
+function restaurantSheet() {
+ if (detailsSheet) return detailsSheet;
+ detailsSheet = document.createElement("dialog");
+ detailsSheet.className = "sheet restaurant-sheet";
+ detailsSheet.setAttribute("aria-labelledby", "rs-title");
+ detailsSheet.addEventListener("click", e => { if (e.target === detailsSheet) detailsSheet.close(); }); // tap outside
+ detailsSheet.addEventListener("close", () => detailsSheet.replaceChildren()); // drops Google's card and any video
+ document.body.append(detailsSheet);
+ return detailsSheet;
+}
+
+function rsSection(title, cls) {
+ const s = el("section", "rs-sec" + (cls ? " " + cls : ""));
+ if (title) s.append(el("h3", null, title));
+ return s;
+}
+
+function rsButton(label, cls, onClick) {
+ const b = el("button", "button small " + cls, label); b.type = "button";
+ b.addEventListener("click", onClick);
+ return b;
+}
+
+function openRestaurantDetails(r) {
+ const sheet = restaurantSheet();
+ const isDemo = isDemoRestaurant(r);
+ const rid = r.id || r.restaurantId;
+ const leaveTo = go => () => { sheet.close(); go(); };
+ sheet.classList.remove("has-google");
+ const inner = el("div", "rs-inner");
+
+ const head = el("header", "rs-head");
+ const titles = el("div");
+ const h = el("h2", null, r.name || "Restaurant"); h.id = "rs-title";
+ titles.append(h);
+ const sub = [r.cuisine, r.zoneName ? `${r.zoneName} (approx. area)` : null, distanceFromUmText(r)].filter(Boolean);
+ if (sub.length) titles.append(el("p", null, sub.join(" · ")));
+ const close = el("button", "icon-btn"); close.type = "button";
+ close.setAttribute("aria-label", "Close details");
+ close.innerHTML = CLOSE_ICON;
+ close.addEventListener("click", () => sheet.close());
+ head.append(titles, close);
+ inner.append(el("span", "rs-grip"), head);
+
+ // our own facts
+ const glance = el("div", "rs-glance");
+ const price = ourPrice(r, isDemo);
+ if (price) {
+  const f = el("div", "rs-fact");
+  f.append(el("span", "rs-fact-label", isDemo ? "Typical dish" : "Price"), el("span", "rs-fact-value", price));
+  glance.append(f);
+ }
+ const halal = halalBadge(r);
+ if (halal) glance.append(halal);
+ if (glance.childNodes.length) inner.append(glance);
+
+ // menu (Member 2's menu items, when the restaurant has them)
+ const menu = Array.isArray(r.menuItems) ? r.menuItems.filter(m => m && m.dishName) : [];
+ if (menu.length) {
+  const s = rsSection("Menu");
+  const ul = el("ul", "rs-menu");
+  menu.forEach(m => {
+   const li = el("li");
+   const sen = Number(m.priceSen);
+   li.append(el("span", null, m.dishName + (m.variantLabel ? ` (${m.variantLabel})` : "")),
+    el("span", "rs-menu-price", Number.isFinite(sen) && sen > 0 ? `RM ${(sen / 100).toFixed(2)}` : ""));
+   ul.append(li);
+  });
+  s.append(ul);
+  inner.append(s);
+ }
+
+ // Google's full card: photos, rating, hours, address, phone, website, reviews (only what Google has)
+ const mapsLink = el("a", "button small quiet", "Open in Google Maps");
+ mapsLink.href = googleMapsUrl(r); mapsLink.target = "_blank"; mapsLink.rel = "noopener noreferrer";
+ if (!isDemo && rid) {
+  const g = rsSection(null, "rs-google");
+  inner.append(g);
+  fillGoogleDetails(r, g, sheet, mapsLink);
+ }
+
+ // our hours and contact: shown only when Google's card isn't there, so nothing appears twice
+ const ours = rsSection("Hours and contact", "rs-if-no-google");
+ const hours = ourHours(r);
+ if (hours) ours.append(el("p", null, hours));
+ if (r.phone) { const a = el("a", "link", String(r.phone)); a.href = "tel:" + String(r.phone).replace(/[^\d+]/g, ""); ours.append(a); }
+ const site = safeUrl(r.website);
+ if (site) { const a = el("a", "link", "Website"); a.href = site; a.target = "_blank"; a.rel = "noopener noreferrer"; ours.append(a); }
+ if (ours.childNodes.length > 1) inner.append(ours);
+
+ // student reviews (our own), with the AI summary of them
+ if (rid) {
+  const s = rsSection(null, "rs-reviews");
+  s.append(studentReviews(r));
+  inner.append(s);
+ }
+
+ // getting there
+ const go = rsSection("Getting there");
+ if (r.address) go.append(el("p", "rs-address rs-if-no-google", r.address));
+ const acts = el("div", "rs-actions");
+ if (!isDemo && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)) && $("transport"))
+  acts.append(rsButton("By bus or train", "outline", leaveTo(() => transportToRestaurant(r))));
+ if (!isDemo && rid && r.clusterId && typeof findRidesToRestaurant === "function")
+  acts.append(rsButton("Rides here", "outline", leaveTo(() => findRidesToRestaurant({ ...r, id: rid }))));
+ acts.append(rsButton("Plan a trip", "outline", leaveTo(() => prefillPlanFromRestaurant(r))), mapsLink);
+ go.append(acts);
+ inner.append(go);
+
+ // save and report
+ const foot = el("footer", "rs-foot");
+ const status = el("p", "restaurant-card-status");
+ status.setAttribute("role", "status");
+ status.setAttribute("aria-live", "polite");
+ const row = el("div", "rs-actions");
+ const save = rsButton("Save", "outline", () => saveRestaurant(r, save, status));
+ save.disabled = !rid;
+ row.append(save);
+ if (!isDemo && rid) row.append(rsButton("Report a problem", "quiet", () => {
+  if (requireSignIn(status, "report a problem")) toggleReportForm(r, foot, status);
+ }));
+ foot.append(row, status);
+ inner.append(foot);
+
+ sheet.replaceChildren(inner);
+ if (!sheet.open) { if (typeof sheet.showModal === "function") sheet.showModal(); else sheet.setAttribute("open", ""); }
+ sheet.scrollTop = 0;
+}
+
+// ---------- "Report a problem" (Member 3's POST /api/feedback; an admin reads the inbox) ----------
+const REPORT_REASONS = ["Closed for good", "Wrong price", "Wrong location", "Something else"];
+function toggleReportForm(r, card, status) {
+ const open = card.querySelector(".report-form");
+ if (open) { open.remove(); return; }
+ const form = el("form", "report-form");
+ const pick = document.createElement("select");
+ pick.required = true;
+ REPORT_REASONS.forEach(x => { const o = document.createElement("option"); o.value = x; o.textContent = x; pick.append(o); });
+ const note = document.createElement("input");
+ note.maxLength = 300;
+ note.placeholder = "What's wrong? (optional)";
+ const what = el("label", null, "What's wrong"); what.append(pick);
+ const more = el("label", null, "Details"); more.append(note);
+ const send = el("button", "button small", "Send report"); send.type = "submit";
+ const cancel = el("button", "button small quiet", "Cancel"); cancel.type = "button";
+ cancel.addEventListener("click", () => form.remove());
+ const row = el("div", "report-actions"); row.append(send, cancel);
+ form.append(el("p", "report-title", "Tell us what's wrong with this place"), what, more, row);
+ form.addEventListener("submit", e => {
+  e.preventDefault();
+  const reason = note.value.trim() ? `${pick.value}: ${note.value.trim()}` : pick.value;
+  withBusy(send, "Sending…", async () => {
+   try {
+    await api("/feedback", { method: "POST", body: { restaurantId: r.id || r.restaurantId, reason, source: "USER_REPORT" } });
+    form.remove();
+    say(status, "Thanks. Your report was sent for checking.", "ok");
+   } catch (err) { say(status, err.message, "error"); }
+  });
+ });
+ status.before(form);
+ pick.focus();
+}
+
+// ---------- #13 Google photo on a card: only after it has been on screen for about 1 s ----------
+// Never on page load and never in a loop: one observer, one look per card, and every look asks the server first
+// (googlePermit), so the daily limit and the per-visitor limit count it. Off / no key / limit stop the page asking.
+let googlePhotoWatch = null;
+let googlePhotoPausedUntil = 0;
+function watchGooglePhoto(frame, r) {
+ if (!("IntersectionObserver" in window) || !(r.id || r.restaurantId)) return;
+ if (!googlePhotoWatch) googlePhotoWatch = new IntersectionObserver(entries => entries.forEach(e => {
+  const f = e.target;
+  if (e.isIntersecting) { if (!f._googleTimer) f._googleTimer = setTimeout(() => { googlePhotoWatch.unobserve(f); fillGooglePhoto(f); }, 1000); }
+  else { clearTimeout(f._googleTimer); f._googleTimer = null; }
+ }), { threshold: 0.6 });
+ frame._googleRestaurant = r;
+ googlePhotoWatch.observe(frame);
+}
+
+async function fillGooglePhoto(frame) {
+ const r = frame._googleRestaurant;
+ if (!frame.isConnected || Date.now() < googlePhotoPausedUntil) return;
+ try {
+  const permit = await googlePermit(r.id || r.restaurantId);
+  if (!permit.placeId) {
+   if (permit.code === "TOO_FAST") googlePhotoPausedUntil = Date.now() + 60000;
+   else if (["OFF", "NO_KEY", "DAILY_LIMIT"].includes(permit.code)) googlePhotoPausedUntil = Infinity; // until a reload
+   return; // the placeholder stays
+  }
+  await loadGoogleMaps();
+  const place = document.createElement("gmp-place-details-compact");
+  place.setAttribute("orientation", "vertical");
+  place.className = "restaurant-photo-google";
+  const req = document.createElement("gmp-place-details-place-request");
+  req.setAttribute("place", permit.placeId);
+  // Content elements go straight inside the card (gmp-place-content-config is deprecated by Google).
+  // Photo, rating and open now; type and price only when our card has none, so nothing appears twice.
+  // Everything else is in Details. Attribution stays last, as Google requires.
+  const parts = ["media", "rating", "open-now-status"];
+  if (!r.cuisine) parts.push("type");
+  if (!ourPrice(r, false)) parts.push("price");
+  place.append(req, ...[...parts, "attribution"].map(x => document.createElement("gmp-place-" + x)));
+  // Google's card takes the photo column (left), whole and with its attribution; our facts stay in the middle.
+  const strip = el("div", "restaurant-google");
+  strip.append(place);
+  place.addEventListener("gmp-load", () => {
+   strip.classList.add("is-ready");
+   const card = frame.closest(".restaurant-card");
+   if (!card) return;
+   card.classList.add("has-google"); // Google's photo is shown: the empty plate steps aside
+  }, { once: true });
+  // Google refused (e.g. "API not activated"): stop asking for the rest of this visit, so the daily count isn't wasted.
+  place.addEventListener("gmp-error", () => { strip.remove(); googlePhotoPausedUntil = Infinity; }, { once: true });
+  if (frame.isConnected) frame.after(strip);
+ } catch { /* Google didn't load: the placeholder stays */ }
 }
 
 // ---------- Student reviews (GET/POST/DELETE /api/restaurants/{id}/reviews) ----------
@@ -351,19 +590,86 @@ function reviewMedia(rv) {
 const mediaUrl = name => API + "/review-photos/" + encodeURIComponent(name);
 function starString(n) { const k = Math.max(0, Math.min(5, Math.round(Number(n) || 0))); return "★".repeat(k) + "☆".repeat(5 - k); }
 
-async function toggleReviewsDrawer(r, card) {
- const existing = card.querySelector(".reviews-drawer");
- if (existing) { existing.remove(); return; }
+function studentReviews(r) {
  const rid = r.id || r.restaurantId;
  const drawer = el("section", "reviews-drawer");
  drawer.setAttribute("aria-label", `Student reviews for ${r.name || rid}`);
  const head = el("div", "reviews-head");
- head.append(el("h3", null, "Student reviews"), el("p", "muted", "From UM students on this app. Separate from Google ratings."));
+ const ai = el("button", "button small quiet", "AI summary"); ai.type = "button";
+ ai.setAttribute("aria-label", `Get an AI summary of student reviews for ${r.name || "this restaurant"}`);
+ ai.addEventListener("click", () => withBusy(ai, "Summarising…", () => loadReviewSummary(r, drawer)));
+ head.append(el("h3", null, "Student reviews"), el("p", "muted", "From UM students on this app. Separate from Google ratings."), ai);
  const listBox = el("div", "reviews-list");
  listBox.append(el("p", "muted", "Loading reviews…"));
  drawer.append(head, el("div", "reviews-summary"), el("div", "reviews-mine"), listBox);
- card.append(drawer);
- await refreshReviews(r, drawer);
+ refreshReviews(r, drawer);
+ return drawer;
+}
+
+// ---------- Google's own card (Member 3's Places UI Kit route) ----------
+// The backend only finds the Google Place ID (GET /restaurants/{id}/external-reviews). Google's own
+// <gmp-place-details> element then shows Google's photos, rating, hours and reviews inside the page, with
+// Google's attribution. Nothing from Google is saved by this app. Without keys or a match, a plain
+// "Open in Google Maps" link is shown instead.
+let googleMapsReady = null;  // the Maps script loads once per visit
+
+/** Every Google card asks the server first, so its switch and daily limits count it (GoogleGuard). */
+async function googlePermit(rid) {
+ const j = await api(`/restaurants/${encodeURIComponent(rid)}/external-reviews`);
+ if (j && j.available && /^[A-Za-z0-9_-]{10,300}$/.test(String(j.placeId || ""))) return { placeId: String(j.placeId) };
+ return { code: String((j && j.reasonCode) || (/not configured/i.test(String(j && j.reason)) ? "NO_KEY" : "NO_MATCH")) };
+}
+
+function loadGoogleMaps() {
+ if (googleMapsReady) return googleMapsReady;
+ googleMapsReady = (async () => {
+  const k = await api("/maps/browser-key");
+  if (!k || !k.configured || !k.key) throw new Error("no browser key");
+  await new Promise((resolve, reject) => {
+   const s = document.createElement("script");
+   s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(k.key) + "&libraries=places&v=weekly&loading=async";
+   s.async = true;
+   s.onload = resolve;
+   s.onerror = () => reject(new Error("Google Maps didn't load"));
+   document.head.append(s);
+  });
+  if (window.google && google.maps && google.maps.importLibrary) await google.maps.importLibrary("places");
+  await Promise.race([customElements.whenDefined("gmp-place-details"),
+   new Promise((_, reject) => setTimeout(() => reject(new Error("Google card didn't load")), 10000))]);
+ })();
+ googleMapsReady.catch(() => { googleMapsReady = null; }); // let a later open try again
+ return googleMapsReady;
+}
+
+function googleMapsUrl(r, placeId) {
+ const q = [r.name, r.address || r.location].filter(Boolean).join(", ") || `${r.latitude},${r.longitude}`;
+ return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q) + (placeId ? "&query_place_id=" + encodeURIComponent(placeId) : "");
+}
+
+/**
+ * Google's full card in Details: photos, rating, hours, address, phone, website, summary and reviews, only what
+ * Google has. Type and price are left out when our own facts already show them. If Google can't be used
+ * (switched off, limit, no match, error) the section simply isn't there.
+ */
+async function fillGoogleDetails(r, box, sheet, mapsLink) {
+ try {
+  const p = await googlePermit(r.id || r.restaurantId);
+  if (!p.placeId) { box.remove(); return; }
+  mapsLink.href = googleMapsUrl(r, p.placeId);
+  await loadGoogleMaps();
+  if (!box.isConnected) return; // Details was closed meanwhile
+  const g = document.createElement("gmp-place-details");
+  const req = document.createElement("gmp-place-details-place-request");
+  req.setAttribute("place", p.placeId);
+  const parts = ["media", "rating"];
+  if (!r.cuisine) parts.push("type");
+  if (!ourPrice(r, false)) parts.push("price");
+  parts.push("opening-hours", "address", "phone-number", "website", "summary", "reviews", "attribution");
+  g.append(req, ...parts.map(x => document.createElement("gmp-place-" + x)));
+  g.addEventListener("gmp-load", () => sheet.classList.add("has-google"), { once: true });
+  g.addEventListener("gmp-error", () => { box.remove(); sheet.classList.remove("has-google"); }, { once: true });
+  box.append(g);
+ } catch { box.remove(); }
 }
 
 async function refreshReviews(r, drawer, showAll) {
@@ -409,7 +715,7 @@ async function refreshReviews(r, drawer, showAll) {
  // your part: sign in / your review with Edit and Delete / the form
  mineBox.replaceChildren();
  if (!me) {
-  mineBox.append(el("p", "muted", list.length ? "Been here? Add your rating, photos or a short video." : "No reviews yet. Been here? Be the first to rate it."),
+  mineBox.append(el("p", "muted", list.length ? "Been here? Add your rating, photos or a short video." : "Been here? Be the first to rate it."),
    smallButton("Sign in to review", () => openAuthPanel(), "button small outline"));
  } else if (myReview) {
   mineBox.append(reviewItem(myReview, true, () => openReviewForm(r, drawer, myReview), () => deleteMyReview(r, drawer)));
@@ -664,10 +970,29 @@ async function loadReviewSummary(r, card) {
 }
 
 // ---------- public transport directions ----------
-$("transport-form").addEventListener("submit", async e => {
+// With the restaurant's lat/lon, Member 3's planner names the exact bus number or the nearest rail station.
+$("transport-form").addEventListener("submit", e => {
  e.preventDefault();
- const btn = e.target.querySelector("button");
+ const dest = $("transport-destination");
+ const keep = dest.dataset.lat && dest.value === dest.dataset.name; // still the place a card filled in
+ showTransport(keep ? { lat: dest.dataset.lat, lon: dest.dataset.lon } : null);
+});
+
+/** "By bus or train" on a restaurant card: fills the form, sends the coordinates, scrolls to the answer. */
+function transportToRestaurant(r) {
+ const dest = $("transport-destination");
+ dest.value = r.name || "Restaurant";
+ dest.dataset.name = dest.value;
+ dest.dataset.lat = String(r.latitude);
+ dest.dataset.lon = String(r.longitude);
+ $("transport").scrollIntoView({ behavior: "smooth", block: "start" });
+ showTransport({ lat: r.latitude, lon: r.longitude });
+}
+
+async function showTransport(coords) {
+ const btn = $("transport-form").querySelector("button");
  const q = new URLSearchParams({ origin: $("transport-origin").value, destination: $("transport-destination").value });
+ if (coords) { q.set("destinationLat", String(coords.lat)); q.set("destinationLon", String(coords.lon)); }
  const box = $("transport-result");
  await withBusy(btn, "Loading…", async () => {
   box.replaceChildren(el("p", "muted", "Checking UM transit routes…"));
@@ -690,7 +1015,7 @@ $("transport-form").addEventListener("submit", async e => {
    box.replaceChildren(el("p", "status status-error", err.message));
   }
  });
-});
+}
 
 // ---------- spec v3: Home craving hero (filters Food directly + optional Ask AI) ----------
 $("craving-form").addEventListener("submit", e => {

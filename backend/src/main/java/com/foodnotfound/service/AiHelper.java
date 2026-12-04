@@ -62,8 +62,8 @@ public class AiHelper {
  /** A busy answer (429 / 503) that is worth one retry; waitMillis comes from Retry-After (default 1 s). */
  private static final class BusyException extends AIServiceException {
   private static final long serialVersionUID = 1L;
-  final int status; final long waitMillis;
-  BusyException(int status, long waitMillis) { super("AI service returned HTTP "+status+" (busy)"); this.status = status; this.waitMillis = waitMillis; }
+  final long waitMillis;
+  BusyException(int status, long waitMillis) { super("AI service returned HTTP "+status+" (busy)"); this.waitMillis = waitMillis; }
  }
 
  /** Retry-After in seconds → milliseconds; missing or not a number → 1 s. */

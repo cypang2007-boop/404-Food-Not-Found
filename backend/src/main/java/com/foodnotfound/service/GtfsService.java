@@ -222,12 +222,11 @@ public class GtfsService {
   * least 2 points, or null when the line has no shape.
   */
  public double[][] railShapeBetween(String routeId, double aLat, double aLon, double bLat, double bLon) {
-  int first = -1, last = -1, ia = -1, ib = -1;
+  int first = -1, ia = -1, ib = -1;
   double da = Double.MAX_VALUE, db = Double.MAX_VALUE;
   for (int i = 0; i < shapePointCount; i++) {
    if (!shapeRoute[i].equalsIgnoreCase(routeId)) continue;
    if (first < 0) first = i;
-   last = i;
    double d1 = distanceKm(aLat, aLon, shapeLat[i], shapeLon[i]), d2 = distanceKm(bLat, bLon, shapeLat[i], shapeLon[i]);
    if (d1 < da) { da = d1; ia = i; }
    if (d2 < db) { db = d2; ib = i; }

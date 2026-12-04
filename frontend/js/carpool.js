@@ -1155,23 +1155,33 @@ function tripCard(g) {
   actions.append(smallButton("Invite friends", () => shareRow(card, inviteText(g), rideLink(g.groupId)), "button small outline"));
  card.append(actions);
 
+ // Details: everything stays, but in small labelled sections (Fare / Ride back / Reminder / Members)
+ // on one soft panel, so the eye can find one thing at a time. The manage buttons sit under it.
  const more = el("details", "trip-more");
  more.append(el("summary", null, "Details"));
- if (fare && !realFare) more.append(fare);
- if (back && !undecided) more.append(back);
- if (g.status === "OPEN" || g.status === "FULL") more.append(reminderToggle(g));
+ const panel = el("div", "trip-panel");
+ const section = (label, body) => {
+  const s = el("section", "trip-sec");
+  s.append(el("h4", "trip-sec-k", label), body);
+  panel.append(s);
+ };
+ if (fare && !realFare) section("Fare", fare);
+ if (back && !undecided) section("Ride back", back);
+ if (g.status === "OPEN" || g.status === "FULL") section("Reminder", reminderToggle(g));
  const manage = el("div", "trip-manage");
  if (isActive(g)) manage.append(smallButton("Share trip with a friend", () => shareRow(card, tripText(g), null), "button small outline"));
  if (creator && (g.status === "OPEN" || g.status === "FULL")) manage.append(smallButton("Edit", () => openEditForm(card, g), "button small outline"));
  if (isActive(g)) manage.append(smallButton("Leave", () => askLeave(card, g, creator), "button small danger push"));
- if (manage.childElementCount) more.append(manage);
-
  const details = el("details", "trip-members");
  const n = (g.memberUserIds || []).length;
  const sum = el("summary", null, `Members (${n})`);
  details.append(sum, membersList(g, me, creator, card));
  if (n <= 1 && isActive(g)) details.append(el("p", "field-hint", "Just you so far. When others join, you can hide their messages or report them here, or by tapping their photo."));
- more.append(details);
+ const membersSec = el("section", "trip-sec trip-sec-members");
+ membersSec.append(details);
+ panel.append(membersSec);
+ more.append(panel);
+ if (manage.childElementCount) more.append(manage);
  card.append(more);
  const st = statusLine(); st.classList.add("card-status"); st.dataset.extraClass = "card-status";
  card.append(st);
@@ -1752,11 +1762,11 @@ function reminderToggle(g) {
   if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) { /* older browsers */ } }
   m[g.groupId] = true; store.set(REMIND_KEY, m);
   paint("Notification" in window && Notification.permission === "granted" ? "" : "Notifications are blocked in this browser, so the reminder shows inside the app.");
- }, "link-btn");
+ }, "chip remind-chip");
  const paint = note => {
-  b.textContent = remindOn(g.groupId) ? "Reminder on: 30 min before" : "Remind me 30 min before";
+  b.textContent = remindOn(g.groupId) ? "On · 30 min before" : "Remind me 30 min before";
   b.setAttribute("aria-pressed", String(remindOn(g.groupId)));
-  hint.textContent = note || (remindOn(g.groupId) ? " · while the app is open in a tab" : "");
+  hint.textContent = note || (remindOn(g.groupId) ? "Works while the app is open in a tab." : "");
  };
  paint("");
  wrap.append(b, hint);

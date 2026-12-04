@@ -321,12 +321,27 @@ dialog.sheet,.sheet{border-radius:var(--r-sheet);box-shadow:var(--e3);border:1px
 .trip-more>summary::before{content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);margin:0 4px 0 1px;transition:transform var(--fast) var(--ease)}
 .trip-more[open]>summary::before{transform:rotate(45deg)}
 .trip-more>summary:hover{color:var(--ink)}
-.trip-more[open]{display:grid;gap:10px}
+.trip-more[open]{display:grid;gap:12px}
+/* Details panel: one soft inset, labelled sections split by hairlines; one thing to read per section */
+.trip-panel{display:grid;margin-top:2px;border:1px solid var(--hairline);border-radius:var(--r-input);
+ background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.trip-sec{display:grid;gap:8px;padding:12px 14px;min-width:0}
+.trip-sec+.trip-sec{border-top:1px solid var(--line)}
+.trip-sec-k{margin:0;font-size:var(--t-2xs);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.trip-sec .fare,.trip-sec .ride-back{padding:0;border:0;background:none;gap:8px}
+.trip-sec .fare-est{margin:0;color:var(--ink-2);font-size:var(--t-sm);line-height:1.5}
+.trip-sec .ride-back-head>.fare-k{display:none} /* the section label already says "Ride back" */
+.trip-sec .fare-open{justify-self:start;padding:0;text-decoration-color:color-mix(in srgb,currentColor 40%,transparent)}
+.trip-sec .ride-back-choice .chip{min-height:34px;padding-inline:12px;font-size:var(--t-sm)}
+.trip-sec-members{padding-block:8px}
+.trip-sec-members .trip-members>summary{font-size:var(--t-sm)}
 .trip-manage{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.trip-more>.trip-manage{margin-top:12px} /* details' open content is one grid item, so its gap doesn't reach here */
 .trip-manage .push{margin-left:auto}
-.trip-remind{margin:0;font-size:var(--t-sm)}
-.trip-remind .link-btn{padding-inline:0}
+.trip-remind{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;font-size:var(--t-sm)}
+.trip-remind .remind-chip{min-height:34px;padding-inline:12px;font-size:var(--t-sm)}
 .trip-remind-hint{color:var(--muted);font-size:var(--t-xs)}
+.trip-remind-hint:empty{display:none}
 .share-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .member-tag-verified{color:var(--ink);background:var(--bronze-100)}
 .ride-alerts{display:grid;gap:4px;margin:0 0 var(--s3)}

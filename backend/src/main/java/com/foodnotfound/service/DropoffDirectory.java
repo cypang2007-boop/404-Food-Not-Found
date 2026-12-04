@@ -99,6 +99,30 @@ public class DropoffDirectory {
   return null;
  }
 
+ /**
+  * Like forZoneName, but forgiving about how people type an area: "SS2" finds "SS 2" and "Section 14" finds
+  * "Seksyen 14" (letters and digits only, Section = Seksyen). Used by the trip planner so a plan to an area with
+  * no restaurant still gets a point on the map. Carpool matching keeps the exact forZoneName.
+  * Precondition: none. Postcondition: that zone's centre, or null when no zone has that name.
+  */
+ public Place forAreaName(String text) {
+  String wanted = areaKey(text);
+  if(wanted.isEmpty()) return null;
+  for(int z=0;z<zoneCount;z++)
+   if(areaKey(zoneNames[z]).equals(wanted)) return new Place(null, zoneIds[z], zoneNames[z], zoneLat[z], zoneLon[z]);
+  return null;
+ }
+
+ /** "SS 2" → "ss2", "Section 14" → "seksyen14". */
+ static String areaKey(String text) {
+  if(text == null) return "";
+  StringBuilder b = new StringBuilder();
+  String low = text.toLowerCase(Locale.ROOT);
+  for(int i=0;i<low.length();i++) { char c = low.charAt(i); if(Character.isLetterOrDigit(c)) b.append(c); }
+  String k = b.toString();
+  return k.startsWith("section") ? "seksyen" + k.substring(7) : k;
+ }
+
  /** The restaurant when given and known, else the typed zone name, else null. */
  public Place resolve(String restaurantId, String area) {
   Place p = forRestaurant(restaurantId);

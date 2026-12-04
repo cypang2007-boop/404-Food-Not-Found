@@ -7,7 +7,7 @@
  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-30">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-31">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -252,7 +252,8 @@
       <input id="plan-destination" list="area-list" required minlength="2" maxlength="80" autocomplete="off" placeholder="e.g. SS2">
      </label>
      <label for="plan-restaurant">Restaurant (optional)
-      <input id="plan-restaurant" maxlength="80" autocomplete="off" placeholder="Pick one in Food, or type a name">
+      <input id="plan-restaurant" list="plan-restaurant-list" maxlength="120" autocomplete="off" placeholder="e.g. JMT: pick it for the exact drop-off">
+      <datalist id="plan-restaurant-list"></datalist>
      </label>
      <input id="plan-restaurant-id" type="hidden">
      <div class="grid3 plan-when">
@@ -730,8 +731,8 @@
  <script src="js/carpool.js?v=20261204-16" defer></script>
  <script src="js/chat.js?v=20261204-2" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
- <script src="js/travel.js?v=20261204-12" defer></script>
- <script src="js/plan.js?v=20261204-3" defer></script>
+ <script src="js/travel.js?v=20261204-13" defer></script>
+ <script src="js/plan.js?v=20261204-4" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261203-7" defer></script>
  <script src="js/social.js?v=20261204-1" defer></script>

@@ -18,6 +18,21 @@ document.addEventListener("fnf:view", e => { if (e.detail && e.detail.view === "
 
 // a hand-typed restaurant name is no longer the restaurant picked in Discover
 $("plan-restaurant").addEventListener("input", () => { $("plan-restaurant-id").value = ""; });
+// the same suggestions as Rides: picking one keeps its id (exact drop-off, real walk) and fills the area if empty
+attachRestaurantSearch($("plan-restaurant"), $("plan-restaurant-list"));
+$("plan-restaurant").addEventListener("change", () => {
+ const hit = restaurantChoices.get(tidyText($("plan-restaurant").value).toLowerCase());
+ if (!hit) return;
+ $("plan-restaurant").value = hit.name;
+ $("plan-restaurant-id").value = hit.id;
+ if (hit.area && !$("plan-destination").value.trim()) $("plan-destination").value = hit.area;
+});
+/** Plan again to this restaurant (from "Where to eat in SS3?"). */
+function planToRestaurant(r) {
+ $("plan-restaurant").value = r.name;
+ $("plan-restaurant-id").value = r.id;
+ planTrip();
+}
 
 /** "Plan a trip to this restaurant" from the Discover detail panel. */
 function prefillPlanFromRestaurant(r) {
@@ -83,10 +98,42 @@ function renderPlan(r, req) {
  }
  if (req.returnNote) story.append(el("p", "plan-todo", `Getting back: ${req.returnNote}`));
  box.append(story);
+ if (!req.restaurantId) box.append(placesToEat(r.destinationArea || req.destinationArea, req.restaurantName));
  // 2. map + the three ways there (travel.js). Rides you're already in never appear as options to join.
  const options = Array.isArray(r.carpoolOptions) ? r.carpoolOptions.filter(g => g && g.groupId) : [];
  const mine = myRideNear(req.destinationArea, req.departureDateTime);
  renderTravel(box, r, req, options, mine);
+}
+
+/**
+ * No restaurant picked: the plan goes to the middle of the area. Offer a few places there (from the restaurant
+ * dataset), so one tap re-plans to a real door with its drop-off and walk. Loads after the plan, never blocks it.
+ */
+function placesToEat(area, typedName) {
+ const card = el("section", "plan-places");
+ card.setAttribute("aria-label", `Places to eat in ${area}`);
+ card.append(el("h3", "plan-facts-title", `Where to eat in ${area}?`),
+  el("p", "muted", typedName
+   ? `We couldn't match "${typedName}" to a restaurant, so this plan goes to the middle of ${area}. Pick a place for its exact drop-off and walk.`
+   : `This plan goes to the middle of ${area}. Pick a place for its exact drop-off and walk.`));
+ const list = el("div", "plan-place-list");
+ card.append(list);
+ api("/restaurants?area=" + encodeURIComponent(area) + "&limit=6").then(rows => {
+  const picks = (Array.isArray(rows) ? rows : []).filter(r => r && r.id && r.name).slice(0, 6);
+  if (!picks.length) { card.remove(); return; } // no places known there: say nothing rather than something empty
+  list.replaceChildren(...picks.map(r => {
+   const b = el("button", "plan-place", null); b.type = "button";
+   const cuisine = Array.isArray(r.cuisines) && r.cuisines.length ? r.cuisines.slice(0, 2).join(", ") : "";
+   const rm = v => String(Math.round(Number(v) * 100) / 100); // 20.0 → "20"
+   const price = Number(r.minPriceRM) > 0 ? `RM ${rm(r.minPriceRM)}${Number(r.maxPriceRM) > Number(r.minPriceRM) ? "–" + rm(r.maxPriceRM) : ""}` : "";
+   b.append(el("strong", null, r.name));
+   const sub = [cuisine, price].filter(Boolean).join(" · ");
+   if (sub) b.append(el("span", null, sub));
+   b.addEventListener("click", () => planToRestaurant(r));
+   return b;
+  }));
+ }).catch(() => card.remove());
+ return card;
 }
 
 /** One of my active trips to the same area within an hour of this time, or null. */

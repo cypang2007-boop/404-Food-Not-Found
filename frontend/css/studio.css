@@ -307,6 +307,15 @@ dialog.sheet,.sheet{border-radius:var(--r-sheet);box-shadow:var(--e3);border:1px
 .plan-empty li{display:flex;gap:12px;align-items:baseline;counter-increment:step}
 .plan-empty li::before{content:counter(step);flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:var(--t-2xs);font-weight:750;color:var(--slate);background:var(--slate-soft);transform:translateY(-1px)}
 .plan-narrative{line-height:1.6}
+/* no restaurant picked: a few real places in the area, one tap re-plans to that door */
+.plan-places{display:grid;gap:10px;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--e1)}
+.plan-places>p{margin:0}
+.plan-place-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.plan-place{display:grid;gap:2px;text-align:left;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:var(--r-input);background:var(--surface);color:var(--ink);cursor:pointer;font:inherit}
+.plan-place strong{font-weight:700;line-height:1.25}
+.plan-place span{font-size:var(--t-sm);color:var(--muted)}
+.plan-place:hover{border-color:var(--bronze-500);background:var(--bronze-100)}
+.plan-place:focus-visible{outline:2px solid var(--bronze-700);outline-offset:2px}
 .plan-facts-title{font-weight:700;letter-spacing:-.015em}
 .plan-dl dt{color:var(--muted)}
 .plan-maps{color:var(--bronze-700);font-weight:600}

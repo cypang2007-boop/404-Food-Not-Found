@@ -93,6 +93,20 @@ class TravelPlannerTest {
   assertNotNull(o.drive(), "SS2's distance from UM is known");
  }
 
+ /** A plan with no restaurant still gets a point on the map: "SS3" as typed finds the draft zone "SS 3". */
+ @Test void anAreaWithoutARestaurantStillGetsAPoint() {
+  DropoffDirectory d = new DropoffDirectory(restaurants.getAll());
+  assertNotNull(d.forAreaName("SS3"));
+  assertEquals("SS 3", d.forAreaName("ss 3").zoneName());
+  assertNull(d.forZoneName("SS3"), "carpool matching keeps the exact name");
+  assertNull(d.forAreaName("Nowhere Town"));
+  TravelPlanner p = new TravelPlanner(new TransportationManager(), null, d, FareEstimate.Rates.DEFAULT);
+  TravelPlanner.TravelOptions o = p.plan(null, "SS3", "SS3", SUNDAY_2PM);
+  assertNotNull(o.to());
+  assertTrue(o.to().name().startsWith("SS 3"), o.to().name());
+  assertNull(o.dropoff(), "an area has no drop-off point; a restaurant does");
+ }
+
  @Test void factsAndSummaryOnlyStateWhatWasComputed() {
   Restaurant r = restaurants.find("R00930");
   TravelPlanner.TravelOptions o = planner.plan(r, "Taman Tun Dr Ismail", r.getName(), SUNDAY_2PM);
@@ -100,7 +114,9 @@ class TravelPlannerTest {
   assertTrue(facts.contains(o.transit().stationName()));
   assertTrue(facts.contains("estimate"));
   String summary = TravelPlanner.summary(o, null);
-  assertTrue(summary.startsWith("No ride goes there"));
+  assertTrue(summary.startsWith("Nobody is riding there"), summary);
+  assertFalse(summary.contains("(estimate)"), "said once at the end, not after every number: " + summary);
+  assertTrue(summary.endsWith("Times and fares are estimates; check Moovit or Waze for live times."), summary);
   assertTrue(summary.contains(o.transit().lineName()));
   assertNull(TransportGate.check(summary, facts), "the Java summary passes the same gate the AI must pass");
  }

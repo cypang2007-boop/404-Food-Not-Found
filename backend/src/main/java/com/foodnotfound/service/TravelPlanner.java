@@ -169,6 +169,7 @@ public class TravelPlanner {
    to = new Point(placeName, restaurant.getLatitude(), restaurant.getLongitude());
   if(dropoffs != null) {
    DropoffDirectory.Place p = dropoffs.resolve(restaurant == null ? null : restaurant.getId(), area);
+   if(p == null) p = dropoffs.forAreaName(area); // "SS2" typed, zone "SS 2": still a point, so real routes
    if(p != null) {
     if(p.clusterId() != null) { clusterId = p.clusterId(); dropoff = new Point("Drop-off", p.latitude(), p.longitude()); }
     if(to == null) to = new Point(p.zoneName() + " (area centre)", p.latitude(), p.longitude());
@@ -531,7 +532,8 @@ public class TravelPlanner {
   * The plan in plain words, written by Java from the same facts, so the Plan page always has a summary
   * (the AI may be off, out of quota, or have its text discarded by the gates).
   * Order follows the student's preference: a ride in this app first, then public transport, then driving.
-  * Precondition: o is from plan(). Postcondition: 1–4 sentences; claims only what o and rides contain.
+  * Written like a friend would say it: no "(estimate)" after every number, one closing line says what is an estimate.
+  * Precondition: o is from plan(). Postcondition: 1–5 sentences; claims only what o and rides contain.
   */
  public static String summary(TravelOptions o, com.foodnotfound.model.MatchResult[] rides) {
   StringBuilder sb = new StringBuilder();
@@ -539,39 +541,47 @@ public class TravelPlanner {
   if(n > 0) {
    com.foodnotfound.model.MatchResult best = rides[0];
    boolean same = "SAME_DROPOFF".equals(best.getMatchType());
-   sb.append(n == 1 ? "1 ride" : n + " rides").append(" already go").append(n == 1 ? "es" : "").append(" there around then");
-   sb.append(same ? ", the best one to the same drop-off (within about a 300 m walk)" : "");
-   if(best.getFareEstimate() != null) sb.append(": ").append(best.getFareEstimate().label());
-   sb.append(". Joining is your choice. ");
+   sb.append(n == 1 ? "1 ride is already going" : n + " rides are already going").append(" there around then");
+   sb.append(same ? ", one to the same drop-off (about a 300 m walk)" : "");
+   if(best.getFareEstimate() != null) sb.append(". Sharing it costs ").append(plain(best.getFareEstimate().label()));
+   sb.append(". Join if it suits you. ");
   } else {
-   sb.append("No ride goes there around then yet. Start one and others heading nearby can join");
-   if(o.grab() != null) sb.append(" (").append(o.grab().shared()).append(")");
+   sb.append("Nobody is riding there around then yet. Start a ride and others can join");
+   if(o.grab() != null) sb.append(": ").append(plain(o.grab().shared()));
    sb.append(". ");
   }
   Transit t = o.transit();
   JourneyPlanner.Option best = o.routes() == null || o.routes().options().length == 0 ? null : o.routes().options()[0];
   if(best != null) {
    sb.append("By bus or train: ").append(routeWords(best)).append(", about ").append(best.minutesTypical()).append(" min (")
-    .append(best.minutesLow()).append("–").append(best.minutesHigh()).append(" depending on waits, timetable)");
+    .append(best.minutesLow()).append("–").append(best.minutesHigh()).append(" with waiting)");
    if(best.fares() != null && best.fares().total() != null && best.fares().total().cashlessSen() >= 0)
-    sb.append(", ").append(FareBook.rm(best.fares().total().cashlessSen())).append(" with a Touch 'n Go card (MyRapid fare)");
-   if(o.routes().options().length > 1) sb.append("; ").append(o.routes().options().length - 1).append(" other ways are listed");
-   sb.append(". Moovit shows live times. ");
+    sb.append(", ").append(FareBook.rm(best.fares().total().cashlessSen())).append(" with Touch 'n Go");
+   int others = o.routes().options().length - 1;
+   if(others > 0) sb.append(". ").append(others == 1 ? "There's 1 other way" : "There are " + others + " other ways").append(" below");
+   sb.append(". ");
   } else if(t != null && t.stationName() != null)
-   sb.append("By public transport: UM bus, then the ").append(t.lineName()).append(" to ").append(t.stationName())
+   sb.append("By bus or train: UM bus, then the ").append(t.lineName()).append(" to ").append(t.stationName())
     .append(" and a ").append(t.walkMeters()).append(" m walk, about ").append(t.minutesLow()).append("–").append(t.minutesHigh())
-    .append(" min (estimate)").append(trainWords(t.train())).append(". Moovit shows live times. ");
+    .append(" min").append(trainWords(t.train())).append(". ");
   else if(t != null && t.minutesHigh() > 0)
-   sb.append("By public transport: about ").append(t.minutesLow()).append("–").append(t.minutesHigh())
-    .append(" min (estimate). Moovit shows live times. ");
+   sb.append("By bus or train: about ").append(t.minutesLow()).append("–").append(t.minutesHigh()).append(" min. ");
   if(o.drive() != null && o.drive().traffic() != null)
-   sb.append("Driving yourself: about ").append(o.drive().minutesLow()).append(" min ")
+   sb.append("Driving: about ").append(o.drive().minutesLow()).append(" min ")
     .append("live".equals(o.drive().traffic()) ? "with traffic right now" : "with the usual traffic then")
-    .append(" (TomTom), ").append(fmt(o.drive().roadKm())).append(" km, plus parking; Waze works best.");
+    .append(", ").append(fmt(o.drive().roadKm())).append(" km, plus parking. ");
   else if(o.drive() != null)
-   sb.append("Driving yourself: about ").append(fmt(o.drive().roadKm())).append(" km, ").append(o.drive().minutesLow()).append("–")
-    .append(o.drive().minutesHigh()).append(" min").append(o.drive().rushHour() ? " in rush hour" : "").append(" (estimate), Waze works best.");
+   sb.append("Driving: about ").append(o.drive().minutesLow()).append("–").append(o.drive().minutesHigh()).append(" min for ")
+    .append(fmt(o.drive().roadKm())).append(" km").append(o.drive().rushHour() ? " in rush hour" : "").append(", plus parking. ");
+  if(sb.length() > 0) sb.append("Times and fares are estimates; check Moovit or Waze for live times.");
   return sb.toString().trim();
+ }
+
+ /** "≈ RM 3–4 each if 4 share (estimate)" → "about RM 3–4 each if 4 share" (the closing line says it's an estimate). */
+ static String plain(String label) {
+  if(label == null) return "";
+  String t = label.replace(" (estimate)", "").trim();
+  return t.startsWith("≈") ? "about " + t.substring(1).trim() : t;
  }
 
  /** "bus 780, then Kelana Jaya Line" (the vehicles only). */

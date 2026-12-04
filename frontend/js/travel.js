@@ -538,7 +538,8 @@ function transitPanel(travel, req, target) {
  if (t && t.stationName) p.append(el("p", "way-note", `Nearest station to ${target.name}: ${t.stationName} (${t.lineName}), about ${t.walkMeters} m to walk.`));
  else if (t && t.steps && t.steps.length) {
   const ol = el("ol", "way-steps");
-  t.steps.filter(s => !/^Estimated total|Google Maps/i.test(s)).slice(0, 3).forEach(s => ol.append(el("li", null, s)));
+  // the fare is already in the heading; "ESTIMATE RM…" lines and map links would only repeat it louder
+  t.steps.filter(s => !/^Estimated total|Google Maps|fare:|ESTIMATE/i.test(s)).slice(0, 3).forEach(s => ol.append(el("li", null, s)));
   p.append(ol);
  }
  appendTransitApps(p, travel, req, target);

@@ -332,11 +332,19 @@ function trainCard(tr) {
 }
 
 /** Chips for one option: walk 220 m › 780 › Kelana Jaya Line › walk 70 m. */
+function walkMin(l) { return l.rideMin || Math.max(1, Math.round(l.walkMeters / 75)); }
+
 function optionChips(o) {
  const row = el("span", "way-opt-chips");
  o.legs.forEach((l, i) => {
   if (i > 0) { const s = el("span", "way-opt-sep", "›"); s.setAttribute("aria-hidden", "true"); row.append(s); }
-  if (l.mode === "WALK") { const w = el("span", "way-opt-walk"); w.append(legIcon("walk"), document.createTextNode(`${l.walkMeters} m`)); row.append(w); return; }
+  if (l.mode === "WALK") {
+   const w = el("span", "way-opt-walk");
+   w.setAttribute("aria-label", `walk ${l.walkMeters} m`);
+   w.append(legIcon("walk"), document.createTextNode(String(walkMin(l))));
+   row.append(w);
+   return;
+  }
   const b = el("span", "way-opt-line" + (l.mode === "RAIL" ? " is-rail" : ""));
   b.style.setProperty("--ln", l.color || BUS_GREEN);
   b.append(legIcon(l.mode === "RAIL" ? "rail" : "bus"), document.createTextNode(l.line));
@@ -345,7 +353,6 @@ function optionChips(o) {
  return row;
 }
 
-/** The step-by-step timeline of one option. */
 /** 180 → "RM 1.80"; unknown (-1 or missing) → null. */
 function fareRm(sen) { return typeof sen === "number" && sen >= 0 ? `RM ${(sen / 100).toFixed(2)}` : null; }
 
@@ -355,12 +362,8 @@ function shortDate(iso) {
  return d && !isNaN(d) ? d.toLocaleDateString("en-MY", { day: "numeric", month: "short" }) : iso || "";
 }
 
-/** "RM 1.80 Touch 'n Go · RM 2.00 cash · RM 1.00 concession card": only the parts MyRapid gave. */
-function fareText(f) {
- return [fareRm(f.cashlessSen) && `${fareRm(f.cashlessSen)} Touch 'n Go`, fareRm(f.cashSen) && `${fareRm(f.cashSen)} cash`,
-  fareRm(f.concessionSen) && `${fareRm(f.concessionSen)} concession card`].filter(Boolean).join(" · ");
-}
 
+/** True when a later train continues the same ticket as the train at index i (a change of trains). */
 /** True when a later train continues the same ticket as the train at index i (a change of trains). */
 function changesOnSameTicket(legs, fares, i) {
  for (let k = i + 1; k < legs.length; k++) {
@@ -370,41 +373,105 @@ function changesOnSameTicket(legs, fares, i) {
  return false;
 }
 
+/**
+ * One way there as places on a line, like a transit app: start, where to get on, where to get off, the restaurant.
+ * Between them: the walk, or the ride (line, direction, stops, minutes, how often). Fares go to one receipt below.
+ */
 function optionTimeline(o) {
- const ol = el("ol", "way-timeline");
+ const wrap = el("div", "way-itin");
+ const ol = el("ol", "way-it");
  ol.setAttribute("aria-label", "Step by step");
- const fares = o.fares;
- o.legs.forEach((l, i) => {
-  const li = el("li", "way-tl way-tl-" + l.mode.toLowerCase());
+ const legs = o.legs, fares = o.fares;
+ const kindOf = l => !l ? "none" : l.mode === "WALK" ? "walk" : "ride";
+ const node = (name, label, above, below, extra, isEnd) => {
+  const li = el("li", "way-it-node" + (isEnd ? " is-end" : ""));
+  li.dataset.above = kindOf(above); li.dataset.below = kindOf(below);
+  if (above && above.color) li.style.setProperty("--above", above.color);
+  if (below && below.color) li.style.setProperty("--below", below.color);
+  const g = el("span", "way-it-g"); g.setAttribute("aria-hidden", "true"); g.append(el("span", "way-it-dot"));
+  const body = el("div", "way-it-body");
+  const head = el("div", "way-it-place");
+  head.append(el("strong", null, name));
+  if (label) head.append(el("span", "way-it-label", label));
+  body.append(head);
+  if (extra) body.append(extra);
+  li.append(g, body);
+  return li;
+ };
+ const seg = (l, i) => {
+  const li = el("li", "way-it-seg is-" + kindOf(l));
   if (l.color) li.style.setProperty("--ln", l.color);
-  const icon = el("span", "way-tl-icon"); icon.setAttribute("aria-hidden", "true");
-  icon.append(legIcon(l.mode === "WALK" ? "walk" : l.mode === "RAIL" ? "rail" : "bus"));
-  const body = el("div", "way-tl-body");
+  const g = el("span", "way-it-g"); g.setAttribute("aria-hidden", "true");
+  const body = el("div", "way-it-body");
   if (l.mode === "WALK") {
-   body.append(el("strong", null, `Walk ${l.walkMeters} m${l.rideMin ? `, about ${l.rideMin} min` : ""}`), el("span", null, `to ${l.toName}`));
+   const w = el("span", "way-it-walk"); w.append(legIcon("walk"), document.createTextNode(`Walk ${l.walkMeters} m · ${walkMin(l)} min`));
+   body.append(w);
   } else {
-   const what = l.mode === "RAIL" ? l.line : `Bus ${l.line}`;
-   body.append(el("strong", null, `${what}${l.towards ? ` towards ${l.towards}` : ""}`));
-   body.append(el("span", null, `Get on at ${l.fromName}`));
-   const when = l.departs ? `Leaves about ${l.departs}` : l.everyMin ? `Every ${l.everyMin} min: wait up to ${l.waitMinHigh} min` : null;
-   if (when) body.append(el("span", "way-tl-when", when));
-   body.append(el("span", null, `${l.stops} ${l.stops === 1 ? "stop" : "stops"}, about ${l.rideMin} min · get off at ${l.toName}`));
-   if (l.alsoLines && l.alsoLines.length) body.append(el("span", "way-tl-also", `Also goes there: ${l.alsoLines.join(", ")}`));
-   if (l.firstService && l.lastService) body.append(el("span", "way-tl-small", `Runs ${l.firstService} to ${l.lastService} at this stop`));
+   const top = el("div", "way-it-ride");
+   const badge = el("span", "way-opt-line" + (l.mode === "RAIL" ? " is-rail" : ""));
+   badge.style.setProperty("--ln", l.color || BUS_GREEN);
+   badge.append(legIcon(l.mode === "RAIL" ? "rail" : "bus"), document.createTextNode(l.mode === "RAIL" ? l.line : `Bus ${l.line}`));
+   top.append(badge);
+   if (l.towards) top.append(el("span", "way-it-towards", `towards ${l.towards}`));
+   body.append(top);
+   body.append(el("span", "way-it-main", `${l.stops} ${l.stops === 1 ? "stop" : "stops"} · ${l.rideMin} min`
+    + (l.departs ? ` · leaves about ${l.departs}` : l.everyMin ? ` · every ${l.everyMin} min` : "")));
    const f = fares && fares.perLeg ? fares.perLeg[i] : null;
-   if (f) {
-    body.append(el("span", "way-tl-fare", `Fare ${fareText(f)}`));
-    body.append(el("span", "way-tl-small", `${l.mode === "RAIL" ? (changesOnSameTicket(o.legs, fares, i) ? "For the whole train trip, changes included" : "For this train ride") : `For bus ${l.line} between these stops`} · MyRapid fare, checked ${shortDate(f.checkedOn)}${l.alsoLines && l.alsoLines.length ? ` · ${l.alsoLines.join(", ")} may cost differently` : ""}`));
-   } else if (fares && fares.sameTicketAsPrevious && fares.sameTicketAsPrevious[i]) {
-    body.append(el("span", "way-tl-small", "Same train ticket as before: no new fare"));
-   } else {
-    body.append(el("span", "way-tl-small", "Fare not known yet: check in the MyRapid PULSE app or at the gate"));
-   }
+   const small = [
+    f && fareRm(f.cashlessSen) ? fareRm(f.cashlessSen) : fares && fares.sameTicketAsPrevious && fares.sameTicketAsPrevious[i] ? "same train ticket" : null,
+    l.alsoLines && l.alsoLines.length ? `also ${l.alsoLines.join(", ")}` : null,
+    l.firstService && l.lastService ? `runs ${l.firstService}–${l.lastService}` : null].filter(Boolean);
+   if (small.length) body.append(el("span", "way-it-small", small.join(" · ")));
   }
-  li.append(icon, body);
-  ol.append(li);
+  li.append(g, body);
+  return li;
+ };
+ legs.forEach((l, i) => {
+  if (i === 0) ol.append(node(l.fromName, l.mode === "WALK" ? "Start" : "Get on", null, l));
+  ol.append(seg(l, i));
+  const next = legs[i + 1];
+  const isEnd = i === legs.length - 1;
+  const label = isEnd ? `Arrive ~${o.arriveAround}` : l.mode !== "WALK" ? "Get off" : next && next.mode !== "WALK" ? "Get on" : null;
+  ol.append(node(l.toName, label, l, next, null, isEnd));
  });
- return ol;
+ wrap.append(ol);
+ if (o.minutesHigh > o.minutesLow) wrap.append(el("p", "way-it-note", `Waits make this ${o.minutesLow}–${o.minutesHigh} min. Times are the Rapid KL timetable, not live.`));
+ wrap.append(fareReceipt(o));
+ return wrap;
+}
+
+/** The fares of one way there as a small receipt: one line per ticket, then the total. */
+function fareReceipt(o) {
+ const r = el("section", "way-receipt");
+ r.setAttribute("aria-label", "Fare");
+ r.append(el("h4", "way-receipt-title", "Fare"));
+ const fares = o.fares;
+ const lines = el("dl", "way-receipt-lines");
+ o.legs.forEach((l, i) => {
+  if (l.mode === "WALK" || (fares && fares.sameTicketAsPrevious && fares.sameTicketAsPrevious[i])) return;
+  const f = fares && fares.perLeg ? fares.perLeg[i] : null;
+  let label = l.mode === "RAIL" ? l.line : `Bus ${l.line}`;
+  if (l.mode === "RAIL" && fares && changesOnSameTicket(o.legs, fares, i)) {
+   let k = i; for (let j = i + 1; j < o.legs.length; j++) { if (o.legs[j].mode === "RAIL") k = j; else if (o.legs[j].mode !== "WALK") break; }
+   label = `Train, ${l.fromName} → ${o.legs[k].toName}`;
+  } else if (l.mode === "RAIL") label += `, ${l.fromName} → ${l.toName}`;
+  lines.append(el("dt", null, label), el("dd", f ? null : "is-unknown", f && fareRm(f.cashlessSen) ? fareRm(f.cashlessSen) : "check"));
+ });
+ r.append(lines);
+ const t = fares && fares.total;
+ if (t && fareRm(t.cashlessSen)) {
+  const tot = el("div", "way-receipt-total");
+  tot.append(el("span", null, "Total, Touch 'n Go"), el("strong", null, fareRm(t.cashlessSen)));
+  r.append(tot);
+  const other = [fareRm(t.cashSen) && `Cash ${fareRm(t.cashSen)}`, fareRm(t.concessionSen) && `Concession card ${fareRm(t.concessionSen)}`].filter(Boolean).join(" · ");
+  if (other) r.append(el("p", "way-receipt-other", other));
+  r.append(el("p", "way-receipt-src", `Official MyRapid fare, checked ${shortDate(t.checkedOn)}`));
+ } else {
+  r.append(el("p", "way-receipt-src", "Some fares are not known yet: check in the MyRapid PULSE app or at the gate."));
+ }
+ const slip = el("div", "way-receipt-slip"); // carries the shadow, since the torn edge is a mask
+ slip.append(r);
+ return slip;
 }
 
 /** The route list (best first); tapping one shows its steps and draws it on the map. */
@@ -424,10 +491,13 @@ function routeList(travel) {
   top.append(time);
   const firstRide = o.legs.find(l => l.mode !== "WALK");
   const total = o.fares && o.fares.total;
-  const meta = [total && fareRm(total.cashlessSen) ? `${fareRm(total.cashlessSen)} Touch 'n Go` : "fare: check", `${o.minutesLow}–${o.minutesHigh} min with waits`, o.changes === 0 ? "no change" : `${o.changes} ${o.changes === 1 ? "change" : "changes"}`,
-   `${o.walkMeters} m walk`, firstRide && firstRide.everyMin ? `${firstRide.line} every ${firstRide.everyMin} min` : null].filter(Boolean).join(" · ");
-  b.append(top, el("span", "way-opt-meta", meta));
-  if (i === 0) b.append(el("span", "way-route-tag", "Fastest"));
+  const facts = el("span", "way-opt-facts");
+  if (i === 0) facts.append(el("span", "way-route-tag", "Fastest"));
+  facts.append(el("span", "way-opt-fare" + (total && fareRm(total.cashlessSen) ? "" : " is-unknown"), total && fareRm(total.cashlessSen) ? fareRm(total.cashlessSen) : "Fare: check"));
+  [firstRide && (firstRide.departs ? `leaves ${firstRide.departs}` : firstRide.everyMin ? `every ${firstRide.everyMin} min` : null),
+   o.changes === 0 ? "no change" : `${o.changes} ${o.changes === 1 ? "change" : "changes"}`, `${o.walkMeters} m walk`]
+   .filter(Boolean).forEach(t => facts.append(el("span", "way-opt-fact", t)));
+  b.append(top, facts);
   b.addEventListener("click", () => {
    cards.forEach((c, j) => c.setAttribute("aria-pressed", j === i ? "true" : "false"));
    steps.replaceChildren(optionTimeline(o));
@@ -438,8 +508,7 @@ function routeList(travel) {
  list.append(...cards);
  steps.append(optionTimeline(routes.options[0]));
  box.append(list, steps,
-  el("p", "way-train-src", "Rapid KL timetable (data.gov.my, CC BY 4.0), not live: a wait can be anything from zero to one full gap. Moovit shows live times. "
-   + "Fares: MyRapid's own fare calculator and journey planner, checked on the date shown; a total appears only when every ride has a fare."));
+  el("p", "way-train-src", "Times: Rapid KL timetable (data.gov.my, CC BY 4.0), not live; Moovit shows live times. Fares: MyRapid, checked on the date shown."));
  return box;
 }
 
@@ -451,8 +520,8 @@ function transitPanel(travel, req, target) {
   const best = routes.options[0];
   const head = el("div", "way-head");
   head.append(el("strong", "way-big", `~${best.minutesTypical} min`),
-   el("span", "way-sub", [best.fares && best.fares.total && fareRm(best.fares.total.cashlessSen) ? `${fareRm(best.fares.total.cashlessSen)} Touch 'n Go` : null,
-    `${best.minutesLow}–${best.minutesHigh} min with waits`, `${routes.options.length} ${routes.options.length === 1 ? "way" : "ways"}`, "timetable"].filter(Boolean).join(" · ")));
+   el("span", "way-sub", [best.fares && best.fares.total && fareRm(best.fares.total.cashlessSen) ? fareRm(best.fares.total.cashlessSen) : null,
+    `${routes.options.length} ${routes.options.length === 1 ? "way" : "ways"} by bus and train`].filter(Boolean).join(" · ")));
   p.append(head, routeList(travel));
   appendTransitApps(p, travel, req, target);
   return p;

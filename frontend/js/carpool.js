@@ -175,14 +175,25 @@ function fillSelect(select, pairs) {
  select.replaceChildren(...pairs.map(([v, label]) => { const o = el("option", null, label); o.value = v; return o; }));
  if (pairs.some(p => p[0] === keep)) select.value = keep;
 }
-const flexWords = min => min >= 60 ? (min === 60 ? "1 hour" : `${min / 60} hours`) : `${min} min`;
 /** The board's time window: a part of the day, or "around 7 pm ± 1 hour" (wraps past midnight). */
 function boardWindow() {
  if (board.time !== "around") return TIME_RANGES[board.time] || [null, null];
- const [h, m] = String(board.around || "19:00").split(":").map(Number);
- const mid = h * 60 + m, f = board.flex || 60;
+ return aroundWindow(board.around, board.flex || 60);
+}
+/** "12:30", 30 → ["12:00", "13:00"]: f minutes either side (wraps past midnight). */
+function aroundWindow(around, f) {
+ const [h, m] = String(around || "19:00").split(":").map(Number);
+ const mid = h * 60 + m;
  const at = x => { const v = ((x % 1440) + 1440) % 1440; return `${pad2(Math.floor(v / 60))}:${pad2(v % 60)}`; };
  return [at(mid - f), at(mid + f)];
+}
+/** "12:00 pm – 1:00 pm": the window as clock times, so nobody has to work it out. */
+function windowWords(around, f) {
+ const [a, b] = aroundWindow(around, f).map(friendlyClock);
+ const half = t => /\s*(am|pm)$/i.exec(t); // the clock may use a no-break space before am/pm
+ const ha = half(a), hb = half(b);
+ const same = ha && hb && ha[1].toLowerCase() === hb[1].toLowerCase();
+ return `${same ? a.slice(0, ha.index) : a} – ${b}`; // "12:00 – 1:00 pm", "11:30 am – 1:30 pm"
 }
 /** from ≤ hm ≤ to, wrapping past midnight when to is before from (same rule as the server). */
 function inWindow(hm, from, to) {
@@ -307,6 +318,7 @@ function syncRideFilters() {
  $("rf-around").hidden = board.time !== "around";
  $("rf-around-time").value = nearestSlot(board.around);
  $("rf-flex").value = String(board.flex || 60);
+ for (const o of $("rf-flex").options) o.textContent = windowWords($("rf-around-time").value, Number(o.value));
  $("rf-clear").hidden = !filtersSet();
 }
 function setBoardFilter(patch) {
@@ -420,7 +432,7 @@ function boardEmpty() {
  const body = el("div", "pass-body");
  const when = board.day === "today" ? (nowKL().getHours() >= 17 ? "tonight" : "today") : board.day === "tomorrow" ? "tomorrow"
   : isIsoDate(board.day) ? "on " + shortDay(new Date(board.day + "T12:00")) : "in the next two weeks";
- const timeNote = board.time === "around" ? ` around ${friendlyClock(board.around)} (give or take ${flexWords(board.flex || 60)})` : TIME_WORDS[board.time] || "";
+ const timeNote = board.time === "around" ? ` between ${windowWords(board.around, board.flex || 60).replace(" – ", " and ")}` : TIME_WORDS[board.time] || "";
  const target = board.restaurant ? board.restaurant.name : board.area;
  body.append(el("h3", null, target ? `No rides to ${target} ${when}${timeNote} yet` : `No rides ${when}${timeNote} yet`),
   el("p", null, "Start one and anyone heading the same way can join."));

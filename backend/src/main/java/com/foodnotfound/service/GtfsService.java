@@ -56,6 +56,13 @@ public class GtfsService {
  private double[] shapeLon = new double[6000];
  private int shapePointCount = 0;
 
+ // Stop -> serving route mapping (from trips.txt + stop_times.txt): parallel arrays.
+ // This is what makes "exact bus number" possible: intersection of routes serving
+ // both the origin-area stop and the destination stop.
+ private String[] servingStopIds = new String[100000];
+ private String[] servingRouteIds = new String[100000];
+ private int servingCount = 0;
+
  private boolean loaded = false;
 
  @PostConstruct
@@ -65,7 +72,7 @@ public class GtfsService {
    loadBus();
    loaded = true;
    System.out.println("GTFS loaded: " + railStopCount + " rail stops, " + busStopCount + " bus stops, "
-    + railRouteCount + " rail routes, " + busRouteCount + " bus routes");
+    + railRouteCount + " rail routes, " + busRouteCount + " bus routes, " + servingCount + " stop-route pairs");
   } catch (Exception e) {
    System.err.println("GTFS load failed (transport falls back to general guidance): " + e.getMessage());
   }
@@ -127,6 +134,31 @@ public class GtfsService {
 
  private void loadBus() throws IOException {
   try (ZipFile zip = new ZipFile(zipPath("bus").toFile())) {
+   // trip_id -> route_id mapping first (parallel arrays; sizes unknown so use generous caps).
+   final String[] tripRoute = new String[40000];
+   final String[] tripIds = new String[40000];
+   final int[] tripN = new int[1]; // mutable counter usable inside the lambda
+   readCsv(zip, "trips.txt", fields -> {
+    if (tripN[0] < tripRoute.length && fields.length > 2) { tripIds[tripN[0]] = fields[2]; tripRoute[tripN[0]] = fields[0]; tripN[0]++; }
+   }, 3);
+   final int tripCount = tripN[0];
+   // stop_times: build stop_id -> set of route_ids serving it (dedup per stop with a linear membership scan
+   // bounded by the low per-stop route count; overall parallel array capped at 100k rows).
+   readCsv(zip, "stop_times.txt", fields -> {
+    if (fields.length < 4 || servingCount >= servingStopIds.length) return;
+    String stopId = fields[3];
+    // find trip's route via linear scan of the trip table (only for stops we record; acceptable at this scale)
+    for (int i = 0; i < tripCount; i++) {
+     if (tripIds[i] != null && tripIds[i].equals(fields[0])) {
+      if (!servingContains(stopId, tripRoute[i])) {
+       servingStopIds[servingCount] = stopId;
+       servingRouteIds[servingCount] = tripRoute[i];
+       servingCount++;
+      }
+      break;
+     }
+    }
+   }, 4);
    readCsv(zip, "stops.txt", fields -> {
     if (busStopCount >= busStopIds.length) return;
     busStopIds[busStopCount] = fields[0];
@@ -143,6 +175,87 @@ public class GtfsService {
     busRouteCount++;
    }, 3);
   }
+ }
+
+ /** Linear membership check over the serving arrays (bounded by per-stop route count, small). */
+ private boolean servingContains(String stopId, String routeId) {
+  for (int i = 0; i < servingCount; i++) {
+   if (servingStopIds[i].equals(stopId) && servingRouteIds[i].equals(routeId)) return true;
+  }
+  return false;
+ }
+
+ /** Route ids serving a stop (from stop_times+trips mapping), deduplicated. */
+ public String[] routesServing(String stopId) {
+  String[] temp = new String[64]; int n = 0;
+  if (stopId == null) return new String[0];
+  for (int i = 0; i < servingCount && n < temp.length; i++) {
+   if (servingStopIds[i].equals(stopId)) {
+    boolean dup = false;
+    for (int k = 0; k < n; k++) if (temp[k].equals(servingRouteIds[i])) { dup = true; break; }
+    if (!dup) temp[n++] = servingRouteIds[i];
+   }
+  }
+  String[] out = new String[n]; System.arraycopy(temp, 0, out, 0, n); return out;
+ }
+
+ /** First common route_id between two stop groups; null if none. */
+ public static String firstCommonRoute(String[] a, String[] b) {
+  for (String x : a) for (String y : b) if (x.equals(y)) return x;
+  return null;
+ }
+
+ /** One-transfer plan: a route near the origin, a route at the destination, and their shared stop. */
+ public static class Transfer {
+  public final String fromRoute, toRoute, transferStopName;
+  public Transfer(String f, String t, String s){fromRoute=f; toRoute=t; transferStopName=s;}
+ }
+
+ /**
+  * Finds a one-transfer option: an origin-area route R1 and a destination route R2
+  * that share a physical stop (R1 -> shared stop -> R2). Data: official GTFS feed.
+  */
+ public Transfer findTransfer(String[] originRouteIds, String[] destRouteIds, int maxResults) {
+  int found = 0;
+  for (String r1 : originRouteIds) {
+   for (String r2 : destRouteIds) {
+    if (r1.equals(r2)) continue; // direct route handled elsewhere
+    String sharedStop = sharedStopOf(r1, r2);
+    if (sharedStop != null) {
+     String name = stopNameOf(sharedStop);
+     if (name != null) return new Transfer(r1, r2, name);
+     if (++found >= maxResults) return null;
+    }
+   }
+  }
+  return null;
+ }
+
+ // Route -> stops mapping built from the serving arrays (linear scans, plain arrays only).
+
+ private String sharedStopOf(String routeId1, String routeId2) {
+  // collect stops of route1 (bounded scan), check membership for route2
+  String[] s1 = new String[600]; int n1 = 0;
+  for (int i = 0; i < servingCount && n1 < s1.length; i++) {
+   if (servingRouteIds[i].equals(routeId1)) {
+    boolean dup = false;
+    for (int k = 0; k < n1; k++) if (s1[k].equals(servingStopIds[i])) { dup = true; break; }
+    if (!dup) s1[n1++] = servingStopIds[i];
+   }
+  }
+  for (int i = 0; i < servingCount; i++) {
+   if (servingRouteIds[i].equals(routeId2)) {
+    for (int k = 0; k < n1; k++) if (s1[k].equals(servingStopIds[i])) return s1[k];
+   }
+  }
+  return null;
+ }
+
+ private String stopNameOf(String stopId) {
+  // rail stops first, then bus stops
+  for (int i = 0; i < railStopCount; i++) if (railStopIds[i].equals(stopId)) return railStopNames[i];
+  for (int i = 0; i < busStopCount; i++) if (busStopIds[i].equals(stopId)) return busStopNames[i];
+  return null;
  }
 
  interface RowHandler { void handle(String[] fields); }
@@ -258,9 +371,30 @@ public class GtfsService {
   return routeId;
  }
 
+ /** Union of route ids serving ANY bus stop within maxKm of (lat,lon) — origin-side lookup. */
+ public String[] routesServingArea(double lat, double lon, double maxKm) {
+  String[] temp = new String[64]; int n = 0;
+  for (int i = 0; i < busStopCount && n < temp.length; i++) {
+   if (distanceKm(lat, lon, busStopLat[i], busStopLon[i]) <= maxKm) {
+    for (String r : routesServing(busStopIds[i])) {
+     boolean dup = false;
+     for (int k = 0; k < n; k++) if (temp[k].equals(r)) { dup = true; break; }
+     if (!dup) temp[n++] = r;
+    }
+   }
+  }
+  String[] out = new String[n]; System.arraycopy(temp, 0, out, 0, n); return out;
+ }
+
  /** Bus route number for a route_id (e.g. B1000 -> "SUNWAY LINE"), or null. */
  public String busRouteNumber(String routeId) {
   for (int i = 0; i < busRouteCount; i++) if (busRouteIds[i].equals(routeId)) return busRouteNumbers[i];
+  return null;
+ }
+
+ /** Bus route long name for a route_id, or null. */
+ public String busRouteLongName(String routeId) {
+  for (int i = 0; i < busRouteCount; i++) if (busRouteIds[i].equals(routeId)) return busRouteLongNames[i];
   return null;
  }
 

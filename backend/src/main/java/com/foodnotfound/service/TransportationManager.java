@@ -20,6 +20,7 @@ public class TransportationManager {
  private static final String DEFAULT_ORIGIN = "Universiti Malaya";
  private static final double WALK_KM = 1.2;      // a rail station this close counts as "served by rail"
  private static final double BUS_WALK_KM = 0.5;
+ private static final double UM_LAT_C = 3.1205, UM_LON_C = 101.6575; // UM reference point for origin-side stop lookup
 
  private final GtfsService gtfs; // null in unit tests: curated guidance only
 
@@ -53,8 +54,7 @@ public class TransportationManager {
   if(bus != null) {
    List<String> steps = new ArrayList<>();
    steps.add("Walk to the nearest bus stop near " + from + ".");
-   steps.add("By bus: Rapid KL buses serve " + bus.name + " (about " + Math.round(bus.distanceKm * 1000)
-    + " m from the destination). Check the Google Maps link for the exact bus number from your origin.");
+   steps.add(busStep(bus));
    steps.add("Alight near " + to + " and walk the remaining distance.");
    steps.add("Use the Google Maps link for live bus numbers, departure times and navigation.");
    j.setSteps(steps);
@@ -62,6 +62,32 @@ public class TransportationManager {
     + "In-app steps are indicative; the Google Maps link has live schedules.");
   }
   return j;
+ }
+
+ /**
+  * Member 3 (cbf3ed2): the exact bus number when one GTFS route serves both a stop near UM and the stop near the
+  * destination; else one route with one transfer; else the corridor sentence. All from the official GTFS feed.
+  */
+ private String busStep(GtfsService.Stop bus) {
+  String generic = "By bus: Rapid KL buses serve " + bus.name + " (about " + Math.round(bus.distanceKm * 1000)
+   + " m from the destination). Check the Google Maps link for the exact bus number from your origin.";
+  // Origin-side routes: union of ALL bus routes serving stops within 1.2 km of UM.
+  String[] originRoutes = gtfs.routesServingArea(UM_LAT_C, UM_LON_C, 1.2);
+  if (originRoutes.length == 0) return generic;
+  String busLine = GtfsService.firstCommonRoute(originRoutes, gtfs.routesServing(bus.id));
+  if (busLine != null) {
+   String number = gtfs.busRouteNumber(busLine);
+   String longName = gtfs.busRouteLongName(busLine);
+   return "One verified option from GTFS data: take bus " + (number != null ? number : busLine)
+    + (longName != null ? " (" + longName + ")" : "")
+    + " towards " + bus.name + " (the stop is about " + Math.round(bus.distanceKm * 1000) + " m from the destination).";
+  }
+  GtfsService.Transfer tr = gtfs.findTransfer(originRoutes, gtfs.routesServing(bus.id), 1);
+  if (tr == null) return generic;
+  String n1 = gtfs.busRouteNumber(tr.fromRoute), n2 = gtfs.busRouteNumber(tr.toRoute);
+  return "One verified option from GTFS data (with one transfer): take bus " + n1
+   + " to " + tr.transferStopName + ", transfer to bus " + n2
+   + ", and alight near " + bus.name + " (about " + Math.round(bus.distanceKm * 1000) + " m from the destination).";
  }
 
  public TransportJourney planPublicTransit(String origin, String destination) {

@@ -25,31 +25,98 @@ function sayBriefly(message) {
  setTimeout(() => { if (statusNode.textContent === message) say(statusNode, ""); }, 8000);
 }
 
+// ---------- checks before anything is sent: say exactly what's wrong with which box ----------
+/** "2600 5281" and "123-456" are fine: spaces and dashes from copying are dropped. */
+const digitsOnly = v => String(v || "").replace(/[\s-]/g, "");
+function idProblem(id) {
+ if (!id) return "Type your student ID: 8 digits, e.g. 26005281.";
+ if (/\D/.test(id)) return "A student ID is numbers only, e.g. 26005281 (no letters).";
+ if (id.length !== 8) return `That's ${id.length} digit${id.length === 1 ? "" : "s"}. A student ID has 8, e.g. 26005281.`;
+ return null;
+}
+function pinProblem(pin, what) {
+ what = what || "your PIN";
+ if (!pin) return `Type ${what}: 6 digits.`;
+ if (/\D/.test(pin)) return "A PIN is numbers only.";
+ if (pin.length !== 6) return `That's ${pin.length} digit${pin.length === 1 ? "" : "s"}. A PIN has 6.`;
+ return null;
+}
+function codeProblem(code) {
+ if (!code) return "Type the 6-digit code from the email.";
+ if (/\D/.test(code)) return "The code is numbers only: the 6 digits in the email.";
+ if (code.length !== 6) return `That's ${code.length} digit${code.length === 1 ? "" : "s"}. The code in the email has 6.`;
+ return null;
+}
+/** Mark the box that's wrong (red outline until the user types), say why, and put the cursor there. */
+function authProblem(statusNode, input, message, actions) {
+ if (input) { input.setAttribute("aria-invalid", "true"); input.focus(); if (input.value && input.select) input.select(); }
+ say(statusNode, message, "error", actions);
+}
+
+// ---------- sign-in paused after 5 wrong PINs: the button counts down instead of failing again ----------
+let lockTimer = null;
+function startLockCountdown(seconds) {
+ clearInterval(lockTimer);
+ let left = Math.max(1, Math.round(seconds));
+ const btn = $("signin-btn");
+ const tick = () => {
+  if (left <= 0 || currentUser()) {
+   clearInterval(lockTimer); lockTimer = null;
+   btn.disabled = false; btn.textContent = "Sign in";
+   return;
+  }
+  btn.disabled = true;
+  btn.textContent = `Try again in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  left--;
+ };
+ tick();
+ lockTimer = setInterval(tick, 1000);
+}
+function forgotPinButton() { return smallButton("Forgot PIN?", () => openCodeFlow("reset")); }
+// the pause is for one student ID: typing another one ends the countdown here (the server still checks)
+$("signin-id").addEventListener("input", () => { if (lockTimer) { clearInterval(lockTimer); lockTimer = null; $("signin-btn").disabled = false; $("signin-btn").textContent = "Sign in"; } });
+
 // ---------- normal sign-in ----------
-$("signin-form").addEventListener("submit", e => {
+$("signin-form").addEventListener("submit", async e => {
  e.preventDefault();
- const studentId = $("signin-id").value.trim();
- const pin = $("signin-pin").value.trim();
+ if (lockTimer) return;
+ const studentId = digitsOnly($("signin-id").value);
+ const pin = digitsOnly($("signin-pin").value);
  const statusNode = $("signin-status");
- if (!/^\d{8}$/.test(studentId)) { say(statusNode, "Student ID must be 8 digits, e.g. 26005281.", "error"); $("signin-id").focus(); return; }
- if (!/^\d{6}$/.test(pin)) { say(statusNode, "PIN must be 6 digits.", "error"); $("signin-pin").focus(); return; }
- withBusy($("signin-btn"), "Signing in…", async () => {
+ const idErr = idProblem(studentId);
+ if (idErr) { authProblem(statusNode, $("signin-id"), idErr); return; }
+ $("signin-id").value = studentId;
+ const pinErr = pinProblem(pin);
+ if (pinErr) { authProblem(statusNode, $("signin-pin"), pinErr, [forgotPinButton()]); return; }
+ const wait = await withBusy($("signin-btn"), "Signing in…", async () => {
   try {
    const r = await api("/auth/login", { method: "POST", body: { studentId, pin }, auth: false });
    $("signin-pin").value = "";
    setAuth(r.studentId || studentId, r.token);
    sayBriefly("Welcome back!");
+   return 0;
   } catch (err) {
+   const body = err.body || {};
    if (err.code === "NOT_REGISTERED") {        // #18 no auto-register: offer the emailed-code flow
     $("signin-pin").value = "";
-    openCodeFlow("register", "No account for " + studentId + " yet — create one with a code sent to your siswamail.");
-   } else if (err.code === "LOCKED") {
-    say(statusNode, err.message || "Too many wrong PINs — try again in 5 minutes.", "error");
-   } else if (err.code === "WRONG_PIN") {
-    say(statusNode, err.message, "error");
-   } else say(statusNode, err.message, "error");
+    openCodeFlow("register", `No account for ${studentId} yet. If that's your student ID, create your account below. A typo? Tap Back and fix it.`);
+    return 0;
+   }
+   if (err.code === "WRONG_PIN") {
+    $("signin-pin").value = "";
+    authProblem(statusNode, $("signin-pin"), err.message, [forgotPinButton()]);
+    return body.retryAfterSeconds || 0; // the 5th wrong PIN starts the pause
+   }
+   if (err.code === "LOCKED") {
+    $("signin-pin").value = "";
+    say(statusNode, err.message, "error", [forgotPinButton()]);
+    return body.retryAfterSeconds || 300;
+   }
+   say(statusNode, err.message, "error");
+   return 0;
   }
  });
+ if (wait) startLockCountdown(wait); // after withBusy has put the button back
 });
 
 $("signout-btn").addEventListener("click", () => withBusy($("signout-btn"), "Signing out…", async () => {
@@ -173,9 +240,11 @@ function signInInsteadButton() {
 
 $("code-send-btn").addEventListener("click", async () => {
  if (resendTimer) return;
- const studentId = $("code-id").value.trim();
+ const studentId = digitsOnly($("code-id").value);
  const sendStatus = $("code-send-status");
- if (!/^\d{8}$/.test(studentId)) { say(sendStatus, "Student ID must be 8 digits, e.g. 26005281.", "error"); $("code-id").focus(); return; }
+ const idErr = idProblem(studentId);
+ if (idErr) { authProblem(sendStatus, $("code-id"), idErr); return; }
+ $("code-id").value = studentId;
  const purpose = codeMode;
  const wait = await withBusy($("code-send-btn"), "Sending…", async () => {
   try {
@@ -192,12 +261,12 @@ $("code-send-btn").addEventListener("click", async () => {
   } catch (err) {
    if (err.code === "CODE_COOLDOWN") {
     say(sendStatus, err.message, "error");
-    const m = /(\d+)\s*s\b/.exec(err.message || "");
-    return m ? Number(m[1]) : RESEND_SECONDS;
+    $("code-step2").hidden = false; // the code already sent still works: let them type it
+    return (err.body && err.body.retryAfterSeconds) || RESEND_SECONDS;
    }
    if (err.code === "ALREADY_REGISTERED") say(sendStatus, err.message, "error", [signInInsteadButton(), smallButton("Forgot PIN?", () => openCodeFlow("reset"))]);
    else if (err.code === "NOT_REGISTERED") say(sendStatus, err.message, "error", [smallButton("Create account instead", () => openCodeFlow("register"))]);
-   else if (err.code === "TOO_MANY_CODES") say(sendStatus, err.message, "error");
+   else if (err.code === "TOO_MANY_CODES") { say(sendStatus, err.message, "error"); $("code-step2").hidden = false; }
    else if (err.code === "EMAIL_FAILED") say(sendStatus, err.message || "Couldn't send the email right now — try again in a minute.", "error");
    else say(sendStatus, err.message, "error");
    return 0;
@@ -210,13 +279,16 @@ $("code-send-btn").addEventListener("click", async () => {
 $("code-form").addEventListener("submit", e => {
  e.preventDefault();
  const statusNode = $("code-status");
- const studentId = $("code-id").value.trim();
- const code = $("code-input").value.trim();
- const pin = $("code-pin").value.trim(), pin2 = $("code-pin2").value.trim();
- if (!/^\d{8}$/.test(studentId)) { say(statusNode, "Student ID must be 8 digits, e.g. 26005281.", "error"); $("code-id").focus(); return; }
- if (!/^\d{6}$/.test(code)) { say(statusNode, "Type the 6-digit code from the email.", "error"); $("code-input").focus(); return; }
- if (!/^\d{6}$/.test(pin)) { say(statusNode, "PIN must be 6 digits.", "error"); $("code-pin").focus(); return; }
- if (pin !== pin2) { say(statusNode, "The two PINs don't match.", "error"); $("code-pin2").focus(); return; }
+ const studentId = digitsOnly($("code-id").value);
+ const code = digitsOnly($("code-input").value);
+ const pin = digitsOnly($("code-pin").value), pin2 = digitsOnly($("code-pin2").value);
+ const idErr = idProblem(studentId), codeErr = codeProblem(code), pinErr = pinProblem(pin, "a new PIN");
+ if (idErr) { authProblem(statusNode, $("code-id"), idErr); return; }
+ if (codeErr) { authProblem(statusNode, $("code-input"), codeErr); return; }
+ $("code-input").value = code;
+ if (pinErr) { authProblem(statusNode, $("code-pin"), pinErr); return; }
+ if (!pin2) { authProblem(statusNode, $("code-pin2"), "Type the same PIN again to confirm it."); return; }
+ if (pin !== pin2) { $("code-pin2").value = ""; authProblem(statusNode, $("code-pin2"), "The two PINs don't match. Type the new PIN again."); return; }
  const register = codeMode === "register";
  withBusy($("code-submit-btn"), register ? "Creating…" : "Saving…", async () => {
   try {
@@ -233,7 +305,12 @@ $("code-form").addEventListener("submit", e => {
    sayBriefly(register ? "Account created — you're signed in. Next time just use your student ID and PIN."
                        : "New PIN saved — you're signed in. Any other devices were signed out.");
   } catch (err) {
-   if (err.code === "WRONG_CODE") { say(statusNode, err.message, "error"); $("code-input").select(); }
+   if (err.code === "WRONG_CODE") {
+    if (err.body && err.body.triesLeft === 0) { // that code is gone: the only way on is a new one
+     $("code-input").value = "";
+     say(statusNode, err.message, "error", [smallButton("Send a new code", () => $("code-send-btn").click())]);
+    } else authProblem(statusNode, $("code-input"), err.message);
+   }
    else if (err.code === "CODE_EXPIRED") {
     $("code-input").value = "";
     say(statusNode, err.message, "error", [smallButton("Send a new code", () => $("code-send-btn").click())]);

@@ -404,7 +404,7 @@
    </div>
    <form id="signin-form" class="signin-form" novalidate>
     <label for="signin-id">Student ID
-     <input id="signin-id" name="username" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="username" placeholder="e.g. 26005281" required>
+     <input id="signin-id" name="username" inputmode="numeric" maxlength="11" autocomplete="username" placeholder="e.g. 26005281" required>
     </label>
     <label for="signin-pin">6-digit PIN
      <input id="signin-pin" name="password" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="current-password" placeholder="6 digits" required>
@@ -417,13 +417,13 @@
     <p id="code-title" class="code-title">Create your account</p>
     <p id="code-intro" class="code-intro">We'll email a 6-digit code to <strong id="code-email">your siswamail</strong>.</p>
     <label for="code-id">Student ID
-     <input id="code-id" name="username" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="username" placeholder="e.g. 26005281" required>
+     <input id="code-id" name="username" inputmode="numeric" maxlength="11" autocomplete="username" placeholder="e.g. 26005281" required>
     </label>
     <button id="code-send-btn" class="button" type="button">Send code</button>
     <p id="code-send-status" class="status" role="status" aria-live="polite"></p>
     <div id="code-step2" class="code-step2" hidden>
      <label for="code-input">Code from email
-      <input id="code-input" name="one-time-code" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="one-time-code" placeholder="6 digits">
+      <input id="code-input" name="one-time-code" inputmode="numeric" maxlength="9" autocomplete="one-time-code" placeholder="6 digits">
      </label>
      <label for="code-name">Your name <span class="muted">(what others see)</span>
       <input id="code-name" maxlength="30" autocomplete="name" placeholder="e.g. Wei Bin">
@@ -663,7 +663,8 @@
     <h3>Change your PIN</h3>
     <div class="grid2">
      <label>Current PIN<input id="cp-old" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required></label>
-     <label>New PIN<input id="cp-new" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" required></label>
+     <label>New PIN<input id="cp-new" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" required></label>
+     <label>New PIN again<input id="cp-new2" type="password" inputmode="numeric" pattern="\d{6}" maxlength="6" autocomplete="new-password" required></label>
     </div>
     <p id="changepin-status" class="status" role="status" aria-live="polite"></p>
     <div class="sheet-actions">
@@ -727,7 +728,7 @@
  <script src="js/config.js" defer></script>
  <script src="js/core.js?v=20261204-2" defer></script>
  <script src="js/shell.js?v=20261203-7" defer></script>
- <script src="js/auth.js?v=20261203-3" defer></script>
+ <script src="js/auth.js?v=20261204-5" defer></script>
  <script src="js/carpool.js?v=20261204-16" defer></script>
  <script src="js/chat.js?v=20261204-2" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
@@ -736,7 +737,7 @@
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261203-7" defer></script>
  <script src="js/social.js?v=20261204-1" defer></script>
- <script src="js/settings.js?v=20261203-4" defer></script>
+ <script src="js/settings.js?v=20261204-5" defer></script>
  <script src="js/app.js?v=20261204-4" defer></script>
  <script src="js/studio-fx.js?v=20261203-1" defer></script>
 </body></html>

@@ -108,8 +108,8 @@ public class AuthManager {
   String p = checkPin(pin);
   LocalDateTime now = TimeUtil.now();
   int u = findUser(id);
-  if(u<0) throw new NotFoundException("NOT_REGISTERED", "No account for this student ID yet — we'll email a code to your siswamail to create one");
-  if(!pinMatches(u, p, now)) throw new AuthException("WRONG_PIN", "Wrong PIN for this student ID");
+  if(u<0) throw new NotFoundException("NOT_REGISTERED", "No account for "+id+" yet. Check the number; if it's right, create an account with a code sent to your siswamail");
+  if(!pinMatches(u, p, now)) throw wrongPin(u, now, false, "Wrong PIN for "+id);
   return new LoginResult(id, issueToken(id, now), false);
  }
 
@@ -119,8 +119,11 @@ public class AuthManager {
   * Throws LOCKED while locked; constant-time compare; a match clears the counter.
   */
  private boolean pinMatches(int u, String pin, LocalDateTime now) {
-  if(lockedUntil[u]!=null && now.isBefore(lockedUntil[u]))
-   throw new RateLimitedException("LOCKED", "Too many wrong PINs — try again in "+LOCK_MIN+" minutes");
+  if(lockedUntil[u]!=null && now.isBefore(lockedUntil[u])) {
+   long secs = Duration.between(now, lockedUntil[u]).getSeconds();
+   throw new RateLimitedException("LOCKED", "Too many wrong PINs, so sign-in is paused for this student ID. Try again in "
+    +minutesWords(secs)+", or use Forgot PIN to set a new one now").withRetryAfter(secs);
+  }
   if(!sameHash(sha256(salts[u]+pin), pinHashes[u])) {
    if(failWindowStart[u]==null || failWindowStart[u].isBefore(now.minusMinutes(FAIL_WINDOW_MIN))) { failWindowStart[u]=now; fails[u]=0; }
    fails[u]++;
@@ -129,6 +132,35 @@ public class AuthManager {
   }
   fails[u]=0; failWindowStart[u]=null; lockedUntil[u]=null;
   return true;
+ }
+
+ /**
+  * The error for a wrong PIN: how many guesses are left before the 5-minute pause, or that this guess started it.
+  * forbidden = the student is signed in (PIN change, account deletion): 403, so the page doesn't sign them out.
+  * Precondition: pinMatches(u, …) just returned false. Postcondition: a WRONG_PIN error carrying triesLeft.
+  */
+ private CarpoolException wrongPin(int u, LocalDateTime now, boolean forbidden, String lead) {
+  String msg;
+  int left;
+  long wait = 0;
+  if(lockedUntil[u]!=null && now.isBefore(lockedUntil[u])) { // this guess was the last one
+   left = 0;
+   wait = Duration.between(now, lockedUntil[u]).getSeconds();
+   msg = lead+". That was "+MAX_FAILS+" wrong tries, so sign-in is paused for "+LOCK_MIN+" minutes. Forgot it? Use Forgot PIN to set a new one now";
+  } else {
+   left = MAX_FAILS-fails[u];
+   msg = lead+". "+left+" "+(left==1 ? "try" : "tries")+" left before sign-in is paused for "+LOCK_MIN+" minutes";
+  }
+  CarpoolException e = forbidden ? new ForbiddenException("WRONG_PIN", msg) : new AuthException("WRONG_PIN", msg);
+  e.withTriesLeft(left);
+  if(wait>0) e.withRetryAfter(wait);
+  return e;
+ }
+
+ /** 75 → "2 minutes", 30 → "1 minute" (rounded up, never "0 minutes"). */
+ static String minutesWords(long seconds) {
+  long m = Math.max(1, (seconds+59)/60);
+  return m+" minute"+(m==1 ? "" : "s");
  }
 
  // ================= #18 verification code sent to <studentId>@siswa.um.edu.my =================
@@ -201,9 +233,10 @@ public class AuthManager {
   String op = checkPin(oldPin), np = checkPin(newPin);
   int u = findUser(user);
   if(u<0) throw new AuthException("Please sign in again");
-  if(!pinMatches(u, op, TimeUtil.now()))
-   throw new AuthException("Old PIN doesn't match — if you forgot it, use 'Forgot PIN' to get an email code");
-  if(op.equals(np)) throw new AuthException("New PIN must be different from the old one");
+  LocalDateTime now = TimeUtil.now();
+  // 403 / 400, never 401: a typo here must not sign the student out
+  if(!pinMatches(u, op, now)) throw wrongPin(u, now, true, "That isn't your current PIN");
+  if(op.equals(np)) throw new IllegalArgumentException("Your new PIN must be different from your current PIN");
   salts[u]=randomHex(16); pinHashes[u]=sha256(salts[u]+np);
   saveUsers();
   // a PIN change keeps THIS token (the caller is signed in) but revokes other devices
@@ -222,8 +255,8 @@ public class AuthManager {
   String p = checkPin(pin);
   int u = findUser(user);
   if(u<0) throw new AuthException("Please sign in again");
-  if(!pinMatches(u, p, TimeUtil.now()))
-   throw new ForbiddenException("WRONG_PIN", "The current PIN doesn't match");
+  LocalDateTime now = TimeUtil.now();
+  if(!pinMatches(u, p, now)) throw wrongPin(u, now, true, "That isn't your current PIN");
   return user;
  }
 
@@ -312,12 +345,14 @@ public class AuthManager {
   if(codeLastSent[r]!=null) {
    long secs = Duration.between(codeLastSent[r], now).getSeconds();
    if(secs<COOLDOWN_SECONDS)
-    throw new RateLimitedException("CODE_COOLDOWN", "Please wait "+(COOLDOWN_SECONDS-secs)+" s before asking for another code");
+    throw new RateLimitedException("CODE_COOLDOWN", "We just sent you a code. Please wait "+(COOLDOWN_SECONDS-secs)+" s before asking for another one")
+     .withRetryAfter(COOLDOWN_SECONDS-secs);
   }
   if(codeHourStart[r]==null || !now.isBefore(codeHourStart[r].plusHours(1))) { codeHourStart[r]=now; codeHourCount[r]=0; }
   if(codeHourCount[r]>=MAX_CODES_PER_HOUR) {
-   long mins = Math.max(1, (Duration.between(now, codeHourStart[r].plusHours(1)).getSeconds()+59)/60);
-   throw new RateLimitedException("TOO_MANY_CODES", "Too many codes for this student ID — try again in "+mins+" minute"+(mins==1?"":"s"));
+   long secs = Duration.between(now, codeHourStart[r].plusHours(1)).getSeconds();
+   throw new RateLimitedException("TOO_MANY_CODES", "That's "+MAX_CODES_PER_HOUR+" codes in an hour for this student ID. Try again in "
+    +minutesWords(secs)+". The last code we sent still works until it expires").withRetryAfter(secs);
   }
   String code = String.format("%06d", RANDOM.nextInt(1_000_000));
   codePurpose[r]=purpose; codeSalt[r]=randomHex(16); codeHash[r]=sha256(codeSalt[r]+code);
@@ -335,14 +370,23 @@ public class AuthManager {
  /** Correct, unexpired, right purpose → used up (single use). Wrong → 401 WRONG_CODE; the 5th wrong try destroys it. */
  private void verifyCode(String id, String purpose, String code, LocalDateTime now) {
   int r = findCodeRow(id);
-  if(r<0 || codeHash[r]==null || !purpose.equals(codePurpose[r]))
-   throw new CodeExpiredException("No active code for this student ID — request a new code");
-  if(!now.isBefore(codeExpires[r])) { destroyCode(r); throw new CodeExpiredException("This code has expired — request a new code"); }
+  if(r<0 || codeHash[r]==null)
+   throw new CodeExpiredException("There's no code waiting for "+id+". It may have been used already, or it was sent for another student ID. Tap Send code to get one");
+  if(!purpose.equals(codePurpose[r]))
+   throw new CodeExpiredException("This code was sent to "+(PURPOSE_REGISTER.equals(codePurpose[r]) ? "create an account" : "reset a PIN")
+    +", not to "+(PURPOSE_REGISTER.equals(purpose) ? "create an account" : "reset a PIN")+". Tap Send code to get the right one");
+  if(!now.isBefore(codeExpires[r])) {
+   destroyCode(r);
+   throw new CodeExpiredException("This code has expired (codes last "+CODE_MINUTES+" minutes). Tap Send code to get a new one");
+  }
   if(!sameHash(sha256(codeSalt[r]+code), codeHash[r])) {   // constant-time compare
    codeTries[r]++;
    int left = CODE_MAX_TRIES-codeTries[r];
-   if(left<=0) { destroyCode(r); throw new AuthException("WRONG_CODE", "Wrong code — that was the last try. Request a new code"); }
-   throw new AuthException("WRONG_CODE", "Wrong code — "+left+" "+(left==1 ? "try" : "tries")+" left");
+   if(left<=0) {
+    destroyCode(r);
+    throw new AuthException("WRONG_CODE", "Wrong code, and that was the last try, so this code no longer works. Tap Send code to get a new one").withTriesLeft(0);
+   }
+   throw new AuthException("WRONG_CODE", "Wrong code. "+left+" "+(left==1 ? "try" : "tries")+" left. Only the newest email's code works").withTriesLeft(left);
   }
   destroyCode(r);
  }

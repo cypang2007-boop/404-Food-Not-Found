@@ -128,19 +128,31 @@ function openChangePin() {
   const dlg = $("settings-dialog");
   $("settings-form").hidden = true;
   $("changepin-form").hidden = false;
-  $("cp-old").value = ""; $("cp-new").value = "";
+  $("cp-old").value = ""; $("cp-new").value = ""; $("cp-new2").value = "";
+  say($("changepin-status"), "");
   dlg.showModal();
+  $("cp-old").focus();
 }
 $("changepin-form").addEventListener("submit", async e => {
   e.preventDefault();
   const st = $("changepin-status");
-  await withBusy($("changepin-save"), "…", async () => {
+  const oldPin = digitsOnly($("cp-old").value), newPin = digitsOnly($("cp-new").value), again = digitsOnly($("cp-new2").value);
+  // say which box is wrong before asking the server (helpers from auth.js)
+  const oldErr = pinProblem(oldPin, "your current PIN"), newErr = pinProblem(newPin, "a new PIN");
+  if (oldErr) { authProblem(st, $("cp-old"), oldErr); return; }
+  if (newErr) { authProblem(st, $("cp-new"), newErr); return; }
+  if (newPin === oldPin) { authProblem(st, $("cp-new"), "Your new PIN is the same as your current one. Pick a different 6 digits."); return; }
+  if (!again) { authProblem(st, $("cp-new2"), "Type the new PIN again to confirm it."); return; }
+  if (again !== newPin) { $("cp-new2").value = ""; authProblem(st, $("cp-new2"), "The two new PINs don't match. Type the new PIN again."); return; }
+  await withBusy($("changepin-save"), "Changing…", async () => {
     try {
-      await api("/auth/change-pin", { method: "PUT", body: { oldPin: $("cp-old").value, newPin: $("cp-new").value } });
-      say(st, "PIN changed — other devices stay signed out until they sign in again.", "ok");
-      $("cp-old").value = ""; $("cp-new").value = "";
+      await api("/auth/change-pin", { method: "PUT", body: { oldPin, newPin } });
+      say(st, "PIN changed. Use the new one next time; other devices were signed out.", "ok");
+      $("cp-old").value = ""; $("cp-new").value = ""; $("cp-new2").value = "";
     } catch (err) {
-      say(st, err.message, "error");
+      if (err.code === "WRONG_PIN") { $("cp-old").value = ""; authProblem(st, $("cp-old"), err.message); }
+      else if (err.code === "LOCKED") say(st, err.message.replace("use Forgot PIN", "sign out and use Forgot PIN"), "error");
+      else say(st, err.message, "error");
     }
   });
 });

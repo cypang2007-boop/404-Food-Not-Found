@@ -172,8 +172,11 @@ class AuthManagerTest {
  @Test void changePinRejectsWrongOldPinAndSamePin() throws Exception {
   AuthManager a = auth();
   String token = register(a, "26005281", "123456").token();
-  assertThrows(AuthException.class, ()->a.changePin("Bearer "+token, "000000", "654321"));
-  assertThrows(AuthException.class, ()->a.changePin("Bearer "+token, "123456", "123456"));
+  // signed in already: 403 / 400, never 401 (a 401 would sign the student out of the page)
+  ForbiddenException wrong = assertThrows(ForbiddenException.class, ()->a.changePin("Bearer "+token, "000000", "654321"));
+  assertEquals("WRONG_PIN", wrong.getCode());
+  assertEquals(4, wrong.getTriesLeft());
+  assertThrows(IllegalArgumentException.class, ()->a.changePin("Bearer "+token, "123456", "123456"));
   assertThrows(AuthException.class, ()->a.changePin(null, "123456", "654321"));
  }
 
@@ -182,7 +185,7 @@ class AuthManagerTest {
   String token = register(a, "26005281", "123456").token();
   for(int i=0;i<5;i++) {
    final String guess = String.format("%06d", i);
-   assertThrows(AuthException.class, ()->a.changePin("Bearer "+token, guess, "654321"));
+   assertEquals("WRONG_PIN", assertThrows(ForbiddenException.class, ()->a.changePin("Bearer "+token, guess, "654321")).getCode());
   }
   // a stolen token can't keep guessing: even the right PIN is locked out now, here and at login
   assertEquals("LOCKED", assertThrows(RateLimitedException.class, ()->a.changePin("Bearer "+token, "123456", "654321")).getCode());

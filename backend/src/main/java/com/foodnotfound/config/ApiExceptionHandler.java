@@ -38,7 +38,10 @@ public class ApiExceptionHandler {
    e instanceof RateLimitedException ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_REQUEST;
   if(e instanceof CodeExpiredException) status = HttpStatus.GONE;                  // #18 410
   if(e instanceof EmailFailedException) status = HttpStatus.SERVICE_UNAVAILABLE;   // #18 503
-  return json(status, new ErrorResponse(e.getMessage(), e.getCode(), e.getGroupId(), e.getMatches()));
+  ResponseEntity<String> out = json(status, new ErrorResponse(e.getMessage(), e.getCode(), e.getGroupId(), e.getMatches(),
+   e.getTriesLeft(), e.getRetryAfterSeconds()));
+  if(e.getRetryAfterSeconds()==null) return out;
+  return ResponseEntity.status(status).headers(out.getHeaders()).header("Retry-After", String.valueOf(e.getRetryAfterSeconds())).body(out.getBody());
  }
 
  @ExceptionHandler(IllegalArgumentException.class)

@@ -130,6 +130,43 @@ class AuthApiTest {
   register("26005283", latest, "123456").andExpect(status().isOk());
  }
 
+ /** Each wrong PIN says how many tries are left; the 5th starts the pause and says how long. */
+ @Test void wrongPinSaysTriesLeftThenHowLongToWait() throws Exception {
+  String token = TestAuth.signIn(mvc, mailer, "26005286");
+  for(int left=4; left>=1; left--)
+   login("26005286", "999999").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("WRONG_PIN"))
+    .andExpect(jsonPath("$.triesLeft").value(left)).andExpect(jsonPath("$.error", containsString(left+(left==1 ? " try" : " tries")+" left")));
+  login("26005286", "999999").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.triesLeft").value(0))
+   .andExpect(jsonPath("$.retryAfterSeconds", allOf(greaterThan(290), lessThanOrEqualTo(300)))).andExpect(jsonPath("$.error", containsString("Forgot PIN")));
+  TimeUtil.shiftMinutes(2);
+  login("26005286", TestAuth.PIN).andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("LOCKED"))
+   .andExpect(jsonPath("$.retryAfterSeconds", allOf(greaterThan(170), lessThanOrEqualTo(180))))
+   .andExpect(header().string("Retry-After", matchesPattern("1[78][0-9]")))
+   .andExpect(jsonPath("$.error", containsString("3 minutes")));
+  // a wrong current PIN in Settings is 403, not 401: the student stays signed in
+  TimeUtil.shiftMinutes(8); // the clock offset is absolute: 8 min after the pause began, so it's over
+  mvc.perform(put("/api/auth/change-pin").header("Authorization", token).contentType(MediaType.APPLICATION_JSON)
+    .content("{\"oldPin\":\"999999\",\"newPin\":\"246810\"}"))
+   .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("WRONG_PIN")).andExpect(jsonPath("$.triesLeft").value(4));
+  mvc.perform(get("/api/auth/me").header("Authorization", token)).andExpect(status().isOk());
+ }
+
+ /** A code for the other purpose, or none at all, says why instead of a bare "no active code". */
+ @Test void codeErrorsSayWhy() throws Exception {
+  postJson("/api/auth/register", "{\"studentId\":\"26005287\",\"code\":\"123456\",\"pin\":\"135790\"}")
+   .andExpect(status().isGone()).andExpect(jsonPath("$.error", containsString("no code waiting")));
+  TestAuth.signIn(mvc, mailer, "26005288");
+  TimeUtil.shiftMinutes(2);
+  requestCode("26005288", "reset").andExpect(status().isOk());
+  String code = mailer.lastCodeFor("26005288@siswa.um.edu.my");
+  register("26005288", code, "135790").andExpect(status().isConflict()); // already has an account: said first
+  requestCode("26005289", "register").andExpect(status().isOk());
+  postJson("/api/auth/reset-pin", "{\"studentId\":\"26005289\",\"code\":\"123456\",\"pin\":\"135790\"}")
+   .andExpect(status().isNotFound()); // no account to reset
+  requestCode("26005290", "register").andExpect(status().isOk());
+  requestCode("26005290", "register").andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.retryAfterSeconds").exists());
+ }
+
  @Test void resetPinRevokesOldTokensAndClearsLockout() throws Exception {
   String oldToken = TestAuth.signIn(mvc, mailer, "26005284");
   String otherDevice = "Bearer "+JsonPath.read(login("26005284", TestAuth.PIN).andReturn().getResponse().getContentAsString(), "$.token");

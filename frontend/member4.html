@@ -7,7 +7,7 @@
  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-33">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-35">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -108,6 +108,13 @@
        <p>UM students sharing a Grab. Join a ride to get its group chat, or start your own.</p>
       </div>
       <button id="start-ride-btn" class="button" type="button">Start a ride</button>
+     </div>
+     <div id="rides-nudge" class="ride-nudge" role="status" hidden>
+      <p id="rides-nudge-text"></p>
+      <div class="ride-nudge-actions">
+       <button id="rides-nudge-show" class="button" type="button">Show those rides</button>
+       <button id="rides-nudge-close" class="button quiet" type="button">Not now</button>
+      </div>
      </div>
      <form id="ride-filters" class="search-form ride-filters panel" autocomplete="off" aria-label="Filter rides">
       <label>Area<input id="rf-area" list="area-list" maxlength="80" placeholder="Any area, e.g. SS2"></label>
@@ -392,6 +399,11 @@
      <h2 id="saved-trips-title">Your trips</h2>
      <div id="saved-trips" class="cards"></div>
     </section>
+    <section class="saved-section" aria-labelledby="saved-history-title">
+     <h2 id="saved-history-title">Ride history</h2>
+     <p class="muted">Rides you've taken, newest first. Only you see this.</p>
+     <div id="saved-history" class="cards"></div>
+    </section>
    </div>
   </section>
  </main>
@@ -652,6 +664,7 @@
       <select id="st-theme"><option value="light">Light</option><option value="dark">Dark</option></select>
      </label>
      <label class="check-label"><input id="st-dynamic" type="checkbox"> Personalised greetings and suggestions on Home and in the assistant (off = plain fixed headings)</label>
+     <label class="check-label"><input id="st-personalise" type="checkbox"> Use my history to personalise: the assistant may use my ride history and saved places (off = only what I type)</label>
     </fieldset>
     <p id="settings-status" class="status" role="status" aria-live="polite"></p>
     <div class="sheet-actions">
@@ -729,15 +742,15 @@
  <script src="js/core.js?v=20261204-3" defer></script>
  <script src="js/shell.js?v=20261204-1" defer></script>
  <script src="js/auth.js?v=20261204-6" defer></script>
- <script src="js/carpool.js?v=20261204-16" defer></script>
+ <script src="js/carpool.js?v=20261204-17" defer></script>
  <script src="js/chat.js?v=20261204-3" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
  <script src="js/travel.js?v=20261204-13" defer></script>
  <script src="js/plan.js?v=20261204-5" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261203-7" defer></script>
- <script src="js/social.js?v=20261204-2" defer></script>
- <script src="js/settings.js?v=20261204-8" defer></script>
+ <script src="js/social.js?v=20261204-3" defer></script>
+ <script src="js/settings.js?v=20261204-9" defer></script>
  <script src="js/app.js?v=20261204-4" defer></script>
  <script src="js/studio-fx.js?v=20261203-1" defer></script>
 </body></html>

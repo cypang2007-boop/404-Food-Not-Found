@@ -25,7 +25,7 @@ public class ProfileStore {
  /** What the owner sees and can edit (order = settings form order). IC and contact stay owner-only. */
  public static final String[] FIELDS = {
   "faculty","course","hasCar","carPlate","carModel","carShare","residence",
-  "contact","ic","email","avatar","theme"
+  "contact","ic","email","avatar","theme","personalise"
  };
  /** Fields any signed-in student may see about another (group contexts): none of the sensitive ones. */
  public static final String[] PUBLIC_FIELDS = {"faculty","course","residence","avatar"};
@@ -79,6 +79,9 @@ public class ProfileStore {
   String carShare = fields.get("carShare");
   if(carShare!=null && !carShare.isEmpty() && !carShare.equals("yes") && !carShare.equals("no"))
    throw new IllegalArgumentException("carShare must be yes or no");
+  String personalise = fields.get("personalise"); // AI plan B: "no" turns off history-based suggestions (empty = on)
+  if(personalise!=null && !personalise.isEmpty() && !personalise.equals("yes") && !personalise.equals("no"))
+   throw new IllegalArgumentException("personalise must be yes or no");
   String theme = fields.get("theme");
   if(theme!=null && !theme.isEmpty() && !theme.equals("light") && !theme.equals("dark"))
    throw new IllegalArgumentException("theme must be light or dark");
@@ -105,6 +108,9 @@ public class ProfileStore {
  }
 
  /** Remove all private profile fields for a deleted account. */
+ /** AI plan B: may the assistant use this student's ride history and saved places? On unless they said "no". */
+ public synchronized boolean personalises(String studentId) { return !"no".equals(get(studentId, "personalise")); }
+
  public synchronized void deleteForUser(String studentId) {
   for(int i=0;i<count;i++) {
    if(!ids[i].equals(studentId)) continue;

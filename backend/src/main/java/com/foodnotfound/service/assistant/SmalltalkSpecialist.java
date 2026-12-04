@@ -12,8 +12,12 @@ import java.util.Locale;
  */
 public class SmalltalkSpecialist {
  private final RestaurantManager restaurants;
+ private final com.foodnotfound.service.CarpoolManager carpools; // the personal greeting counts today's rides (may be null)
 
- public SmalltalkSpecialist(RestaurantManager restaurants) { this.restaurants = restaurants; }
+ public SmalltalkSpecialist(RestaurantManager restaurants) { this(restaurants, null); }
+ public SmalltalkSpecialist(RestaurantManager restaurants, com.foodnotfound.service.CarpoolManager carpools) {
+  this.restaurants = restaurants; this.carpools = carpools;
+ }
 
  /** The honest capability list (#68). */
  String capabilities() {
@@ -26,6 +30,14 @@ public class SmalltalkSpecialist {
  }
 
  public Draft greeting(TurnContext ctx) {
+  // AI plan B/C: a signed-in student gets a greeting that knows them (name, time of day, habit, today's rides)
+  String personal = PersonalSpecialist.greetingLine(ctx.me, carpools, ctx.now);
+  if(personal!=null) {
+   boolean asksScope = IntentRouter.has(" "+ctx.text.toLowerCase(Locale.ROOT)+" ", "what can you do|what do you do|who are you|what are you|help|help me");
+   Draft d = Draft.text(personal+(asksScope ? "\n\nI can:\n"+capabilities() : "\n\nTell me what you feel like, or where you're heading, in your own words."));
+   d.suggestions = PersonalSpecialist.greetingChips(ctx.me);
+   return d;
+  }
   return Draft.text("Hi! I'm the 404 Food Not Found assistant. I can:\n"+capabilities()
    +"\n\nTry: \"anyone riding to SS2 tomorrow 7pm?\" or \"plan my trip to Mid Valley Friday 7pm\".");
  }
@@ -59,16 +71,17 @@ public class SmalltalkSpecialist {
   // small talk is too short for the language detector: a few Malay words decide it ("awak ai ke", "terima kasih")
   if(TasteMemory.EN.equals(l) && IntentRouter.has(" "+ctx.text.toLowerCase(Locale.ROOT)+" ",
      "awak|kamu|anda|hang|ke|terima kasih|makasih|jumpa lagi|selamat|mantap|siapa|baik")) l = TasteMemory.MS;
+  String nm = ctx.me!=null && ctx.me.name!=null ? ", "+ctx.me.name : ""; // C: the student's own name
   String reply;
   switch(kind) {
    case "identity": reply = say(l,
     "Yes, I'm the app's AI helper, not a person. I look things up in this app's own data (restaurants, rides, routes), and every fact is checked before you see it. The students on the ride board are real people, though.",
     "Ya, saya pembantu AI aplikasi ini, bukan manusia. Saya cari dalam data aplikasi ini sendiri (restoran, tumpangan, laluan), dan setiap fakta disemak dulu sebelum ditunjukkan. Pelajar di papan tumpangan tu orang sebenar.",
     "是的，我是这个应用的AI助手，不是真人。我只查应用自己的数据（餐厅、拼车、路线），每条信息都先检查过才给你看。拼车板上的同学都是真人哦。"); break;
-   case "thanks": reply = say(l, "You're welcome! Anything else: food, a ride, or a plan for later?",
-    "Sama-sama! Ada lagi? Makan, tumpangan, atau rancang keluar?", "不客气！还需要什么吗？吃的、拼车，还是规划出行？"); break;
-   case "bye": reply = say(l, "Bye! Enjoy your meal, and come back anytime.",
-    "Jumpa lagi! Selamat menjamu selera.", "再见！吃得开心～"); break;
+   case "thanks": reply = say(l, "You're welcome"+nm+"! Anything else: food, a ride, or a plan for later?",
+    "Sama-sama"+nm+"! Ada lagi? Makan, tumpangan, atau rancang keluar?", "不客气！还需要什么吗？吃的、拼车，还是规划出行？"); break;
+   case "bye": reply = say(l, "Bye"+nm+"! Enjoy your meal, and come back anytime.",
+    "Jumpa lagi"+nm+"! Selamat menjamu selera.", "再见！吃得开心～"); break;
    case "laugh": reply = say(l, "\uD83D\uDE04 Anything else I can find for you?",
     "\uD83D\uDE04 Ada apa-apa lagi saya boleh carikan?", "\uD83D\uDE04 还想找点什么吗？"); break;
    default: reply = say(l, "Okay! What next: more places, a ride, or something else?",

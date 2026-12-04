@@ -80,6 +80,11 @@ public class CarpoolManager {
 
  public synchronized void setEvents(Events e) { events = e; }
 
+ /** AI plan B: departed rides are copied here so the history outlives the 24 h clean-up (null in plain tests). */
+ private RideHistory history;
+ public synchronized void setHistory(RideHistory h) { history = h; }
+ private void remember(CarpoolGroup g) { if(history!=null) history.record(g, restaurantName(g)); }
+
  /** Cluster / zone matching from the restaurant dataset. Optional: without it, matching uses area names only. */
  private DropoffDirectory dropoffs;
  @Autowired(required = false)
@@ -839,12 +844,14 @@ public class CarpoolManager {
   LocalDateTime now = TimeUtil.now();
   LocalDateTime end = dep==null ? null : chatEnd(g, dep);
   if(end!=null && !now.isBefore(end)) {
+   remember(g); // a ride first seen after it finished still counts (record() never adds a ride twice)
    close(g, "TRIP_FINISHED", TimeUtil.stamp(end));
    return true;
   }
   String next = dep!=null && !now.isBefore(dep) ? "DEPARTED" : g.getSeatsLeft()<=0 ? "FULL" : "OPEN";
   if(next.equals(g.getStatus())) return false;
   g.setStatus(next);
+  if("DEPARTED".equals(next)) remember(g);
   return true;
  }
 

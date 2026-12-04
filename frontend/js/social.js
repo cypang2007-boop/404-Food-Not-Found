@@ -607,7 +607,29 @@ async function loadSaved() {
       card.append(actions);
       tBox.append(card);
     });
-    say(status, favs.length + " favourite(s), " + trips.length + " trip(s)");
+    // AI plan B: rides taken, kept after the ride itself is cleaned up; "Go again" plans the same trip
+    const hBox = $("saved-history"); hBox.replaceChildren();
+    const past = Array.isArray(page.history) ? page.history : [];
+    if (past.length === 0) hBox.append(el("p", "", "No rides taken yet. Rides you go on appear here after they leave."));
+    past.forEach(h => {
+      const card = el("article", "card saved-card");
+      const when = h.departureDateTime ? new Date(h.departureDateTime) : null;
+      const whenText = when && !isNaN(when) ? when.toLocaleString("en-MY", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+      card.append(el("h3", null, h.restaurantName || h.destinationArea),
+        el("p", null, [h.restaurantName ? h.destinationArea : "", whenText,
+          h.riders + (h.riders === 1 ? " rider" : " riders"), h.pickupPoint ? "from " + h.pickupPoint : ""].filter(Boolean).join(" · ")));
+      const again = el("button", "button", "Go again"); again.type = "button";
+      again.addEventListener("click", () => {
+        if (h.restaurantId && typeof prefillPlanFromRestaurant === "function") {
+          prefillPlanFromRestaurant({ id: h.restaurantId, name: h.restaurantName || h.destinationArea, destinationArea: h.destinationArea });
+        } else { $("plan-destination").value = h.destinationArea || ""; showView("plan"); }
+      });
+      const actions = el("div", "card-actions");
+      actions.append(again);
+      card.append(actions);
+      hBox.append(card);
+    });
+    say(status, favs.length + " favourite(s), " + trips.length + " trip(s), " + past.length + " past ride(s)");
   } catch (err) { say(status, err.message, "error"); }
 }
 

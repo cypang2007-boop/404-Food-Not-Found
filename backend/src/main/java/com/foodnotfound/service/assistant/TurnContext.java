@@ -29,6 +29,10 @@ public class TurnContext {
   this.session = session; this.text = text; this.x = x; this.now = now; this.minLeadMinutes = minLeadMinutes;
  }
 
+ /** AI plan B: what the app knows about the signed-in student (null for guests and plain tests). */
+ StudentContext me;
+ public void setMe(StudentContext me) { this.me = me; }
+
  Slots slots() { return session.slots; }
  String userId() { return session.studentId; }
  boolean signedIn() { return session.studentId!=null; }

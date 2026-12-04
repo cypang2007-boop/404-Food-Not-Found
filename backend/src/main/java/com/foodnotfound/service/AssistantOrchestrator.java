@@ -25,21 +25,42 @@ public class AssistantOrchestrator {
  private final FoodSpecialist food;
  private final SmalltalkSpecialist smalltalk;
  private final TasteMemory memory;
+ // AI plan B: the sources of StudentContext (any may be null in plain tests: then the student has no context)
+ private final AuthManager auth;
+ private final ProfileStore profiles;
+ private final PreferenceManager preferences;
+ private final RideHistory history;
+ // AI plan D: web search for intercity trips and breakdown news (no search when the server has no key)
+ private WebSpecialist web = new WebSpecialist(null);
+ @Autowired(required=false) public void setWebSearch(WebSearchService w) { this.web = new WebSpecialist(w); }
 
  /** Tests: default estimates, 200 sessions. */
  public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
                               PreferenceManager preferences, Recommender recommender) {
-  this(ai, carpools, restaurants, reviews, preferences, recommender, null,
+  this(ai, carpools, restaurants, reviews, preferences, recommender, null, null, null,
+   "RM2-4 per person per trip", "RM1.5-2.5 per km", "30-60 minutes typical", 200);
+ }
+
+ /** Tests of AI plan B: a student context from these sources. */
+ public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
+                              PreferenceManager preferences, Recommender recommender, ProfileStore profiles,
+                              AuthManager auth, RideHistory history) {
+  this(ai, carpools, restaurants, reviews, preferences, recommender, profiles, auth, history,
    "RM2-4 per person per trip", "RM1.5-2.5 per km", "30-60 minutes typical", 200);
  }
 
  @Autowired
  public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
                               PreferenceManager preferences, Recommender recommender, ProfileStore profiles,
+                              AuthManager auth, RideHistory history,
                               @Value("${assistant.estimates.transit-fare:RM2-4 per person per trip}") String transitFare,
                               @Value("${assistant.estimates.grab-per-km:RM1.5-2.5 per km}") String grabPerKm,
                               @Value("${assistant.estimates.transit-minutes:30-60 minutes typical}") String transitMinutes,
                               @Value("${assistant.sessions.max:200}") int maxSessions) {
+  this.auth = auth;
+  this.profiles = profiles;
+  this.preferences = preferences;
+  this.history = history;
   this.sessions = new SessionStore(maxSessions);
   this.composer = new ReplyComposer(ai);
   this.carpools = carpools;
@@ -47,7 +68,7 @@ public class AssistantOrchestrator {
   this.plan = new PlanSpecialist(carpools, carpool, transitFare, grabPerKm, transitMinutes);
   this.memory = new TasteMemory(preferences);
   this.food = new FoodSpecialist(restaurants, reviews, preferences, recommender, memory);
-  this.smalltalk = new SmalltalkSpecialist(restaurants);
+  this.smalltalk = new SmalltalkSpecialist(restaurants, carpools);
  }
 
  /**
@@ -58,7 +79,17 @@ public class AssistantOrchestrator {
   if(text==null || text.isBlank()) throw new IllegalArgumentException("Text is required");
   if(text.length()>1000) throw new IllegalArgumentException("Message is too long (max 1000 characters)");
   ConversationSession s = sessions.obtain(sessionId, studentId);
-  synchronized(s) { return turn(s, text.trim()); }
+  synchronized(s) { return turn(s, text.trim(), studentId); }
+ }
+
+ /** B5: the gentle card's line and the area it is about (both null = show nothing). */
+ public record Nudge(String text, String area) {}
+
+ /** B5: a personal line for the Rides page, from StudentContext and the ride board only. */
+ public Nudge nudge(String studentId) {
+  StudentContext me = StudentContext.build(studentId, auth, profiles, preferences, history);
+  String text = PersonalSpecialist.nudge(me, carpools, TimeUtil.now());
+  return new Nudge(text, text==null ? null : me.usualArea);
  }
 
  /** A brand-new session id for the "New conversation" button. */
@@ -67,18 +98,29 @@ public class AssistantOrchestrator {
  /** Forget the in-memory session state for an account that is being deleted. */
  public void deleteForStudent(String studentId) { sessions.deleteForStudent(studentId); }
 
- private TurnResult turn(ConversationSession s, String text) {
-  Turns.log(s, "user", text);
+ private TurnResult turn(ConversationSession s, String original, String studentId) {
+  Turns.log(s, "user", original);
+  // AI plan B: who this is (null for a guest), and "the usual" / "same as last time" turned into a normal request
+  StudentContext me = StudentContext.build(studentId, auth, profiles, preferences, history);
+  PersonalSpecialist.Expansion ex = PersonalSpecialist.expand(original, me, TimeUtil.now(), carpools);
+  String text = ex!=null && ex.text()!=null ? ex.text() : original;
   String pending = Turns.takePending(s);
   SlotExtractor.Extraction x = SlotExtractor.extract(text, TimeUtil.now(), s.getSlots(), pending);
   String intent = Turns.hasPrefOffer(s) && Turns.isYesNo(text) ? IntentRouter.PREFS
    : IntentRouter.route(text, x, Turns.intent(s), pending!=null);
   TurnContext ctx = Turns.context(s, text, x, carpools.getMinLeadMinutes());
+  ctx.setMe(me);
+  if(ex!=null && ex.text()==null) { // a shortcut the app can't fill yet: say so honestly, change nothing
+   Draft d = PersonalSpecialist.leadOnly(ex.lead());
+   return Turns.finish(ctx, d, IntentRouter.GENERAL, new String[]{ex.lead(), "java"});
+  }
   if(Turns.isTopic(intent)) Turns.apply(ctx);
   Draft d = IntentRouter.CLOCK.equals(intent) ? smalltalk.clock(ctx, pending)
+   : IntentRouter.WEB.equals(intent) ? web.answer(ctx, WebSpecialist.plan(text))
    : IntentRouter.CHITCHAT.equals(intent) ? smalltalk.chitChat(ctx, IntentRouter.chitChatKind(" "+text.toLowerCase(java.util.Locale.ROOT)+" ", text, x, pending!=null))
    : dispatch(intent, ctx);
   if(IntentRouter.CLOCK.equals(intent)) Turns.keepPending(s, pending); // the trip question is still open
+  if(ex!=null) d = PersonalSpecialist.withLead(d, ex.lead());
   d = Turns.offerMemory(memory, ctx, intent, d); // module 5: "I'm vegetarian" → a "Remember this" button (never saved here)
   String[] composed = composer.compose(ctx, d);
   return Turns.finish(ctx, d, intent, composed);

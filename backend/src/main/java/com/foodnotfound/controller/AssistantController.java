@@ -40,6 +40,15 @@ public class AssistantController {
   return r;
  }
 
+ /**
+  * AI plan B5: one gentle, personal line for the Rides page ("Friday again: 2 rides are going to SS2 later
+  * today"), or {"text":null} when there is nothing worth saying. Signed-in only; nothing is stored.
+  */
+ @GetMapping("/nudge")
+ public AssistantOrchestrator.Nudge nudge(@RequestHeader(value="Authorization", required=false) String authorization) {
+  return orchestrator.nudge(auth.requireUser(authorization));
+ }
+
  /** {} → a brand-new session id (plain string). */
  @PostMapping("/reset")
  public String reset(@RequestBody(required=false) ResetRequest body, @RequestHeader(value="Authorization", required=false) String authorization) {

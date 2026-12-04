@@ -16,11 +16,12 @@ public class AccountDeletionService {
  private final ConversationStore conversations;
  private final ProfileStore profiles;
  private final AssistantOrchestrator assistant;
+ private final RideHistory rideHistory;
  private final Path avatarDir;
 
  public AccountDeletionService(AuthManager auth, CarpoolManager carpools, PreferenceManager preferences,
                                FriendManager friends, NearbyPresenceStore nearby, ConversationStore conversations,
-                               ProfileStore profiles, AssistantOrchestrator assistant,
+                               ProfileStore profiles, AssistantOrchestrator assistant, RideHistory rideHistory,
                                @Value("${carpool.data.dir:../data}") String dataDir) {
   this.auth = auth;
   this.carpools = carpools;
@@ -30,6 +31,7 @@ public class AccountDeletionService {
   this.conversations = conversations;
   this.profiles = profiles;
   this.assistant = assistant;
+  this.rideHistory = rideHistory;
   Path dataPath = Path.of(dataDir).toAbsolutePath().normalize();
   Path parent = dataPath.getParent();
   if(parent==null) throw new IllegalArgumentException("The data directory must have a parent directory");
@@ -42,6 +44,7 @@ public class AccountDeletionService {
   conversations.deleteForUser(user);
   assistant.deleteForStudent(user);
   preferences.deleteForUser(user);
+  rideHistory.deleteForUser(user);
   friends.deleteForUser(user);
   nearby.clear(user);
   profiles.deleteForUser(user);

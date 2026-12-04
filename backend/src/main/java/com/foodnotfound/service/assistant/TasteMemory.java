@@ -269,10 +269,22 @@ public class TasteMemory {
  }
 
  /** "what do you know about me": every note with what Java read from it, then the short summary. */
+ /** AI plan B: what the app itself knows (name, residence, saved places, ride habits), each with its source. */
+ static String aboutYou(TurnContext ctx) {
+  if(ctx.me==null) return "";
+  String[] facts = ctx.me.facts();
+  if(facts.length==0) return "";
+  StringBuilder b = new StringBuilder("From the app:\n");
+  for(String f : facts) b.append("• ").append(f).append('\n');
+  if(ctx.me.personalise) b.append("(Don't want this? Turn off “Use my history to personalise” in Settings.)\n");
+  return b.append('\n').toString();
+ }
+
  Draft list(TurnContext ctx) {
   PreferenceManager.Note[] notes = preferences.notes(ctx.userId());
   String lang = lang(ctx.text);
-  if(notes.length==0) { Draft none = Draft.text(say(lang, "You haven't told me anything to remember yet. Tell me in your own words — e.g. “I'm vegetarian”, "
+  String about = aboutYou(ctx);
+  if(notes.length==0) { Draft none = Draft.text(about+say(lang, "You haven't told me anything to remember yet. Tell me in your own words — e.g. “I'm vegetarian”, "
    + "“no seafood” or “I love spicy food” — and I'll offer a one-tap “Remember this” button. You can also write notes in My tastes.",
    "Awak belum beritahu saya apa-apa untuk diingat. Cakap je — cth. “saya vegetarian”, “tak makan seafood” atau “suka pedas” — dan saya akan "
    + "tunjuk butang “Ingat ini”. Awak juga boleh tulis nota dalam My tastes.",
@@ -280,7 +292,7 @@ public class TasteMemory {
    none.suggestions = new String[]{"Something spicy under RM15", "Who's going out tonight?"};
    return none; }
   int c = notes.length;
-  StringBuilder b = new StringBuilder(say(lang, "Here's what you've told me ("+c+" note"+(c==1 ? "" : "s")+"):",
+  StringBuilder b = new StringBuilder(about).append(say(lang, "Here's what you've told me ("+c+" note"+(c==1 ? "" : "s")+"):",
    "Ini yang awak dah beritahu saya ("+c+" nota):", "你告诉过我的（"+c+" 条笔记）：")).append('\n');
   for(PreferenceManager.Note n:notes) {
    TasteTagger.Tag[] tags = n.tags();

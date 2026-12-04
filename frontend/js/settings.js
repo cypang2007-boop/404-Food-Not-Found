@@ -65,6 +65,7 @@ async function loadSettings() {
     $("st-ic").value = v.ic || "";
     $("st-email").value = v.email || (s.studentId ? s.studentId + "@siswa.um.edu.my" : "");
     avatarFileName = v.avatar || "";
+    $("st-personalise").checked = v.personalise !== "no"; // on unless switched off
     $("st-theme").value = v.theme || localStorage.getItem(THEME_KEY) || "light";
     $("st-dynamic").checked = localStorage.getItem("fnf_dynamic_greetings") !== "off";
   } catch (err) {
@@ -97,6 +98,7 @@ $("settings-form").addEventListener("submit", async e => {
     email: $("st-email").value.trim(),
     avatar: avatarFileName,
     theme: $("st-theme").value,
+    personalise: $("st-personalise").checked ? "yes" : "no",
   };
   await withBusy($("settings-save"), "Saving…", async () => {
     try {

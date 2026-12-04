@@ -307,6 +307,11 @@ dialog.sheet,.sheet{border-radius:var(--r-sheet);box-shadow:var(--e3);border:1px
 .plan-empty li{display:flex;gap:12px;align-items:baseline;counter-increment:step}
 .plan-empty li::before{content:counter(step);flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:var(--t-2xs);font-weight:750;color:var(--slate);background:var(--slate-soft);transform:translateY(-1px)}
 .plan-narrative{line-height:1.6}
+/* B5 the Rides page's one personal line: a small paper slip, dismissible */
+.ride-nudge{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:0 0 var(--s4);padding:12px 16px;
+ border:1px dashed color-mix(in srgb,var(--bronze-500) 45%,var(--line));border-radius:var(--r-card);background:var(--bronze-100)}
+.ride-nudge p{margin:0;flex:1 1 260px}
+.ride-nudge-actions{display:flex;gap:8px}
 /* one row per way: label column + text */
 .plan-narrative:has(.plan-lines){align-self:start;align-content:start}
 .plan-lines{display:grid;gap:8px;margin-top:6px;align-content:start}

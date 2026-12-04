@@ -37,6 +37,9 @@ public class FoodSpecialist {
   String cuisine = s.get("cuisine"), dietary = s.get("dietary"), area = s.get("destination");
   boolean spicy = s.has("spicy");
   Integer budget = s.getInt("maxBudget");
+  // AI plan B: the student's own places (saved, ridden to) give reasons; "somewhere new" skips them
+  StudentContext me = ctx.me!=null && ctx.me.personalise ? ctx.me : null;
+  boolean wantNew = me!=null && PersonalSpecialist.wantsNew(ctx.text);
   if(ctx.x.cuisine!=null) ctx.session.addSignal("cuisine", ctx.x.cuisine);
   PreferenceManager.Summary taste = ctx.signedIn() ? preferences.summary(ctx.userId()) : null;
   if(taste!=null && taste.isEmpty()) taste = null;
@@ -64,13 +67,14 @@ public class FoodSpecialist {
    d.suggestions = new String[]{"Carpool to "+(area!=null ? area : "SS2")+" tonight 8pm",
     ctx.signedIn() ? "What do you remember about me?" : "Plan my trip to Mid Valley Friday 7pm"};
   } else {
-   if(cuisine==null && budget==null && !spicy && dietary==null && taste==null && !ctx.session.askedFoodQuestion) {
+   if(cuisine==null && budget==null && !spicy && dietary==null && taste==null && !wantNew && !ctx.session.askedFoodQuestion) {
     ctx.session.askedFoodQuestion = true; // asked once per session, then we just rank (#77 no loops)
     ctx.session.pendingSlot = "cuisine"; // Suggestions offers "Japanese" / "Malay" / "Under RM15" chips
     return Draft.text("What are you in the mood for — a cuisine (Malay, Chinese, Indian, Japanese…) or a budget (e.g. under RM15)?");
    }
    Recommender.Scored[] ranked = recommender.rank(all, new Recommender.Intent(cuisine,
      budget!=null ? Double.valueOf(budget) : null, null, false, taste), signalsFor(all));
+   if(wantNew) ranked = skipKnown(ranked, me);
    String caveats = caveats(recommender.tasteCaveats(taste, all), honesty);
    int n = Math.min(5, ranked.length);
    StringBuilder list = new StringBuilder();
@@ -83,12 +87,15 @@ public class FoodSpecialist {
      if(!seen && uc<used.length) used[uc++] = u;
     }
     list.append(i+1).append(". ").append(sc.restaurant.getName());
-    if(sc.reasons.length>0) list.append(" — ").append(String.join("; ", sc.reasons));
+    String mine = personalReason(sc.restaurant.getId(), me);
+    if(sc.reasons.length>0) list.append(" — ").append(String.join("; ", sc.reasons)).append(mine==null ? "" : "; "+mine);
+    else if(mine!=null) list.append(" — ").append(mine);
     if(sc.misses.length>0) list.append(" (note: ").append(String.join("; ", sc.misses)).append(")");
     list.append('\n');
    }
    String areaNote = area==null ? "" : " I can't filter by area yet, so these aren't sorted by distance from "+area+".";
-   String text = "Top picks from our list"+(understood.isEmpty() ? "" : " for "+understood)+":\n"+list+honesty+caveats+areaNote;
+   String head = wantNew ? "Somewhere new for you (not in your Saved or ride history)" : "Top picks from our list";
+   String text = head+(understood.isEmpty() ? "" : " for "+understood)+":\n"+list+honesty+caveats+areaNote;
    d = Draft.text(text.trim()).compose("RANKED RESTAURANTS (Java-scored, best first):\n"+list+"UNDERSTOOD: "+understood+"\n"
     + (honesty.isEmpty() && caveats.isEmpty() ? "" : "DATA LIMITS:"+honesty+caveats+"\n") + (areaNote.isEmpty() ? "" : "NOTE:"+areaNote+"\n")
     + notesForAi,
@@ -104,6 +111,26 @@ public class FoodSpecialist {
   memory.offer(ctx, d);                         // "I'm vegetarian" → a "Remember this" button
   memory.offerCuisine(ctx, d, cuisine, taste);  // the same cuisine twice → ask once
   return d;
+ }
+
+ /** "you saved it" / "you rode there on Fri 27 Nov" for one of the student's own places, else null. */
+ static String personalReason(String restaurantId, StudentContext me) {
+  if(me==null) return null;
+  if(me.saved(restaurantId)) return "you saved it";
+  com.foodnotfound.service.RideHistory.Entry e = me.lastRideTo(restaurantId);
+  if(e==null || e.when()==null) return null;
+  return "you rode there on "+e.when().getDayOfWeek().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH)
+   +" "+e.when().getDayOfMonth()+" "+e.when().getMonth().getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.ENGLISH);
+ }
+
+ /** "somewhere new": the same ranking without places the student saved or rode to (order kept). */
+ static Recommender.Scored[] skipKnown(Recommender.Scored[] ranked, StudentContext me) {
+  int n = 0;
+  for(Recommender.Scored sc : ranked) if(!me.saved(sc.restaurant.getId()) && me.lastRideTo(sc.restaurant.getId())==null) n++;
+  Recommender.Scored[] out = new Recommender.Scored[n];
+  int k = 0;
+  for(Recommender.Scored sc : ranked) if(!me.saved(sc.restaurant.getId()) && me.lastRideTo(sc.restaurant.getId())==null) out[k++] = sc;
+  return out;
  }
 
  /** Follow-ups after a ranked list; "Remember I like …" only for a signed-in student who hasn't saved it yet. */

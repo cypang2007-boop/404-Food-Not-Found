@@ -37,3 +37,13 @@ AI never invents restaurants, prices, halal status or routes; Java decides. Noth
 
 ## Status
 Kept in `docs/ilmucode/HANDOVER.md`-style notes at the end of each phase below.
+
+**Phase A: implemented** (commits e2ecab4, 8ed44a0; pushed to `restaurant-integration`).
+
+**Phases B, C, D: implemented, 4 Dec** (local commit, not pushed). Evidence: `mvn -o -q test` 759 tests, 0 failures, 7 skipped;
+checked on a test server (8091) and in the browser.
+- `RideHistory` (`data/ride_history.txt`): one line per rider when a ride departs; deleted with the account. Shown in Saved → Ride history with "Go again".
+- `StudentContext` + `PersonalSpecialist`: habit = an area gone to at least twice (area names compared with `AreaDirectory.sameArea`, so "SS 2" = "SS2"); "the usual" / "same as last time" become a ride search, or say "You're already in the 7:30 pm ride…" when the student is on one; greeting by name, time of day and habit; Rides card (hidden when the student is already going); "Somewhere new" skips saved and ridden-to places; "what do you know about me" lists facts with sources.
+- Settings: "Use my history to personalise" (`personalise`, default on). Off = no history, no card, no habit in the greeting.
+- Not done: own-review facts (would need Member 3's `ReviewManager`); "usual budget".
+- Phase D: `WebSearchService` (Tavily, key `search.tavily.key` in the ignored config) + `WebSpecialist`. Only intercity trips and train/bus breakdown news; query built from fixed templates and a town/line name, never the student's words; 5 searches per student and 30 per app per day; 24 h cache; only http(s) links shown, as buttons; no key → a plain Google search link. The AI does not re-word web results.

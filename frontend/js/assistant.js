@@ -193,7 +193,7 @@ function memoryLang(label) {
  return "en";
 }
 
-const ACTION_TYPES = ["join_group", "save_pref", "open_maps", "fill_search", "fill_carpool", "undo_pref"];
+const ACTION_TYPES = ["join_group", "save_pref", "open_maps", "open_link", "fill_search", "fill_carpool", "undo_pref"];
 const NEEDS_SIGN_IN = ["join_group", "save_pref", "undo_pref"];
 /** Keep only plain strings so stored history can't smuggle anything odd back in. */
 function cleanActions(actions) {
@@ -277,7 +277,7 @@ async function performAction(a) {
   addEntry({ role: "ai", text: MEMORY_WORDS[memoryLang(a.label)].forgot });
   return true;
  }
- if (a.type === "open_maps") {
+ if (a.type === "open_maps" || a.type === "open_link") { // open_link: a web search result (AI plan D)
   const url = safeUrl(a.value);
   if (url) window.open(url, "_blank", "noopener");
   else addEntry({ role: "system", text: "That link doesn't look safe to open." });

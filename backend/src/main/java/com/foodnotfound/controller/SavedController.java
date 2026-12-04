@@ -20,9 +20,11 @@ public class SavedController {
  private final PreferenceManager preferences;
  private final RestaurantManager restaurants;
  private final CarpoolManager carpools;
+ private final com.foodnotfound.service.RideHistory rideHistory;
 
  public SavedController(AuthManager auth, PreferenceManager preferences, RestaurantManager restaurants,
-                        CarpoolManager carpools) {
+                        CarpoolManager carpools, com.foodnotfound.service.RideHistory rideHistory) {
+  this.rideHistory = rideHistory;
   this.auth = auth;
   this.preferences = preferences;
   this.restaurants = restaurants;
@@ -31,7 +33,10 @@ public class SavedController {
 
  public record SavedRestaurant(String restaurantId, String name, String cuisine, String address, String addedAt) {}
  public record SavedTrip(String groupId, String destinationArea, String departureDateTime, String status, int memberCount, int capacity) {}
- public record SavedPage(List<SavedRestaurant> restaurants, List<SavedTrip> trips) {}
+ /** AI plan B: a ride the student took (kept after the ride itself is cleaned up). */
+ public record SavedRide(String groupId, String destinationArea, String restaurantId, String restaurantName,
+                         String departureDateTime, String pickupPoint, int riders) {}
+ public record SavedPage(List<SavedRestaurant> restaurants, List<SavedTrip> trips, SavedRide[] history) {}
 
  @GetMapping
  public SavedPage saved(@RequestHeader(value="Authorization", required=false) String authHeader) {
@@ -49,6 +54,12 @@ public class SavedController {
   for(com.foodnotfound.model.CarpoolGroup g : carpools.getGroupsFor(me)) {
    trips.add(new SavedTrip(g.getGroupId(), g.getDestinationArea(), g.getDepartureDateTime(), g.getStatus(), g.getMemberCount(), g.getCapacity()));
   }
-  return new SavedPage(favs, trips);
+  com.foodnotfound.service.RideHistory.Entry[] past = rideHistory.forStudent(me);
+  SavedRide[] history = new SavedRide[past.length];
+  for(int i=0;i<past.length;i++) {
+   com.foodnotfound.service.RideHistory.Entry e = past[i];
+   history[i] = new SavedRide(e.groupId(), e.area(), e.restaurantId(), e.restaurantName(), e.departure(), e.pickup(), e.riders());
+  }
+  return new SavedPage(favs, trips, history);
  }
 }

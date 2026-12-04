@@ -18,7 +18,7 @@ public final class IntentRouter {
  public static final String DEESCALATE = "deescalate", REFUSAL = "refusal", OUT_OF_DOMAIN = "out_of_domain",
   JOIN = "join", GREETING = "greeting", PREFS = "prefs", RETURN_TRIP = "return_trip", MAPS = "maps",
   COMPARE = "compare_transport", PLAN = "plan_trip", CARPOOL = "carpool", FOOD = "food", GENERAL = "general",
-  CLOCK = "clock", CHITCHAT = "chitchat";
+  CLOCK = "clock", CHITCHAT = "chitchat", WEB = "web";
 
  /** "what time is it" must not be swallowed as the answer to "what time do you want to leave?" (e2e loop bug). */
  static boolean isClockQuestion(String t, String raw) {
@@ -45,6 +45,8 @@ public final class IntentRouter {
   if(isGreeting(t, raw)) return GREETING;
   if(has(t, "remember|forget|preferences?|my usual|saved|what do you know about me|know about me|my tastes?|taste notes?|my notes|ingat|lupakan|tahu pasal saya|save this|save that|note that|note this|keep in mind|simpan")
      || raw.contains("记住") || raw.contains("偏好") || raw.contains("忘记") || raw.contains("你知道我") || raw.contains("你记得")) return PREFS; // module 5 taste notes
+  // AI plan D: intercity trips and breakdown news are beyond our data: a web search with links
+  if(WebSpecialist.plan(raw)!=null) return WEB;
   if(x.returnTo!=null || has(t, "ride back|carpool back|get back|go back|way back|return trip|balik ke|pulang ke") ) return RETURN_TRIP;
   if(has(t, "google maps?|maps?|directions?|route to|show me the way|how (?:do|can|to) (?:i |we )?(?:get|go) to|how to go|peta") || raw.contains("地图") || raw.contains("路线")) return MAPS;
   if(isCompare(t, raw)) return COMPARE;
@@ -138,7 +140,8 @@ public final class IntentRouter {
 
  private static boolean isFood(String t, String raw, SlotExtractor.Extraction x) {
   return has(t, "eat|eating|food|foods|hungry|starving|makan|lapar|dinner|lunch|supper|breakfast|brunch|restaurant|restaurants|cuisine|spicy|pedas|cafe|halal|vegetarian|vegan|"
-   + "makan malam|sarapan|minum|lepak makan|something to eat|what to eat|recommend|suggest|cadang|cadangkan|cheaper|cheaper options|lebih murah|murah sikit")
+   + "makan malam|sarapan|minum|lepak makan|something to eat|what to eat|recommend|suggest|cadang|cadangkan|cheaper|cheaper options|lebih murah|murah sikit|"
+   + "somewhere new|something new|someplace new|a new place|new places?|tempat baru")
    || raw.contains("吃") || raw.contains("更便宜") || raw.contains("饿") || raw.contains("餐厅") || raw.contains("美食") || raw.contains("饭")
    || x.cuisine!=null || x.dietary!=null || x.spicy;
  }

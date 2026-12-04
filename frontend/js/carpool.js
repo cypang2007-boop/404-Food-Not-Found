@@ -1519,3 +1519,21 @@ document.addEventListener("fnf:online", e => {
  if (currentUser() && !groupsLoaded && !groupsInflight) loadMyGroups();
 });
 if (currentView === "rides") boardPoller.start(); else loadBoard(true);
+
+// AI plan B5: one gentle, personal line per visit (dismissible). The server says nothing when nothing is useful.
+async function showRidesNudge() {
+ const box = $("rides-nudge");
+ if (!box || !currentUser() || sessionStorage.getItem("fnf_nudge_done") === currentUser()) return;
+ sessionStorage.setItem("fnf_nudge_done", currentUser());
+ let n;
+ try { n = await api("/assistant/nudge", {}); } catch { return; }
+ if (!n || !n.text) return;
+ $("rides-nudge-text").textContent = n.text;
+ $("rides-nudge-show").hidden = !n.area;
+ $("rides-nudge-show").onclick = () => { box.hidden = true; setBoardFilter({ area: canonicalArea(n.area) }); };
+ box.hidden = false;
+}
+$("rides-nudge-close").addEventListener("click", () => { $("rides-nudge").hidden = true; });
+document.addEventListener("fnf:view", e => { if (e.detail && e.detail.view === "rides") showRidesNudge(); });
+document.addEventListener("fnf:auth", () => { if (typeof currentView !== "undefined" && currentView === "rides") showRidesNudge(); });
+if (typeof currentView !== "undefined" && currentView === "rides") showRidesNudge();

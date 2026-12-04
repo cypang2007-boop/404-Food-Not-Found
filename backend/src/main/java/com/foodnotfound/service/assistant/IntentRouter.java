@@ -18,7 +18,7 @@ public final class IntentRouter {
  public static final String DEESCALATE = "deescalate", REFUSAL = "refusal", OUT_OF_DOMAIN = "out_of_domain",
   JOIN = "join", GREETING = "greeting", PREFS = "prefs", RETURN_TRIP = "return_trip", MAPS = "maps",
   COMPARE = "compare_transport", PLAN = "plan_trip", CARPOOL = "carpool", FOOD = "food", GENERAL = "general",
-  CLOCK = "clock";
+  CLOCK = "clock", CHITCHAT = "chitchat";
 
  /** "what time is it" must not be swallowed as the answer to "what time do you want to leave?" (e2e loop bug). */
  static boolean isClockQuestion(String t, String raw) {
@@ -40,6 +40,8 @@ public final class IntentRouter {
   if(isClockQuestion(t, raw)) return CLOCK;
   if(isOutOfDomain(t)) return OUT_OF_DOMAIN;
   if(JOIN_REF.matcher(t).find() || raw.contains("加入第") || raw.matches(".*加入\\s*(?:GR|gr)-?\\d+.*")) return JOIN;
+  // "are u ai", "thanks", "lol", "bye": answered as chat, never a re-run of the last search (AI plan A2)
+  if(chitChatKind(t, raw, x, pending)!=null) return CHITCHAT;
   if(isGreeting(t, raw)) return GREETING;
   if(has(t, "remember|forget|preferences?|my usual|saved|what do you know about me|know about me|my tastes?|taste notes?|my notes|ingat|lupakan|tahu pasal saya|save this|save that|note that|note this|keep in mind|simpan")
      || raw.contains("记住") || raw.contains("偏好") || raw.contains("忘记") || raw.contains("你知道我") || raw.contains("你记得")) return PREFS; // module 5 taste notes
@@ -142,7 +144,30 @@ public final class IntentRouter {
  }
 
  private static boolean isFollowUpWords(String t) {
-  return has(t, "yes|yeah|yep|ok|okay|sure|what about|how about|and|also|then|no|nope|boleh|ya|ok lah") || t.trim().length()<=12;
+  // a short message alone is NOT a follow-up any more ("are u ai" used to re-run the last food search)
+  return has(t, "yes|yeah|yep|ok|okay|sure|what about|how about|and|also|then|no|nope|boleh|ya|ok lah");
+ }
+
+ /**
+  * Small talk with nothing to search for: "identity" (are u ai / who r u), "thanks", "laugh" (lol, nice),
+  * "bye", or "ack" (a bare ok / yes when no question is open). Null for anything else.
+  * Precondition: t is " lower-cased text ". Postcondition: a kind only when the message carries no place,
+  * time, budget, food or ride request, so "thanks, anything cheaper?" still goes to food.
+  */
+ public static String chitChatKind(String t, String raw, SlotExtractor.Extraction x, boolean pending) {
+  if(raw.split("\\s+").length>6 || x.hasAnything() || x.correction) return null;
+  if(isFood(t, raw, x) || isCarpool(t, raw)) return null;
+  if(has(t, "are (?:you|u) (?:an? )?(?:ai|a\\.i\\.|bot|robot|human|real|a real person|a person|chatgpt|gpt)|r u (?:an? )?(?:ai|bot|robot|human|real)|"
+     + "(?:you|u)(?:'re| are| r) (?:an? )?(?:ai|bot|robot)|who (?:r|are) (?:u|you)|is this (?:an? )?(?:ai|bot|real person)|"
+     + "(?:awak|kamu|anda|hang|ni) (?:ai|bot|robot|manusia)|(?:ai|bot|robot|manusia) ke|siapa (?:awak|kamu|anda)")
+     || raw.contains("你是ai") || raw.contains("你是AI") || raw.contains("机器人") || raw.contains("你是谁") || raw.contains("真人")) return "identity";
+  if(has(t, "thanks|thank you|thank u|thx|tq|ty|tyvm|terima kasih|makasih|tenkiu") || raw.contains("谢谢") || raw.contains("多谢")) return "thanks";
+  if(has(t, "bye|goodbye|good night|gn|see you|see ya|cya|jumpa lagi|selamat tinggal|selamat malam|chow")
+     || raw.contains("再见") || raw.contains("拜拜") || raw.contains("晚安")) return "bye";
+  if(has(t, "lol|lmao|haha+|hehe+|wkwk+|nice|cool|great|awesome|wow|noted|got it|mantap|best|power") || raw.contains("哈哈")
+     || raw.contains("\uD83D\uDE02") || raw.contains("\uD83E\uDD23") || raw.contains("\uD83D\uDC4D")) return "laugh";
+  if(!pending && raw.split("\\s+").length<=2 && has(t, "ok|okay|k|kk|okie|sure|alright|yes|yeah|yep|ya|ok lah|okay lah|baik")) return "ack";
+  return null;
  }
 
  /** Whole-word / whole-phrase match (Unicode letters and digits are word characters). */

@@ -49,6 +49,38 @@ public class SmalltalkSpecialist {
   return Draft.text("It's "+now+" (Malaysia time)."+again);
  }
 
+ /**
+  * AI plan A2: short small talk gets a short, honest answer in the student's language and the conversation
+  * keeps its topic (a "thanks" after a food list does not re-run the list).
+  * Precondition: kind is one of IntentRouter.chitChatKind's answers. Postcondition: a Java-only reply.
+  */
+ public Draft chitChat(TurnContext ctx, String kind) {
+  String l = TasteMemory.lang(ctx.text);
+  // small talk is too short for the language detector: a few Malay words decide it ("awak ai ke", "terima kasih")
+  if(TasteMemory.EN.equals(l) && IntentRouter.has(" "+ctx.text.toLowerCase(Locale.ROOT)+" ",
+     "awak|kamu|anda|hang|ke|terima kasih|makasih|jumpa lagi|selamat|mantap|siapa|baik")) l = TasteMemory.MS;
+  String reply;
+  switch(kind) {
+   case "identity": reply = say(l,
+    "Yes, I'm the app's AI helper, not a person. I look things up in this app's own data (restaurants, rides, routes), and every fact is checked before you see it. The students on the ride board are real people, though.",
+    "Ya, saya pembantu AI aplikasi ini, bukan manusia. Saya cari dalam data aplikasi ini sendiri (restoran, tumpangan, laluan), dan setiap fakta disemak dulu sebelum ditunjukkan. Pelajar di papan tumpangan tu orang sebenar.",
+    "是的，我是这个应用的AI助手，不是真人。我只查应用自己的数据（餐厅、拼车、路线），每条信息都先检查过才给你看。拼车板上的同学都是真人哦。"); break;
+   case "thanks": reply = say(l, "You're welcome! Anything else: food, a ride, or a plan for later?",
+    "Sama-sama! Ada lagi? Makan, tumpangan, atau rancang keluar?", "不客气！还需要什么吗？吃的、拼车，还是规划出行？"); break;
+   case "bye": reply = say(l, "Bye! Enjoy your meal, and come back anytime.",
+    "Jumpa lagi! Selamat menjamu selera.", "再见！吃得开心～"); break;
+   case "laugh": reply = say(l, "\uD83D\uDE04 Anything else I can find for you?",
+    "\uD83D\uDE04 Ada apa-apa lagi saya boleh carikan?", "\uD83D\uDE04 还想找点什么吗？"); break;
+   default: reply = say(l, "Okay! What next: more places, a ride, or something else?",
+    "Okay! Seterusnya: tempat lain, tumpangan, atau benda lain?", "好的！接下来想做什么？换个地方、找拼车，还是别的？");
+  }
+  return Draft.text(reply);
+ }
+
+ private static String say(String lang, String en, String ms, String zh) {
+  return TasteMemory.MS.equals(lang) ? ms : TasteMemory.ZH.equals(lang) ? zh : en;
+ }
+
  public Draft refusal(TurnContext ctx) {
   return Draft.text("I can't book, order or pay for anything — no Grab bookings, no tickets, and the app has no drivers. "
    + "What I can do: find other UM students going the same way (you join a group and arrange the ride together), "

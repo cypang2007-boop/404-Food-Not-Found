@@ -75,7 +75,9 @@ public class AssistantOrchestrator {
    : IntentRouter.route(text, x, Turns.intent(s), pending!=null);
   TurnContext ctx = Turns.context(s, text, x, carpools.getMinLeadMinutes());
   if(Turns.isTopic(intent)) Turns.apply(ctx);
-  Draft d = IntentRouter.CLOCK.equals(intent) ? smalltalk.clock(ctx, pending) : dispatch(intent, ctx);
+  Draft d = IntentRouter.CLOCK.equals(intent) ? smalltalk.clock(ctx, pending)
+   : IntentRouter.CHITCHAT.equals(intent) ? smalltalk.chitChat(ctx, IntentRouter.chitChatKind(" "+text.toLowerCase(java.util.Locale.ROOT)+" ", text, x, pending!=null))
+   : dispatch(intent, ctx);
   if(IntentRouter.CLOCK.equals(intent)) Turns.keepPending(s, pending); // the trip question is still open
   d = Turns.offerMemory(memory, ctx, intent, d); // module 5: "I'm vegetarian" → a "Remember this" button (never saved here)
   String[] composed = composer.compose(ctx, d);

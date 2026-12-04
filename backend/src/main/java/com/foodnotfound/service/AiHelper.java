@@ -21,21 +21,31 @@ import java.nio.charset.StandardCharsets;
  * #65 every call has a hard timeout (ai.timeout.seconds, default 20 s) and throws
  * AIServiceException on any failure, so callers fall back to the Java answer.
  * The API key is never logged or put in an exception message.
+ * Busy provider (HTTP 429 / 503, e.g. ilmu.ai's free per-minute limit): wait once (at most 2 s, honouring
+ * Retry-After) and try again; if it is still busy, skip the AI for 30 s so students get the Java reply at once
+ * instead of waiting for a call that will fail.
  */
 @Service
 public class AiHelper {
  private final String baseUrl, apiKey, model;
  private final boolean enabled;
  private final int timeoutMillis;
+ /** data/ai_log.txt (MASTER_RULES 16); null = no log (tests, console). */
+ private final java.nio.file.Path logFile;
 
  /** Tests / console: default 20 s timeout. An empty key means "AI disabled". */
  public AiHelper(String baseUrl, String model, String apiKey) { this(baseUrl, model, apiKey, 20); }
+
+ /** Tests / console: no ai_log.txt. */
+ public AiHelper(String baseUrl, String model, String apiKey, int timeoutSeconds) { this(baseUrl, model, apiKey, timeoutSeconds, null); }
 
  @Autowired
  public AiHelper(@Value("${ai.base.url:https://api.ilmu.ai/v1/chat/completions}") String baseUrl,
                  @Value("${ai.model:ilmu-glm-5.3-flash}") String model,
                  @Value("${ai.api.key:}") String apiKey,
-                 @Value("${ai.timeout.seconds:20}") int timeoutSeconds) {
+                 @Value("${ai.timeout.seconds:20}") int timeoutSeconds,
+                 @Value("${carpool.data.dir:../data}") String dataDir) {
+  this.logFile = dataDir==null ? null : java.nio.file.Path.of(dataDir, "ai_log.txt");
   this.baseUrl = baseUrl;
   this.model = model;
   this.apiKey = apiKey == null ? "" : apiKey.trim();
@@ -44,6 +54,48 @@ public class AiHelper {
  }
 
  public boolean isEnabled() { return enabled; }
+
+ /** Longest wait before the one retry, and how long the AI is skipped after a second busy answer. */
+ static final int BUSY_RETRY_MAX_MS = 2000, QUIET_MS = 30000;
+ private volatile long quietUntil = 0;
+
+ /** A busy answer (429 / 503) that is worth one retry; waitMillis comes from Retry-After (default 1 s). */
+ private static final class BusyException extends AIServiceException {
+  private static final long serialVersionUID = 1L;
+  final int status; final long waitMillis;
+  BusyException(int status, long waitMillis) { super("AI service returned HTTP "+status+" (busy)"); this.status = status; this.waitMillis = waitMillis; }
+ }
+
+ /** Retry-After in seconds → milliseconds; missing or not a number → 1 s. */
+ static long retryAfterMillis(String header) {
+  if(header==null) return 1000;
+  try { return Math.max(0, Long.parseLong(header.trim()))*1000; } catch(NumberFormatException e) { return 1000; }
+ }
+
+ /**
+  * MASTER_RULES 16: every AI answer is appended to data/ai_log.txt, one line each:
+  *   2026-12-04T19:05:12 | ok | Here are two spicy places near KK8 ...
+  *   2026-12-04T19:06:40 | failed | AI service returned HTTP 429 (busy)
+  * Only the answer (or the failure reason) is written: never the prompt, the key, a location or a student ID
+  * (any 8-digit number is masked to 2600****). A line break is written as the two characters \n, and "|" as "/". A log failure never
+  * breaks the reply.
+  */
+ private synchronized void log(String status, String text) {
+  if(logFile==null) return;
+  String line = TimeUtil.now().withNano(0)+" | "+status+" | "+logText(text)+System.lineSeparator();
+  try {
+   java.nio.file.Files.createDirectories(logFile.getParent());
+   java.nio.file.Files.writeString(logFile, line, StandardCharsets.UTF_8,
+    java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+  } catch(IOException ignored) { /* the student still gets the reply */ }
+ }
+
+ /** One safe log line: no line breaks or "|", student IDs masked, at most 2000 characters. */
+ static String logText(String text) {
+  if(text==null) return "";
+  String t = text.replace("\r", "").replace("\n", "\\n").replace("|", "/").replaceAll("(?<!\\d)(\\d{4})\\d{4}(?!\\d)", "$1****");
+  return t.length()>2000 ? t.substring(0, 2000)+"..." : t;
+ }
 
  /** One chat-completion call with only a user message. */
  public String ask(String prompt) { return ask(null, prompt); }
@@ -54,6 +106,30 @@ public class AiHelper {
   */
  public String ask(String systemPrompt, String userPrompt) {
   if(!enabled) throw new AIServiceException("AI is not configured (missing ai.api.key)");
+  if(System.currentTimeMillis() < quietUntil) throw new AIServiceException("AI service returned HTTP 429 (busy, resting)");
+  try {
+   String answer = askWithRetry(systemPrompt, userPrompt);
+   log("ok", answer);
+   return answer;
+  } catch(AIServiceException e) {
+   log("failed", e.getMessage());
+   throw e;
+  }
+ }
+
+ /** One call, and one more after a busy answer (see the class comment). */
+ private String askWithRetry(String systemPrompt, String userPrompt) {
+  try { return sendOnce(systemPrompt, userPrompt); }
+  catch(BusyException first) {
+   try { Thread.sleep(Math.min(first.waitMillis, BUSY_RETRY_MAX_MS)); }
+   catch(InterruptedException e) { Thread.currentThread().interrupt(); throw first; }
+   try { return sendOnce(systemPrompt, userPrompt); }
+   catch(BusyException again) { quietUntil = System.currentTimeMillis()+QUIET_MS; throw again; }
+  }
+ }
+
+ /** One HTTP round trip. Precondition: enabled. Postcondition: the reply text, or BusyException / AIServiceException. */
+ private String sendOnce(String systemPrompt, String userPrompt) {
   HttpURLConnection con = null;
   try {
    byte[] payload = requestBody(model, systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
@@ -69,6 +145,7 @@ public class AiHelper {
 
    int status = con.getResponseCode();
    String text = readAll(status/100==2 ? con.getInputStream() : con.getErrorStream());
+   if(status==429 || status==503) throw new BusyException(status, retryAfterMillis(con.getHeaderField("Retry-After")));
    if(status/100 != 2) throw new AIServiceException("AI service returned HTTP "+status+" "+shorten(text));
    return contentOf(text);
   } catch(SocketTimeoutException e) {

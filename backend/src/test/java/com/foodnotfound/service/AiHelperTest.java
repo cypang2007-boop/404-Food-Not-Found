@@ -207,6 +207,88 @@ class AiHelperTest {
    assertFalse(e.getMessage().contains("test-key"), "the key is never in an error message");
   }
  }
+ /** A local server that answers each connection with the next status in turn (200 = a normal reply). */
+ private static Thread scripted(ServerSocket server, int[] statuses, int[] served) {
+  Thread t = new Thread(() -> {
+   for(int i=0;i<statuses.length;i++) {
+    try(Socket s = server.accept()) {
+     InputStream in = s.getInputStream();
+     StringBuilder req = new StringBuilder(); int contentLength = -1, bodyStart = -1;
+     while(true) {
+      int c = in.read(); if(c<0) break;
+      req.append((char) c);
+      if(bodyStart<0 && req.toString().endsWith("\r\n\r\n")) {
+       bodyStart = req.length();
+       for(String line:req.toString().split("\r\n")) if(line.toLowerCase().startsWith("content-length:")) contentLength = Integer.parseInt(line.substring(15).trim());
+      }
+      if(bodyStart>=0 && req.length()-bodyStart>=contentLength) break;
+     }
+     served[0]++;
+     byte[] body = (statuses[i]==200 ? "{\"choices\":[{\"message\":{\"content\":\"hello\"}}]}" : "{\"error\":{\"message\":\"busy\"}}").getBytes(StandardCharsets.UTF_8);
+     String head = "HTTP/1.1 "+statuses[i]+(statuses[i]==200 ? " OK" : " Too Many Requests")+"\r\nContent-Type: application/json\r\n"
+      +(statuses[i]==429 ? "Retry-After: 0\r\n" : "")+"Content-Length: "+body.length+"\r\nConnection: close\r\n\r\n";
+     OutputStream out = s.getOutputStream();
+     out.write(head.getBytes(StandardCharsets.UTF_8)); out.write(body); out.flush();
+    } catch(Exception e) { return; }
+   }
+  });
+  t.setDaemon(true); t.start();
+  return t;
+ }
+
+ /** ilmu.ai's free plan answers 429 in bursts: one quick retry gets the answer. */
+ @Test void busyProviderIsRetriedOnce() throws Exception {
+  try(ServerSocket server = new ServerSocket(0)) {
+   int[] served = {0};
+   scripted(server, new int[]{429, 200}, served);
+   AiHelper h = new AiHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5);
+   assertEquals("hello", h.ask("sys", "hi"));
+   assertEquals(2, served[0]);
+  }
+ }
+
+ /** Still busy after the retry: fail, then skip the AI for a while (instant Java reply, no wasted call). */
+ @Test void stillBusyRestsTheAiForAWhile() throws Exception {
+  try(ServerSocket server = new ServerSocket(0)) {
+   int[] served = {0};
+   scripted(server, new int[]{429, 429, 200}, served);
+   AiHelper h = new AiHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5);
+   AIServiceException e = assertThrows(AIServiceException.class, () -> h.ask("sys", "hi"));
+   assertTrue(e.getMessage().contains("HTTP 429"));
+   long start = System.currentTimeMillis();
+   assertThrows(AIServiceException.class, () -> h.ask("sys", "hi again"));
+   assertTrue(System.currentTimeMillis()-start < 500, "resting: no network call");
+   assertEquals(2, served[0]);
+  }
+ }
+
+ /** MASTER_RULES 16: every AI answer (and every failure) is one line of data/ai_log.txt. */
+ @Test void answersAndFailuresGoToAiLog(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+  try(ServerSocket server = new ServerSocket(0)) {
+   int[] served = {0};
+   scripted(server, new int[]{200, 500}, served);
+   AiHelper h = new AiHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5, dir.toString());
+   assertEquals("hello", h.ask("sys", "my id is 26005281"));
+   assertThrows(AIServiceException.class, () -> h.ask("sys", "again"));
+   String[] lines = java.nio.file.Files.readString(dir.resolve("ai_log.txt")).split("\\R");
+   assertEquals(2, lines.length);
+   assertTrue(lines[0].matches("\\d{4}-\\d\\d-\\d\\dT[0-9:]+ \\| ok \\| hello"), lines[0]);
+   assertTrue(lines[1].contains(" | failed | AI service returned HTTP 500"), lines[1]);
+   assertFalse(java.nio.file.Files.readString(dir.resolve("ai_log.txt")).contains("26005281"), "prompts are never logged");
+  }
+ }
+
+ @Test void logTextIsOneSafeLine() {
+  assertEquals("a\\nb / c 2600**** d", AiHelper.logText("a\r\nb | c 26005281 d"));
+  assertEquals("RM12345 stays", AiHelper.logText("RM12345 stays"));
+ }
+
+ @Test void retryAfterHeaderIsRead() {
+  assertEquals(1000, AiHelper.retryAfterMillis(null));
+  assertEquals(3000, AiHelper.retryAfterMillis(" 3 "));
+  assertEquals(1000, AiHelper.retryAfterMillis("Wed, 21 Oct 2026 07:28:00 GMT"));
+ }
+
  @Test void disabledAskThrowsAIServiceException() {
   assertThrows(AIServiceException.class, () -> disabledHelper().ask("hi"));
  }

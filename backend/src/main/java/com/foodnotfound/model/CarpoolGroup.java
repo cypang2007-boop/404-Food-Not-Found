@@ -37,6 +37,9 @@ public class CarpoolGroup {
  public String getClosedReason(){return closedReason;} public void setClosedReason(String v){closedReason=v;}
  public String getClosedAt(){return closedAt;} public void setClosedAt(String v){closedAt=v;}
  public Integer getFareCents(){return fareCents;} public void setFareCents(Integer v){fareCents=v;}
+ // where exactly at the pickup point ("KK8 guardhouse"), set by the creator; null = not said
+ private String meetNote;
+ public String getMeetNote(){return meetNote;} public void setMeetNote(String v){meetNote=v;}
 
  // Ride back together: a team-only return leg, planned when returnBy is set (it never goes on the board).
  // backRiders = members riding back with the group, ownWay = members making their own way; anyone in

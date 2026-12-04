@@ -42,6 +42,9 @@ public class AuthManager {
  private final String[] userIds = new String[MAX_USERS], salts = new String[MAX_USERS],
   pinHashes = new String[MAX_USERS], createdAt = new String[MAX_USERS],
   displayNames = new String[MAX_USERS]; // 5th field, "" when absent (backwards compatible)
+ // 6th field: "email" when the account's sign-up (or a later PIN reset) used a code that really went to the
+ // siswamail; "" otherwise (demo mode prints codes to the server log, which proves nothing). Old rows: "".
+ private final String[] emailVerified = new String[MAX_USERS];
  private final int[] fails = new int[MAX_USERS];
  private final LocalDateTime[] failWindowStart = new LocalDateTime[MAX_USERS], lockedUntil = new LocalDateTime[MAX_USERS];
  private int userCount = 0;
@@ -55,6 +58,7 @@ public class AuthManager {
  public static final String PURPOSE_REGISTER = "register", PURPOSE_RESET = "reset";
  private final String[] codeIds = new String[MAX_CODE_ROWS], codePurpose = new String[MAX_CODE_ROWS],
   codeSalt = new String[MAX_CODE_ROWS], codeHash = new String[MAX_CODE_ROWS];   // codeHash null = no live code
+ private final boolean[] codeEmailed = new boolean[MAX_CODE_ROWS];               // the live code really went by email
  private final LocalDateTime[] codeExpires = new LocalDateTime[MAX_CODE_ROWS], codeLastSent = new LocalDateTime[MAX_CODE_ROWS],
   codeHourStart = new LocalDateTime[MAX_CODE_ROWS];
  private final int[] codeTries = new int[MAX_CODE_ROWS], codeHourCount = new int[MAX_CODE_ROWS];
@@ -88,6 +92,7 @@ public class AuthManager {
    if(f.length<4 || !CarpoolManager.isStudentId(f[0].trim()) || userCount>=MAX_USERS) continue;
    userIds[userCount]=f[0].trim(); salts[userCount]=f[1].trim(); pinHashes[userCount]=f[2].trim(); createdAt[userCount]=f[3].trim();
    displayNames[userCount]=f.length>=5 ? f[4].trim() : ""; // optional, old rows have none
+   emailVerified[userCount]=f.length>=6 && "email".equals(f[5].trim()) ? "email" : "";
    userCount++;
   }
   LocalDateTime now = TimeUtil.now();
@@ -185,6 +190,7 @@ public class AuthManager {
    dropCode(id);
    throw new EmailFailedException();
   }
+  markEmailed(id);
   return new CodeSent(maskEmail(id), CODE_MINUTES, "email");
  }
 
@@ -201,11 +207,12 @@ public class AuthManager {
   if(findUser(id)>=0) throw new ConflictException("ALREADY_REGISTERED", "This student ID already has an account — sign in with your PIN instead");
   if(userCount>=MAX_USERS) throw new ConflictException("STORAGE_FULL", "Sign-up is full right now — please try again later");
   LocalDateTime now = TimeUtil.now();
-  verifyCode(id, PURPOSE_REGISTER, c, now);
+  boolean emailed = verifyCode(id, PURPOSE_REGISTER, c, now);
   String salt = randomHex(16);
   int u = userCount++;
   userIds[u]=id; salts[u]=salt; pinHashes[u]=sha256(salt+p); createdAt[u]=TimeUtil.stamp();
   displayNames[u]=cleanName(displayName);
+  emailVerified[u]=emailed ? "email" : "";
   fails[u]=0; failWindowStart[u]=null; lockedUntil[u]=null;
   FileStore.appendLine(usersFile, userLine(u));
   return new LoginResult(id, issueToken(id, now), true);
@@ -266,12 +273,12 @@ public class AuthManager {
   int u = findUser(user);
   for(int i=u;i<userCount-1;i++) {
    userIds[i]=userIds[i+1]; salts[i]=salts[i+1]; pinHashes[i]=pinHashes[i+1];
-   createdAt[i]=createdAt[i+1]; displayNames[i]=displayNames[i+1];
+   createdAt[i]=createdAt[i+1]; displayNames[i]=displayNames[i+1]; emailVerified[i]=emailVerified[i+1];
    fails[i]=fails[i+1]; failWindowStart[i]=failWindowStart[i+1]; lockedUntil[i]=lockedUntil[i+1];
   }
   userCount--;
   userIds[userCount]=null; salts[userCount]=null; pinHashes[userCount]=null;
-  createdAt[userCount]=null; displayNames[userCount]=null;
+  createdAt[userCount]=null; displayNames[userCount]=null; emailVerified[userCount]=null;
   fails[userCount]=0; failWindowStart[userCount]=null; lockedUntil[userCount]=null;
   saveUsers();
 
@@ -310,7 +317,8 @@ public class AuthManager {
  }
 
  private String userLine(int u) {
-  return FileStore.joinFields(userIds[u], salts[u], pinHashes[u], createdAt[u], displayNames[u]==null?"":displayNames[u]);
+  return FileStore.joinFields(userIds[u], salts[u], pinHashes[u], createdAt[u], displayNames[u]==null?"":displayNames[u],
+   emailVerified[u]==null?"":emailVerified[u]);
  }
 
  /** Forgot PIN: new PIN, lockout cleared, and EVERY old token of this student is revoked (other devices signed out). */
@@ -321,7 +329,7 @@ public class AuthManager {
   int u = findUser(id);
   if(u<0) throw new NotFoundException("NOT_REGISTERED", "No account for this student ID yet — create one instead");
   LocalDateTime now = TimeUtil.now();
-  verifyCode(id, PURPOSE_RESET, c, now);
+  if(verifyCode(id, PURPOSE_RESET, c, now)) emailVerified[u]="email"; // the reset proved the siswamail too
   salts[u]=randomHex(16); pinHashes[u]=sha256(salts[u]+p);
   fails[u]=0; failWindowStart[u]=null; lockedUntil[u]=null;
   saveUsers();
@@ -355,10 +363,25 @@ public class AuthManager {
     +minutesWords(secs)+". The last code we sent still works until it expires").withRetryAfter(secs);
   }
   String code = String.format("%06d", RANDOM.nextInt(1_000_000));
-  codePurpose[r]=purpose; codeSalt[r]=randomHex(16); codeHash[r]=sha256(codeSalt[r]+code);
+  codePurpose[r]=purpose; codeSalt[r]=randomHex(16); codeHash[r]=sha256(codeSalt[r]+code); codeEmailed[r]=false;
   codeExpires[r]=now.plusMinutes(CODE_MINUTES); codeTries[r]=0;
   codeLastSent[r]=now; codeHourCount[r]++;
   return code;
+ }
+
+ /** The code really left by email (not the demo server log). */
+ private synchronized void markEmailed(String id) {
+  int r = findCodeRow(id);
+  if(r>=0 && codeHash[r]!=null) codeEmailed[r] = true;
+ }
+
+ /**
+  * Rides plan #9: true when this student proved they read their siswamail (an emailed code at sign-up or a PIN
+  * reset). Precondition: none. Postcondition: false for unknown IDs and accounts made in demo mode.
+  */
+ public synchronized boolean isEmailVerified(String studentId) {
+  int u = studentId==null ? -1 : findUser(studentId);
+  return u>=0 && "email".equals(emailVerified[u]);
  }
 
  /** The email never left: forget the code (the cooldown stays, hence "try again in a minute"). */
@@ -367,8 +390,11 @@ public class AuthManager {
   if(r>=0) destroyCode(r);
  }
 
- /** Correct, unexpired, right purpose → used up (single use). Wrong → 401 WRONG_CODE; the 5th wrong try destroys it. */
- private void verifyCode(String id, String purpose, String code, LocalDateTime now) {
+ /**
+  * Correct, unexpired, right purpose → used up (single use). Wrong → 401 WRONG_CODE; the 5th wrong try destroys it.
+  * Returns true when the code had really been emailed (false in demo mode).
+  */
+ private boolean verifyCode(String id, String purpose, String code, LocalDateTime now) {
   int r = findCodeRow(id);
   if(r<0 || codeHash[r]==null)
    throw new CodeExpiredException("There's no code waiting for "+id+". It may have been used already, or it was sent for another student ID. Tap Send code to get one");
@@ -388,22 +414,25 @@ public class AuthManager {
    }
    throw new AuthException("WRONG_CODE", "Wrong code. "+left+" "+(left==1 ? "try" : "tries")+" left. Only the newest email's code works").withTriesLeft(left);
   }
+  boolean emailed = codeEmailed[r];
   destroyCode(r);
+  return emailed;
  }
 
- private void destroyCode(int r) { codeHash[r]=null; codeSalt[r]=null; codePurpose[r]=null; codeExpires[r]=null; codeTries[r]=0; }
+ private void destroyCode(int r) { codeHash[r]=null; codeSalt[r]=null; codePurpose[r]=null; codeExpires[r]=null; codeTries[r]=0; codeEmailed[r]=false; }
 
  private void removeCodeRow(int r) {
   for(int i=r;i<codeRowCount-1;i++) {
    codeIds[i]=codeIds[i+1]; codePurpose[i]=codePurpose[i+1]; codeSalt[i]=codeSalt[i+1];
    codeHash[i]=codeHash[i+1]; codeExpires[i]=codeExpires[i+1]; codeLastSent[i]=codeLastSent[i+1];
    codeHourStart[i]=codeHourStart[i+1]; codeTries[i]=codeTries[i+1]; codeHourCount[i]=codeHourCount[i+1];
+   codeEmailed[i]=codeEmailed[i+1];
   }
   codeRowCount--;
   int last=codeRowCount;
   codeIds[last]=null; codePurpose[last]=null; codeSalt[last]=null; codeHash[last]=null;
   codeExpires[last]=null; codeLastSent[last]=null; codeHourStart[last]=null;
-  codeTries[last]=0; codeHourCount[last]=0;
+  codeTries[last]=0; codeHourCount[last]=0; codeEmailed[last]=false;
  }
 
  private int findCodeRow(String id) {
@@ -420,7 +449,7 @@ public class AuthManager {
     if(keep) {
      codeIds[n]=codeIds[i]; codePurpose[n]=codePurpose[i]; codeSalt[n]=codeSalt[i]; codeHash[n]=codeHash[i];
      codeExpires[n]=codeExpires[i]; codeLastSent[n]=codeLastSent[i]; codeHourStart[n]=codeHourStart[i];
-     codeTries[n]=codeTries[i]; codeHourCount[n]=codeHourCount[i]; n++;
+     codeTries[n]=codeTries[i]; codeHourCount[n]=codeHourCount[i]; codeEmailed[n]=codeEmailed[i]; n++;
     }
    }
    codeRowCount=n;

@@ -16,7 +16,8 @@ public record GroupView(String groupId, String requestId, String creatorId, Stri
                         FareEstimate fareEstimate, Double fareTotal, Double farePerPerson,
                         String departureLabel, String leavesIn,
                         String[] backRiders, String[] ownWay, String returnAt,
-                        Double backFareTotal, Double backFarePerPerson, String restaurantName) {
+                        Double backFareTotal, Double backFarePerPerson, String restaurantName,
+                        String meetNote, String[] verifiedMemberIds) {
  /** Old callers (tests): no estimate. */
  public static GroupView of(CarpoolGroup g, int messageCount, String lastMessageId) { return of(g, messageCount, lastMessageId, null); }
 
@@ -25,6 +26,12 @@ public record GroupView(String groupId, String requestId, String creatorId, Stri
  }
 
  public static GroupView of(CarpoolGroup g, int messageCount, String lastMessageId, FareEstimate fare, String restaurantName) {
+  return of(g, messageCount, lastMessageId, fare, restaurantName, new String[0]);
+ }
+
+ /** verified = the members who signed up (or reset their PIN) with a code emailed to their siswamail. */
+ public static GroupView of(CarpoolGroup g, int messageCount, String lastMessageId, FareEstimate fare, String restaurantName,
+                            String[] verified) {
   String[] members = new String[Math.min(g.getMemberCount(), g.getMemberUserIds().length)];
   for(int i=0;i<members.length;i++) members[i]=g.getMemberUserIds()[i];
   Integer cents = g.getFareCents();
@@ -38,7 +45,7 @@ public record GroupView(String groupId, String requestId, String creatorId, Stri
    g.getBackRiders().clone(), g.getOwnWay().clone(), returnAt(g),
    g.getBackFareCents()==null ? null : g.getBackFareCents()/100.0,
    g.getBackFareCents()==null ? null : perPersonCents(g.getBackFareCents(), g.getBackRiders().length)/100.0,
-   restaurantName);
+   restaurantName, g.getMeetNote(), verified==null ? new String[0] : verified);
  }
 
  /**

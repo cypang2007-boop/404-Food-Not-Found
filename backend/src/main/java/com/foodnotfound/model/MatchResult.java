@@ -14,6 +14,7 @@ public class MatchResult {
  private final FareEstimate fareEstimate; // v3 "≈ RM x each" (estimate); null when the area's distance is unknown
  private final String departureLabel, leavesIn; // v3 "Tomorrow 7:00 pm", "in 1 day"
  private String restaurantName;                 // the ride's restaurant; null = an area only
+ private final String meetNote;                 // the exact meeting spot, or null
 
  public MatchResult(CarpoolGroup g, String matchType, String whyMatched, long minutesFromQuery,
                     String timeExplanation, Boolean pickupMatch, String returnNote) {
@@ -23,7 +24,7 @@ public class MatchResult {
  public MatchResult(CarpoolGroup g, String matchType, String whyMatched, long minutesFromQuery,
                     String timeExplanation, Boolean pickupMatch, String returnNote, FareEstimate fareEstimate) {
   groupId=g.getGroupId(); destinationArea=g.getDestinationArea(); departureDateTime=g.getDepartureDateTime();
-  status=g.getStatus(); pickupPoint=g.getPickupPoint(); returnBy=g.getReturnBy();
+  status=g.getStatus(); pickupPoint=g.getPickupPoint(); returnBy=g.getReturnBy(); meetNote=g.getMeetNote();
   memberCount=g.getMemberCount(); capacity=g.getCapacity(); seatsLeft=g.getSeatsLeft();
   this.matchType=matchType; this.whyMatched=whyMatched; this.minutesFromQuery=minutesFromQuery;
   this.timeExplanation=timeExplanation; this.pickupMatch=pickupMatch; this.returnNote=returnNote;
@@ -51,6 +52,7 @@ public class MatchResult {
  public String getDepartureLabel(){return departureLabel;}
  public String getLeavesIn(){return leavesIn;}
  public String getRestaurantName(){return restaurantName;}
+ public String getMeetNote(){return meetNote;}
  public void setRestaurantName(String restaurantName){this.restaurantName=restaurantName;}
  /** #97 hand-written JSON for the MATCHES_EXIST error body — the same field names Spring uses for the getters. */
  public JsonText.Obj toJson() {
@@ -60,6 +62,6 @@ public class MatchResult {
    .put("matchType", matchType).put("whyMatched", whyMatched).put("minutesFromQuery", minutesFromQuery)
    .put("timeExplanation", timeExplanation).put("pickupMatch", pickupMatch).put("returnNote", returnNote)
    .put("fareEstimate", fareEstimate==null ? null : fareEstimate.toJson()).put("departureLabel", departureLabel).put("leavesIn", leavesIn)
-   .put("restaurantName", restaurantName);
+   .put("restaurantName", restaurantName).put("meetNote", meetNote);
  }
 }

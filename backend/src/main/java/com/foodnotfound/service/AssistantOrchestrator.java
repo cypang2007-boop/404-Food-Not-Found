@@ -33,6 +33,9 @@ public class AssistantOrchestrator {
  // AI plan D: web search for intercity trips and breakdown news (no search when the server has no key)
  private WebSpecialist web = new WebSpecialist(null);
  @Autowired(required=false) public void setWebSearch(WebSearchService w) { this.web = new WebSpecialist(w); }
+ // rides plan #7: ride alerts come first on the Rides card
+ private RideWatches watches;
+ @Autowired(required=false) public void setWatches(RideWatches w) { this.watches = w; }
 
  /** Tests: default estimates, 200 sessions. */
  public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
@@ -82,14 +85,28 @@ public class AssistantOrchestrator {
   synchronized(s) { return turn(s, text.trim(), studentId); }
  }
 
- /** B5: the gentle card's line and the area it is about (both null = show nothing). */
- public record Nudge(String text, String area) {}
+ /**
+  * B5: the gentle card's line and the area it is about (both null = show nothing). kind "alert" = a ride a
+  * "Tell me when someone goes" alert was waiting for (groupId and day say which), "habit" = the usual.
+  */
+ public record Nudge(String text, String area, String kind, String groupId, String day) {}
 
- /** B5: a personal line for the Rides page, from StudentContext and the ride board only. */
+ /** B5 + rides plan #7: a ride alert's answer first, else a personal line, from the ride board only. */
  public Nudge nudge(String studentId) {
+  if(watches!=null) {
+   RideWatches.Hit[] hits = watches.hits(studentId, carpools);
+   if(hits.length>0) {
+    com.foodnotfound.model.CarpoolGroup g = hits[0].group();
+    String name = carpools.restaurantName(g);
+    String when = TimeUtil.departureLabel(TimeUtil.parseOrNull(g.getDepartureDateTime()));
+    String text = "Your ride alert: someone started a ride to "+(name!=null ? name+" ("+g.getDestinationArea()+")" : g.getDestinationArea())
+     +", "+when+". "+(g.getSeatsLeft()==1 ? "1 seat" : g.getSeatsLeft()+" seats")+" left.";
+    return new Nudge(text, g.getDestinationArea(), "alert", g.getGroupId(), hits[0].watch().day());
+   }
+  }
   StudentContext me = StudentContext.build(studentId, auth, profiles, preferences, history);
   String text = PersonalSpecialist.nudge(me, carpools, TimeUtil.now());
-  return new Nudge(text, text==null ? null : me.usualArea);
+  return new Nudge(text, text==null ? null : me.usualArea, text==null ? null : "habit", null, null);
  }
 
  /** A brand-new session id for the "New conversation" button. */

@@ -13,6 +13,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import java.nio.file.Path;
 import static org.hamcrest.Matchers.*;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -48,5 +50,21 @@ class AvatarApiTest {
   // a new upload replaces the old file
   mvc.perform(multipart("/api/auth/avatar").file(photo).header("Authorization", auth)).andExpect(status().isOk());
   mvc.perform(get("/api/avatars/" + saved)).andExpect(status().isNotFound());
+ }
+
+ /** The bug: chat and trip cards showed initials because the public profile hid "<id>-<random>.jpg" names. */
+ @Test void othersSeeTheUploadedPhoto() throws Exception {
+  String auth = TestAuth.signIn(mvc, mailer, "26005292");
+  MockMultipartFile photo = new MockMultipartFile("file", "me.jpg", "image/jpeg",
+   new byte[]{(byte)0xFF, (byte)0xD8, (byte)0xFF, (byte)0xD9});
+  String body = mvc.perform(multipart("/api/auth/avatar").file(photo).header("Authorization", auth))
+   .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+  String saved = com.jayway.jsonpath.JsonPath.read(body, "$.avatar");
+  mvc.perform(get("/api/auth/profile-public").param("studentId", "26005292"))
+   .andExpect(status().isOk())
+   .andExpect(jsonPath("$.avatarFile").value(saved));
+  assertTrue(AvatarController.isAvatarFileOf("26005292", "26005292.png"), "old names still work");
+  assertFalse(AvatarController.isAvatarFileOf("26005292", "26005293-0123456789abcdef.jpg"), "never another student's file");
+  assertFalse(AvatarController.isAvatarFileOf("26005292", "26005292-../x.jpg"));
  }
 }

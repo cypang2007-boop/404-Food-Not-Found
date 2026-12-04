@@ -89,7 +89,7 @@ public class AuthController {
   if(!id.matches("\\d{8}")) throw new IllegalArgumentException("studentId must be 8 digits");
   String name = auth.displayNameOf(id);
   String avatarFile = profiles.get(id, "avatar");
-  String file = avatarFile!=null && avatarFile.matches("\\d{8}\\.(jpg|png|webp|gif)") ? avatarFile : null;
+  String file = AvatarController.isAvatarFileOf(id, avatarFile) ? avatarFile : null; // new uploads have a random part
   return new PublicProfile(id, name, file);
  }
  public record PublicProfile(String studentId, String displayName, String avatarFile) {}

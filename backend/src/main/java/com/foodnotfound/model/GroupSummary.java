@@ -11,7 +11,7 @@ import com.foodnotfound.util.TimeUtil;
 public record GroupSummary(String groupId, String destinationArea, String departureDateTime, String status,
                            int memberCount, int capacity, int seatsLeft, String pickupPoint, String returnBy,
                            Boolean mine, Boolean nearby, FareEstimate fareEstimate, String departureLabel, String leavesIn,
-                           String restaurantName) {
+                           String restaurantName, String meetNote) {
  /** Old callers: no board flags, no estimate. */
  public static GroupSummary of(CarpoolGroup g) { return of(g, null, null, null); }
 
@@ -23,6 +23,6 @@ public record GroupSummary(String groupId, String destinationArea, String depart
   java.time.LocalDateTime dep = TimeUtil.parseOrNull(g.getDepartureDateTime());
   return new GroupSummary(g.getGroupId(), g.getDestinationArea(), g.getDepartureDateTime(), g.getStatus(),
    g.getMemberCount(), g.getCapacity(), g.getSeatsLeft(), g.getPickupPoint(), g.getReturnBy(),
-   mine, nearby, fare, TimeUtil.departureLabel(dep), TimeUtil.leavesIn(dep), restaurantName);
+   mine, nearby, fare, TimeUtil.departureLabel(dep), TimeUtil.leavesIn(dep), restaurantName, g.getMeetNote());
  }
 }

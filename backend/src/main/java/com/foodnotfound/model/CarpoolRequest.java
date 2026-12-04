@@ -8,6 +8,8 @@ public class CarpoolRequest {
  private String pickupPoint, returnBy;    // #25 / #26 optional
  private String closedAt;                 // #46 used to compact old closed records
  private Boolean force;                   // body only: create even though matches exist (#81)
+ private String meetNote;                 // body only: the exact meeting spot ("guardhouse"), kept on the group
+ public String getMeetNote(){return meetNote;} public void setMeetNote(String v){meetNote=v;}
  public String getRequestId(){return requestId;} public void setRequestId(String v){requestId=v;}
  public String getUserId(){return userId;} public void setUserId(String v){userId=v;}
  public String getDestinationArea(){return destinationArea;} public void setDestinationArea(String v){destinationArea=v;}

@@ -104,7 +104,23 @@ public class CarpoolManager {
 
  /** The members-only view with the fare estimate filled in (controller + assistant use the same numbers). */
  public GroupView view(CarpoolGroup g, int messageCount, String lastMessageId) {
-  return GroupView.of(g, messageCount, lastMessageId, fareEstimate(g), restaurantName(g));
+  return GroupView.of(g, messageCount, lastMessageId, fareEstimate(g), restaurantName(g), verifiedMembers(g));
+ }
+
+ // Rides plan #9: who in a group proved their siswamail (AuthManager knows; null in plain tests → nobody shown)
+ private AuthManager auth;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setAuth(AuthManager auth) { this.auth = auth; }
+
+ /** The members who signed up (or reset their PIN) with a code emailed to their siswamail. */
+ private String[] verifiedMembers(CarpoolGroup g) {
+  if(auth==null) return new String[0];
+  String[] tmp = new String[g.getMemberCount()]; int n = 0;
+  for(int i=0;i<g.getMemberCount() && i<g.getMemberUserIds().length;i++)
+   if(auth.isEmailVerified(g.getMemberUserIds()[i])) tmp[n++] = g.getMemberUserIds()[i];
+  String[] out = new String[n];
+  for(int i=0;i<n;i++) out[i] = tmp[i];
+  return out;
  }
 
  /** The name of the restaurant the ride goes to; null when it has none or the dataset doesn't know it. */
@@ -152,6 +168,7 @@ public class CarpoolManager {
   String pickup = cleanPickup(r.getPickupPoint());
   String returnBy = cleanReturnBy(r.getReturnBy());
   String restaurantId = cleanRestaurantId(r.getRestaurantId());
+  String meetNote = cleanMeetNote(r.getMeetNote());
   if(refreshAll()) saveAll();
   for(int i=0;i<groupCount;i++) { // #23 same creator, same area, same time → edit the old one instead
    CarpoolGroup g = groups[i];
@@ -177,7 +194,7 @@ public class CarpoolManager {
   g.setGroupId("GR-"+nextGroupId++);
   g.setRequestId(r.getRequestId()); g.setCreatorId(user);
   g.setDestinationArea(area); g.setDepartureDateTime(r.getDepartureDateTime());
-  g.setPickupPoint(pickup); g.setReturnBy(returnBy); g.setRestaurantId(restaurantId);
+  g.setPickupPoint(pickup); g.setReturnBy(returnBy); g.setRestaurantId(restaurantId); g.setMeetNote(meetNote);
   if(returnBy!=null) g.setBackRiders(new String[]{user}); // whoever plans the ride back is riding it
   g.setCapacity(r.getPreferredGroupSize());
   g.setMemberUserIds(new String[]{user}); g.setMemberCount(1);
@@ -461,14 +478,20 @@ public class CarpoolManager {
  /** #31 creator edits departure / size / pickup / returnBy. null = unchanged, "" clears pickup/returnBy. */
  public synchronized CarpoolGroup edit(String groupId, String creatorId, String departureDateTime,
                                        Integer preferredGroupSize, String pickupPoint, String returnBy) {
+  return edit(groupId, creatorId, departureDateTime, preferredGroupSize, pickupPoint, returnBy, null);
+ }
+
+ /** The same, plus the exact meeting spot (null = unchanged, "" clears it). */
+ public synchronized CarpoolGroup edit(String groupId, String creatorId, String departureDateTime,
+                                       Integer preferredGroupSize, String pickupPoint, String returnBy, String meetNote) {
   String actor = requireStudentId(creatorId);
   CarpoolGroup g = requireGroup(groupId);
   if("CLOSED".equals(g.getStatus())) throw new ConflictException("GROUP_CLOSED", "This group is closed");
   if("DEPARTED".equals(g.getStatus())) throw new ConflictException("DEPARTED", "This group has already left — it can't be edited");
   requireCreator(g, actor);
-  if(departureDateTime==null && preferredGroupSize==null && pickupPoint==null && returnBy==null)
-   throw new IllegalArgumentException("Nothing to change — send departureDateTime, preferredGroupSize, pickupPoint or returnBy");
-  String newDep = g.getDepartureDateTime(), newPickup = g.getPickupPoint(), newReturn = g.getReturnBy();
+  if(departureDateTime==null && preferredGroupSize==null && pickupPoint==null && returnBy==null && meetNote==null)
+   throw new IllegalArgumentException("Nothing to change — send departureDateTime, preferredGroupSize, pickupPoint, returnBy or meetNote");
+  String newDep = g.getDepartureDateTime(), newPickup = g.getPickupPoint(), newReturn = g.getReturnBy(), newNote = g.getMeetNote();
   int newSize = g.getCapacity();
   if(departureDateTime!=null) {
    LocalDateTime d = validateDeparture(departureDateTime);
@@ -483,13 +506,15 @@ public class CarpoolManager {
   }
   if(pickupPoint!=null) newPickup = cleanPickup(pickupPoint);
   if(returnBy!=null) newReturn = cleanReturnBy(returnBy);
+  if(meetNote!=null) newNote = cleanMeetNote(meetNote);
   StringBuilder changes = new StringBuilder();
   if(!newDep.equals(g.getDepartureDateTime())) change(changes, "departure "+nice(departureOf(g))+" → "+nice(LocalDateTime.parse(newDep)));
   if(newSize!=g.getCapacity()) change(changes, "group size "+g.getCapacity()+" → "+newSize);
   if(!same(newPickup, g.getPickupPoint())) change(changes, newPickup==null ? "pickup point removed" : "pickup "+orDash(g.getPickupPoint())+" → "+newPickup);
   if(!same(newReturn, g.getReturnBy())) change(changes, newReturn==null ? "return time removed" : "back by "+orDash(g.getReturnBy())+" → "+newReturn);
+  if(!same(newNote, g.getMeetNote())) change(changes, newNote==null ? "meeting spot removed" : "meeting spot: "+newNote);
   if(changes.length()==0) return g;
-  g.setDepartureDateTime(newDep); g.setCapacity(newSize); g.setPickupPoint(newPickup); g.setReturnBy(newReturn);
+  g.setDepartureDateTime(newDep); g.setCapacity(newSize); g.setPickupPoint(newPickup); g.setReturnBy(newReturn); g.setMeetNote(newNote);
   if(newReturn==null) { g.setBackRiders(null); g.setOwnWay(null); g.setBackFareCents(null); } // no ride back any more
   CarpoolRequest r = findRequest(g.getRequestId());
   if(r!=null) { r.setDepartureDateTime(newDep); r.setPreferredGroupSize(newSize); r.setPickupPoint(newPickup); r.setReturnBy(newReturn); }
@@ -786,6 +811,21 @@ public class CarpoolManager {
  public static void validateDestination(String destinationArea) { cleanArea(destinationArea); }
 
  /** #25 optional pickup, ≤40 chars, safe charset, canonical (KK8, Main Gate...). null when blank. */
+ /**
+  * The exact meeting spot at the pickup point ("Guardhouse", "Bus stop by the cafe"): up to 60 safe characters,
+  * no phone numbers (contact details belong in the chat). Precondition: none. Postcondition: null when blank.
+  */
+ public static String cleanMeetNote(String raw) {
+  String t = AreaDirectory.tidy(raw);
+  if(t.isEmpty()) return null;
+  if(t.length()>60) throw new IllegalArgumentException("Meeting spot is too long (max 60 characters)");
+  if(!AreaDirectory.isSafeText(t))
+   throw new IllegalArgumentException("Meeting spot can only use letters, numbers, spaces and - ' . , & / ( )");
+  if(t.replaceAll("[^0-9]", "").length()>=7)
+   throw new IllegalArgumentException("Meeting spot can't hold a phone number: share contact details in the chat");
+  return t;
+ }
+
  public static String cleanPickup(String raw) {
   String t = AreaDirectory.tidy(raw);
   if(t.isEmpty()) return null;
@@ -1009,7 +1049,7 @@ public class CarpoolManager {
  }
 
  // groupId|requestId|area|departure|capacity|memberCount|members|status|creatorId|pickup|returnBy|closedReason|closedAt|fare|restaurantId
- //  |backRiders|ownWay|backFare   (ride back together: comma lists of member ids, then the ride-back fare)
+ //  |backRiders|ownWay|backFare|meetNote   (ride back together: comma lists of member ids, then the ride-back fare)
  // (new fields are appended at the END, so older lines still load: no fare, no restaurant)
  String toLine(CarpoolGroup g) {
   StringBuilder members = new StringBuilder();
@@ -1022,7 +1062,7 @@ public class CarpoolManager {
    g.getCreatorId(), g.getPickupPoint(), g.getReturnBy(), g.getClosedReason(), g.getClosedAt(),
    g.getFareCents()==null ? null : sen(g.getFareCents()), g.getRestaurantId(),
    String.join(",", g.getBackRiders()), String.join(",", g.getOwnWay()),
-   g.getBackFareCents()==null ? null : sen(g.getBackFareCents()));
+   g.getBackFareCents()==null ? null : sen(g.getBackFareCents()), g.getMeetNote());
  }
 
  CarpoolRequest parseRequest(String line) {
@@ -1057,6 +1097,8 @@ public class CarpoolManager {
   g.setBackRiders(idList(field(f, 15), members)); g.setOwnWay(idList(field(f, 16), members));
   String backFare = field(f, 17);
   if(backFare!=null) { try { g.setBackFareCents(parseFareCents(backFare)); } catch(IllegalArgumentException ignored) {} }
+  String note = field(f, 18);
+  if(note!=null) { try { g.setMeetNote(cleanMeetNote(note)); } catch(IllegalArgumentException ignored) {} } // a damaged note is dropped
   if(g.getCreatorId()==null && members.length>0) g.setCreatorId(members[0]); // legacy v1 line
   if("CLOSED".equals(g.getStatus()) && g.getClosedReason()==null)
    g.setClosedReason(members.length==0 ? "EVERYONE_LEFT" : "TRIP_FINISHED");

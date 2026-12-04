@@ -239,8 +239,7 @@ public class SocialController {
 
  private String avatarFileFor(String studentId) {
   String avatar = profiles.get(studentId, "avatar");
-  return avatar != null && avatar.matches("\\d{8}\\.(jpg|png|webp|gif)")
-   && avatar.startsWith(studentId + ".") ? avatar : null;
+  return AvatarController.isAvatarFileOf(studentId, avatar) ? avatar : null; // new uploads have a random part
  }
 
  private void requireVisibleProfile(String me, String target) {

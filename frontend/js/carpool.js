@@ -319,6 +319,7 @@ function syncRideFilters() {
  $("rf-pickup").value = board.pickup || "";
  const chip = whenChip();
  for (const c of $("rf-when-chips").querySelectorAll(".chip")) c.setAttribute("aria-checked", c.dataset.when === chip ? "true" : "false");
+ $("rf-when-chips").classList.toggle("is-picking", chip === "pick"); // rides plan #5: one way to set the time at once
  // the day list is rebuilt each time so "Today" stays today after midnight
  const days = upcomingDays(15);
  fillSelect($("rf-day"), [["any", "Any day"], ["today", "Today"], ["tomorrow", "Tomorrow"], ...days.slice(2)]);
@@ -433,7 +434,9 @@ function renderBoard(data, force) {
   const ul = el("ul", "ride-list");
   ul.setAttribute("aria-labelledby", id);
   const showDay = !/^(today|tonight|tomorrow)$/i.test(s.key) && !/^(today|tonight|tomorrow)$/i.test(s.title);
-  s.groups.forEach(g => { const li = el("li"); li.append(rideCard(g, { showDay })); ul.append(li); });
+  // rides plan #4: rides you can still join first; your own (also under Your trips) last
+  s.groups.slice().sort((a, b) => (a.mine === true) - (b.mine === true))
+   .forEach(g => { const li = el("li"); li.append(rideCard(g, { showDay })); ul.append(li); });
   sec.append(head, ul);
   return sec;
  }));
@@ -461,6 +464,8 @@ function boardEmpty() {
  if (filtersSet()) {
   row.append(smallButton("Show all rides", () => setBoardFilter({ area: null, restaurant: null, pickup: null, day: "any", time: "any" }), "button quiet"));
  }
+ const alertArea = board.area || (board.restaurant && board.restaurant.area) || "";
+ if (alertArea) row.append(smallButton("Tell me when someone goes", () => addRideAlert(alertArea), "button outline"));
  body.append(row);
  wrap.append(stub, body);
  return wrap;
@@ -499,7 +504,7 @@ function rideCard(g, opts) {
  main.append(title);
  const meta = [];
  if (g.restaurantName && g.destinationArea) meta.push(g.destinationArea); // the name is the title, so say where it is
- meta.push(g.pickupPoint ? `Meets at ${g.pickupPoint}` : "Meeting point not set yet");
+ meta.push(g.pickupPoint ? meetWords(g, true) : "Meeting point not set yet");
  if (g.returnBy) meta.push(`back by ${friendlyClock(g.returnBy)}`);
  const metaLine = el("p", "ride-meta", meta.join(" · "));
  if (board.pickup && g.pickupPoint && !mine) {
@@ -767,6 +772,7 @@ function readRide() {
   departureDateTime: $("ride-time").value,
   size: $("ride-size").value.trim(),
   pickupPoint: $("ride-pickup").value.trim().replace(/\s+/g, " "),
+  meetNote: tidyText($("ride-meet").value),
   returnBy: $("ride-back-on").checked ? $("ride-return").value : "",
   restaurantId: $("ride-restaurant-id").value || ""
  };
@@ -798,6 +804,8 @@ function rideProblem(t) {
  if (!t.pickupPoint) return ["ride-pickup", "Where will everyone meet? Pick a meeting point, e.g. KK8 or Main Gate."];
  if (t.pickupPoint.length > 40 || !SAFE_TEXT.test(t.pickupPoint))
   return ["ride-pickup", "Meeting point: up to 40 letters/numbers, e.g. KK8 or Main Gate."];
+ const mp = meetNoteProblem(t.meetNote);
+ if (mp) return ["ride-meet", mp];
  return null;
 }
 
@@ -812,6 +820,7 @@ async function createRide(force, btn) {
  if (problem) { showSheetStep("form"); showProblem(rideStatus, problem); return; }
  const body = { destinationArea: t.destinationArea, departureDateTime: t.departureDateTime, preferredGroupSize: Number(t.size) };
  body.pickupPoint = t.pickupPoint;
+ if (t.meetNote) body.meetNote = t.meetNote;
  if (t.returnBy) body.returnBy = t.returnBy;
  if (t.restaurantId) body.restaurantId = t.restaurantId;
  if (force) body.force = true;
@@ -1027,6 +1036,8 @@ function renderMyGroups() {
     if (oldSt && newSt) newSt.replaceWith(oldSt);
     const wasOpen = old.querySelector("details.trip-members");
     if (wasOpen && wasOpen.open) card.querySelector("details.trip-members").open = true;
+    const wasMore = old.querySelector("details.trip-more");
+    if (wasMore && wasMore.open && card.querySelector("details.trip-more")) card.querySelector("details.trip-more").open = true;
    }
   }
   const cd = card.querySelector(".countdown"); // the countdown ticks without rebuilding the card
@@ -1038,9 +1049,10 @@ function renderMyGroups() {
  syncChildren(box, nodes);
  updateTitleBadge(total);
  rememberTripsHeight();
+ checkRideReminders();
 }
 function cardIsBusy(card) {
- if (card.querySelector(".confirm-row, .inline-form")) return true;
+ if (card.querySelector(".confirm-row, .inline-form, .share-row")) return true;
  if (card.contains(document.activeElement) && document.activeElement.matches("input, textarea")) return true;
  const fare = card.querySelector(".fare-form input");
  return !!(fare && fare.value);
@@ -1052,7 +1064,8 @@ function syncChildren(box, nodes) {
 function groupSignature(g) {
  return JSON.stringify([currentUser(), g.status, g.closedReason, g.departureDateTime, g.capacity, g.memberCount,
   g.memberUserIds, g.creatorId, g.pickupPoint, g.returnBy, g.chatOpen, g.destinationArea, g.restaurantName,
-  g.fareTotal, g.farePerPerson, fareEstimateLabel(g), "fareTotal" in g, g.returnAt, g.backRiders, g.ownWay, g.backFareTotal]);
+  g.fareTotal, g.farePerPerson, fareEstimateLabel(g), "fareTotal" in g, g.returnAt, g.backRiders, g.ownWay, g.backFareTotal,
+  g.meetNote, g.verifiedMemberIds]);
 }
 function setUnreadBadge(card, n) {
  const badge = card.querySelector(".unread-badge");
@@ -1093,7 +1106,7 @@ function tripCard(g) {
  top.append(right);
  const when = [departureLabel(g)];
  if (g.restaurantName && g.destinationArea) when.push(g.destinationArea);
- if (g.pickupPoint) when.push(`meets at ${g.pickupPoint}`);
+ if (g.pickupPoint) when.push(meetWords(g, false));
  card.append(top, el("p", "trip-when", when.join(" · ")));
 
  // people: organiser first; earlier avatars sit on top so every corner badge stays visible
@@ -1121,10 +1134,14 @@ function tripCard(g) {
  if (g.status === "CLOSED") card.append(el("p", "trip-note closed", g.closedReason === "TRIP_FINISHED"
   ? "Trip finished. The chat was deleted; this card disappears after 24 hours." : "This group closed and its chat was deleted."));
 
+ // rides plan #2: what matters on the day up front (time, place, people, Chat); the rest under "Details".
+ // A real fare someone entered, and a ride-back question you haven't answered, stay up front.
+ const realFare = typeof g.fareTotal === "number";
  const fare = fareBlock(g, card);
- if (fare) card.append(fare);
+ if (fare && realFare) card.append(fare);
  const back = rideBackBlock(g, card);
- if (back) card.append(back);
+ const undecided = !!back && isActive(g) && !(g.backRiders || []).includes(me) && !(g.ownWay || []).includes(me);
+ if (back && undecided) card.append(back);
 
  const actions = el("div", "trip-actions");
  if (isActive(g) && g.chatOpen !== false) {
@@ -1134,16 +1151,28 @@ function tripCard(g) {
   chatBtn.addEventListener("click", () => openChat(g));
   actions.append(chatBtn);
  }
- if (creator && (g.status === "OPEN" || g.status === "FULL")) actions.append(smallButton("Edit", () => openEditForm(card, g), "button small outline"));
- if (isActive(g)) actions.append(smallButton("Leave", () => askLeave(card, g, creator), "button small danger push"));
+ if (g.status === "OPEN" && g.seatsLeft > 0) // rides plan #6: empty seats fill fastest through friends
+  actions.append(smallButton("Invite friends", () => shareRow(card, inviteText(g), rideLink(g.groupId)), "button small outline"));
  card.append(actions);
+
+ const more = el("details", "trip-more");
+ more.append(el("summary", null, "Details"));
+ if (fare && !realFare) more.append(fare);
+ if (back && !undecided) more.append(back);
+ if (g.status === "OPEN" || g.status === "FULL") more.append(reminderToggle(g));
+ const manage = el("div", "trip-manage");
+ if (isActive(g)) manage.append(smallButton("Share trip with a friend", () => shareRow(card, tripText(g), null), "button small outline"));
+ if (creator && (g.status === "OPEN" || g.status === "FULL")) manage.append(smallButton("Edit", () => openEditForm(card, g), "button small outline"));
+ if (isActive(g)) manage.append(smallButton("Leave", () => askLeave(card, g, creator), "button small danger push"));
+ if (manage.childElementCount) more.append(manage);
 
  const details = el("details", "trip-members");
  const n = (g.memberUserIds || []).length;
  const sum = el("summary", null, `Members (${n})`);
  details.append(sum, membersList(g, me, creator, card));
  if (n <= 1 && isActive(g)) details.append(el("p", "field-hint", "Just you so far. When others join, you can hide their messages or report them here, or by tapping their photo."));
- card.append(details);
+ more.append(details);
+ card.append(more);
  const st = statusLine(); st.classList.add("card-status"); st.dataset.extraClass = "card-status";
  card.append(st);
  return card;
@@ -1231,9 +1260,7 @@ function fareBlock(g, card) {
   box.append(line, el("p", "fare-est", "Pay whoever booked — no money goes through this app."));
   return box;
  }
- if (est) box.append(el("p", "fare-est", est));
- const nowLabel = g.fareEstimate && typeof g.fareEstimate.nowLabel === "string" ? g.fareEstimate.nowLabel : null;
- if (nowLabel && isActive(g) && (g.memberCount || 0) < (g.capacity || 0)) box.append(el("p", "fare-est", nowLabel));
+ if (est) box.append(el("p", "fare-est", fareWords(g)));
  if (supported && isActive(g)) box.append(smallButton("Booked the Grab? Split the real fare", () => box.replaceWith(fareForm(g, card, null)), "link-btn fare-open"));
  return box;
 }
@@ -1302,6 +1329,11 @@ function membersList(g, me, creator, card) {
    buttonClass: "member-avatar-button"
   }), el("span", "member-name", name));
   if (id === g.creatorId) li.append(el("span", "member-tag", "organiser"));
+  if (Array.isArray(g.verifiedMemberIds) && g.verifiedMemberIds.includes(id)) {
+   const v = el("span", "member-tag member-tag-verified", "UM student ✓");
+   v.title = "Signed up with a code sent to their UM siswamail";
+   li.append(v);
+  }
   if (id === me) li.append(el("span", "member-tag", "you"));
  if (id !== me && isReported(id)) li.append(el("span", "member-tag member-tag-reported", "Reported"));
   if (id !== me && isActive(g)) {
@@ -1404,12 +1436,13 @@ function openEditForm(card, g) {
  const size = el("input"); size.type = "number"; size.min = String(Math.max(2, g.memberCount || 2)); size.max = "8"; size.value = String(g.capacity || "");
  const pickup = el("input"); pickup.maxLength = 40; pickup.value = g.pickupPoint || ""; pickup.setAttribute("list", "pickup-list"); pickup.autocomplete = "off";
  const ret = el("input"); ret.type = "time"; ret.value = g.returnBy ? String(g.returnBy).slice(0, 5) : "";
+ const meet = el("input"); meet.maxLength = 60; meet.value = g.meetNote || ""; meet.autocomplete = "off"; meet.placeholder = "e.g. Guardhouse";
  const save = el("button", "button small", "Save changes"); save.type = "submit";
  const st = statusLine();
  const row = el("div", "form-actions");
  row.append(save, smallButton("Cancel", () => form.remove(), "button small quiet"));
  const g2 = el("div", "grid2"); g2.append(field("Group size (incl. you)", size), field("Ride back around (empty = none)", ret));
- form.append(field("Leaving", time), g2, field("Meeting point", pickup), row, st);
+ form.append(field("Leaving", time), g2, field("Meeting point", pickup), field("Exact spot (optional)", meet), row, st);
  form.addEventListener("submit", e => {
   e.preventDefault();
   const body = {};
@@ -1429,6 +1462,12 @@ function openEditForm(card, g) {
    body.pickupPoint = pickup.value.trim();
   }
   if (ret.value !== (g.returnBy ? String(g.returnBy).slice(0, 5) : "")) body.returnBy = ret.value;
+  const note = tidyText(meet.value);
+  if (note !== (g.meetNote || "")) {
+   const mp = meetNoteProblem(note);
+   if (mp) { say(st, mp, "error"); meet.focus(); return; }
+   body.meetNote = note; // "" clears it
+  }
   if (Object.keys(body).length === 0) { say(st, "Nothing changed.", "info"); return; }
   withBusy(save, "Saving…", async () => {
    try {
@@ -1508,7 +1547,7 @@ loadAreas();
 setSize(4);
 refreshChips();
 refreshTimeBounds();
-setInterval(() => { refreshTimeBounds(); refreshChips(); if (myGroups.length) renderMyGroups(); }, 60000); // countdowns + bounds
+setInterval(() => { refreshTimeBounds(); refreshChips(); if (myGroups.length) renderMyGroups(); }, 60000); // countdowns + bounds + reminders
 if (currentUser()) { showTripsSkeleton(); groupsPoller.start(); } else renderSignedOutGroups();
 // "Retry now" in the connection banner, and coming back online: refresh what's on screen
 document.addEventListener("fnf:retry", () => { loadBoard(true); if (currentUser()) loadMyGroups(); });
@@ -1521,19 +1560,226 @@ document.addEventListener("fnf:online", e => {
 if (currentView === "rides") boardPoller.start(); else loadBoard(true);
 
 // AI plan B5: one gentle, personal line per visit (dismissible). The server says nothing when nothing is useful.
+// Rides plan #7: a ride an alert was waiting for comes first, and shows until it's opened or dismissed.
+const seenAlerts = () => { const v = store.get("fnf_alert_seen", []); return Array.isArray(v) ? v : []; };
+const markAlertSeen = id => store.set("fnf_alert_seen", seenAlerts().concat([id]).slice(-50));
 async function showRidesNudge() {
  const box = $("rides-nudge");
- if (!box || !currentUser() || sessionStorage.getItem("fnf_nudge_done") === currentUser()) return;
- sessionStorage.setItem("fnf_nudge_done", currentUser());
+ const me = currentUser();
+ if (!box || !me) return;
  let n;
  try { n = await api("/assistant/nudge", {}); } catch { return; }
  if (!n || !n.text) return;
+ const alert = n.kind === "alert" && n.groupId;
+ if (alert) { if (seenAlerts().includes(n.groupId)) return; }
+ else { if (sessionStorage.getItem("fnf_nudge_done") === me) return; sessionStorage.setItem("fnf_nudge_done", me); }
  $("rides-nudge-text").textContent = n.text;
  $("rides-nudge-show").hidden = !n.area;
- $("rides-nudge-show").onclick = () => { box.hidden = true; setBoardFilter({ area: canonicalArea(n.area) }); };
+ $("rides-nudge-show").textContent = alert ? "Show the ride" : "Show those rides";
+ $("rides-nudge-show").onclick = () => {
+  box.hidden = true;
+  if (alert) { markAlertSeen(n.groupId); setBoardFilter({ area: canonicalArea(n.area), restaurant: null, day: n.day || "any", time: "any" }); highlightBoardRide(n.groupId); }
+  else setBoardFilter({ area: canonicalArea(n.area) });
+ };
+ $("rides-nudge-close").onclick = () => { box.hidden = true; if (alert) markAlertSeen(n.groupId); };
  box.hidden = false;
 }
-$("rides-nudge-close").addEventListener("click", () => { $("rides-nudge").hidden = true; });
-document.addEventListener("fnf:view", e => { if (e.detail && e.detail.view === "rides") showRidesNudge(); });
-document.addEventListener("fnf:auth", () => { if (typeof currentView !== "undefined" && currentView === "rides") showRidesNudge(); });
+/** Scroll to one ride on the board once it has loaded, and flash it. */
+function highlightBoardRide(groupId) {
+ let tries = 0;
+ const look = () => {
+  const card = $("board").querySelector(`.ride-card[data-group-id="${CSS.escape(groupId)}"]`);
+  if (!card) { if (++tries < 20) setTimeout(look, 150); return; }
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  card.classList.add("highlight");
+  setTimeout(() => card.classList.remove("highlight"), 2500);
+ };
+ setTimeout(look, 150);
+}
+document.addEventListener("fnf:view", e => { if (e.detail && e.detail.view === "rides") { showRidesNudge(); loadRideAlerts(); } });
+document.addEventListener("fnf:auth", () => { if (typeof currentView !== "undefined" && currentView === "rides") showRidesNudge(); loadRideAlerts(); });
 if (typeof currentView !== "undefined" && currentView === "rides") showRidesNudge();
+loadRideAlerts();
+showInvitedRide();
+
+// =====================================================================================
+// RIDES PLAN (4 Dec): plain fares, meeting spot, invites, ride alerts, reminders, sharing
+// =====================================================================================
+/** #3 "Meets at KK8 (Guardhouse)". */
+function meetWords(g, capital) {
+ return `${capital ? "Meets" : "meets"} at ${g.pickupPoint}${g.meetNote ? ` (${g.meetNote})` : ""}`;
+}
+/** #3 the exact spot: optional, up to 60 safe characters, never a phone number (that goes in the chat). */
+function meetNoteProblem(v) {
+ if (!v) return null;
+ if (v.length > 60 || !SAFE_TEXT.test(v)) return "Exact spot: up to 60 letters/numbers, e.g. Guardhouse or Bus stop by the cafe.";
+ if (v.replace(/\D/g, "").length >= 7) return "Exact spot can't hold a phone number. Share contact details in the chat.";
+ return null;
+}
+/** #1 "Alone: RM 12–16 · With 4: RM 3–4 each (estimate)" from the server's numbers. */
+function fareWords(g) {
+ const f = g.fareEstimate;
+ if (!f || typeof f.perPersonMin !== "number" || typeof f.sharedBy !== "number") return fareEstimateLabel(g);
+ const money = v => Number.isInteger(v) ? String(v) : Number(v).toFixed(2);
+ const range = (a, b) => a === b ? `RM ${money(a)}` : `RM ${money(a)}–${money(b)}`;
+ const parts = [];
+ const now = f.nowSharedBy;
+ if (isActive(g) && typeof now === "number" && now < f.sharedBy && typeof f.nowPerPersonMin === "number")
+  parts.push(now <= 1 ? `Alone: ${range(f.nowPerPersonMin, f.nowPerPersonMax)}` : `With ${now}: ${range(f.nowPerPersonMin, f.nowPerPersonMax)} each`);
+ parts.push(`With ${f.sharedBy}: ${range(f.perPersonMin, f.perPersonMax)} each`);
+ return parts.join(" · ") + " (estimate)";
+}
+
+// ---------- #6 invite friends, #9 share trip with a friend ----------
+/** A link that opens this ride on the board (anyone with the link sees only what the public board shows). */
+function rideLink(groupId) { return `${location.origin}${location.pathname}?ride=${encodeURIComponent(groupId)}#rides`; }
+function placeWords(g) { return rideName(g) + (g.restaurantName && g.destinationArea ? ` (${g.destinationArea})` : ""); }
+function inviteText(g) {
+ const seats = g.seatsLeft > 0 ? ` ${plural(g.seatsLeft, "seat")} left.` : "";
+ return `I'm going to ${placeWords(g)}, ${departureLabel(g)}, meeting at ${g.pickupPoint || "campus"}.${seats} Share the Grab with me:`;
+}
+/** For a friend who isn't riding: where, when, how many. No names, IDs or live location. */
+function tripText(g) {
+ const n = g.memberCount || (g.memberUserIds || []).length || 1;
+ const parts = [`My ride: ${placeWords(g)}, ${departureLabel(g)}.`];
+ if (g.pickupPoint) parts.push(`Meeting at ${g.pickupPoint}${g.meetNote ? ` (${g.meetNote})` : ""}.`);
+ parts.push(n === 1 ? "Just me so far." : `${n} UM students going together.`);
+ if (g.returnAt) parts.push(`Back around ${friendlyClock(String(g.returnAt).slice(11, 16))}.`);
+ return parts.join(" ") + " (via 404 Food Not Found)";
+}
+/** The phone's share sheet when there is one; otherwise WhatsApp / Telegram / Copy buttons under the card's actions. */
+async function shareRow(card, text, url) {
+ if (navigator.share) {
+  try { await navigator.share(url ? { text, url } : { text }); return; }
+  catch (e) { if (e && e.name === "AbortError") return; } // anything else: offer the buttons
+ }
+ card.querySelectorAll(".share-row").forEach(n => n.remove());
+ const full = url ? `${text} ${url}` : text;
+ const row = el("div", "share-row");
+ row.setAttribute("role", "group");
+ row.setAttribute("aria-label", "Share");
+ const link = (label, href) => { const a = el("a", "button small outline", label); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
+ const copy = smallButton("Copy", async () => {
+  try { await navigator.clipboard.writeText(full); copy.textContent = "Copied"; }
+  catch (e) { say(cardStatus(card), "Couldn't copy here. " + full, "info"); }
+ }, "button small outline");
+ row.append(link("WhatsApp", "https://wa.me/?text=" + encodeURIComponent(full)),
+  link("Telegram", url ? `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`
+   : "https://t.me/share/url?url=" + encodeURIComponent(full)),
+  copy, smallButton("Close", () => row.remove(), "button small quiet"));
+ card.querySelector(".trip-actions").after(row);
+}
+/** #6 someone opened an invite link (?ride=GR-12): pin that ride above the board with its Join button. */
+async function showInvitedRide() {
+ let id = null;
+ try { id = new URLSearchParams(location.search).get("ride"); } catch (e) { return; }
+ if (!id || !/^GR-\d{1,9}$/i.test(id)) return;
+ try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* file:// */ }
+ showView("rides");
+ const st = $("board-status");
+ let list;
+ try { list = await api("/carpools"); }
+ catch (err) { say(st, "Couldn't open the ride you were invited to: " + err.message, "error"); return; }
+ const g = (Array.isArray(list) ? list : []).find(x => x && String(x.groupId).toLowerCase() === id.toLowerCase());
+ if (!g) { say(st, "The ride you were invited to has left, filled up or closed. Here are the other rides.", "info"); return; }
+ if (currentUser()) {
+  if (!groupsLoaded) await refreshMyGroups();
+  if (myGroups.some(x => String(x.groupId).toLowerCase() === id.toLowerCase())) { showMyGroup(g.groupId); return; }
+ }
+ document.querySelectorAll(".invited-ride").forEach(n => n.remove());
+ const box = el("section", "invited-ride");
+ box.setAttribute("aria-label", "The ride you were invited to");
+ const head = el("div", "invited-head");
+ head.append(el("h3", null, "You were invited to this ride"), smallButton("Close", () => box.remove(), "button small quiet"));
+ box.append(head, rideCard(g, { showDay: true }));
+ st.before(box);
+ box.scrollIntoView({ block: "center" });
+}
+
+// ---------- #7 ride alerts ("Tell me when someone goes") ----------
+function alertWhen(w) {
+ const days = upcomingDays(2);
+ const day = w.day === days[0][0] ? "today" : w.day === days[1][0] ? "tomorrow" : "on " + shortDay(new Date(w.day + "T12:00"));
+ return w.from && w.to ? `${day}, ${friendlyClock(w.from)} – ${friendlyClock(w.to)}` : day;
+}
+async function addRideAlert(area) {
+ const st = $("board-status");
+ if (!requireSignIn(st, "set a ride alert")) return;
+ const now = nowKL(), next = new Date(now.getTime() + 86400000);
+ const day = board.day === "today" ? isoDate(now) : board.day === "tomorrow" ? isoDate(next)
+  : isIsoDate(board.day) ? board.day : isoDate(now.getHours() >= 21 ? next : now);
+ const [from, to] = board.time === "any" ? [null, null] : boardWindow();
+ try {
+  const w = await api("/carpools/watches", { method: "POST", body: { area, day, from, to } });
+  say(st, `Alert set. When someone starts a ride to ${w.area} ${alertWhen(w)}, it shows at the top of Rides.`, "ok");
+  loadRideAlerts();
+ } catch (err) { say(st, err.message, "error"); }
+}
+async function loadRideAlerts() {
+ const box = $("ride-alerts");
+ if (!box) return;
+ if (!currentUser()) { box.hidden = true; box.replaceChildren(); return; }
+ let list;
+ try { list = await api("/carpools/watches", {}); } catch (e) { return; }
+ list = Array.isArray(list) ? list.filter(w => w && w.area && w.day) : [];
+ box.hidden = !list.length;
+ box.replaceChildren(...list.map(w => {
+  const row = el("p", "ride-alert");
+  const remove = smallButton("Remove", async () => {
+   const q = new URLSearchParams({ area: w.area, day: w.day });
+   if (w.from) q.set("from", w.from);
+   if (w.to) q.set("to", w.to);
+   try { await api("/carpools/watches?" + q.toString(), { method: "DELETE" }); loadRideAlerts(); }
+   catch (err) { say($("board-status"), err.message, "error"); }
+  }, "link-btn");
+  remove.setAttribute("aria-label", `Remove the alert for ${w.area} ${alertWhen(w)}`);
+  row.append(el("span", "ride-alert-k", "Ride alert"), ` ${w.area}, ${alertWhen(w)} `, remove);
+  return row;
+ }));
+}
+
+// ---------- #8 a reminder 30 minutes before leaving ----------
+// In the app for everyone (the header toast); a browser notification too for rides the student switched it on for.
+// Both only while the app is open in a tab: there is no server push.
+const REMIND_KEY = "fnf_ride_remind";
+function remindOn(id) { const m = store.get(REMIND_KEY, {}); return !!(m && typeof m === "object" && m[id]); }
+function reminderToggle(g) {
+ const wrap = el("p", "trip-remind");
+ const hint = el("span", "trip-remind-hint");
+ const b = smallButton("", async () => {
+  const m = store.get(REMIND_KEY, {}) || {};
+  if (m[g.groupId]) { delete m[g.groupId]; store.set(REMIND_KEY, m); paint(""); return; }
+  if ("Notification" in window && Notification.permission === "default") { try { await Notification.requestPermission(); } catch (e) { /* older browsers */ } }
+  m[g.groupId] = true; store.set(REMIND_KEY, m);
+  paint("Notification" in window && Notification.permission === "granted" ? "" : "Notifications are blocked in this browser, so the reminder shows inside the app.");
+ }, "link-btn");
+ const paint = note => {
+  b.textContent = remindOn(g.groupId) ? "Reminder on: 30 min before" : "Remind me 30 min before";
+  b.setAttribute("aria-pressed", String(remindOn(g.groupId)));
+  hint.textContent = note || (remindOn(g.groupId) ? " · while the app is open in a tab" : "");
+ };
+ paint("");
+ wrap.append(b, hint);
+ return wrap;
+}
+function checkRideReminders() {
+ const me = currentUser();
+ if (!me) return;
+ myGroups.forEach(g => {
+  if (!(g.status === "OPEN" || g.status === "FULL")) return;
+  const m = minutesUntil(g.departureDateTime);
+  if (m == null || m > 30 || m < 0) return;
+  const key = "fnf_reminded_" + me + "_" + g.groupId;
+  if (sessionStorage.getItem(key)) return;
+  sessionStorage.setItem(key, "1");
+  const where = g.pickupPoint ? ` Meet at ${g.pickupPoint}${g.meetNote ? ` (${g.meetNote})` : ""}.` : "";
+  const text = `Your ride to ${rideName(g)} leaves in ${Math.max(m, 1)} min.${where}`;
+  if (typeof toast === "function") toast(text);
+  if (remindOn(g.groupId) && "Notification" in window && Notification.permission === "granted") {
+   try {
+    const n = new Notification("Your ride leaves soon", { body: text, tag: "ride-" + g.groupId });
+    n.onclick = () => { window.focus(); showMyGroup(g.groupId); n.close(); };
+   } catch (e) { /* some browsers only allow notifications from a service worker */ }
+  }
+ });
+}

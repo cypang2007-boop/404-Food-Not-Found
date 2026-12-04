@@ -61,6 +61,15 @@ public class AvatarController {
   return new AvatarResult(savedAvatar);
  }
 
+ /**
+  * True when name is one of this student's avatar files: the upload name "<id>-<16 hex>.<ext>" or the old
+  * "<id>.<ext>". Profiles only hand out names that pass this (never another student's or a made-up file).
+  */
+ public static boolean isAvatarFileOf(String studentId, String name) {
+  return studentId!=null && name!=null && studentId.matches("\\d{8}")
+   && name.matches(studentId+"(?:-[0-9a-f]{16})?\\.(?:jpg|png|webp|gif)");
+ }
+
  /** Deletes every avatar file of this student (both the old "<id>.ext" and the new "<id>-<random>.ext" names) except keep. */
  public static void deleteAvatarsOf(Path dir, String user, String keep) throws java.io.IOException {
   if(!Files.isDirectory(dir)) return;

@@ -312,6 +312,29 @@ dialog.sheet,.sheet{border-radius:var(--r-sheet);box-shadow:var(--e3);border:1px
  border:1px dashed color-mix(in srgb,var(--bronze-500) 45%,var(--line));border-radius:var(--r-card);background:var(--bronze-100)}
 .ride-nudge p{margin:0;flex:1 1 260px}
 .ride-nudge-actions{display:flex;gap:8px}
+/* rides plan (4 Dec) */
+.chips.is-picking .chip[data-when="today"],.chips.is-picking .chip[data-when="tonight"],.chips.is-picking .chip[data-when="tomorrow"]{display:none}
+.ride-card.is-mine .ride-fare{display:none}
+.ride-card.highlight{box-shadow:0 0 0 3px var(--bronze-500),var(--e2);transition:box-shadow .3s}
+.trip-more>summary{display:flex;align-items:center;gap:6px;list-style:none;cursor:pointer;font-size:var(--t-sm);font-weight:600;color:var(--muted);padding:2px 0}
+.trip-more>summary::-webkit-details-marker{display:none}
+.trip-more>summary::before{content:"";width:6px;height:6px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-45deg);margin:0 4px 0 1px;transition:transform var(--fast) var(--ease)}
+.trip-more[open]>summary::before{transform:rotate(45deg)}
+.trip-more>summary:hover{color:var(--ink)}
+.trip-more[open]{display:grid;gap:10px}
+.trip-manage{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.trip-manage .push{margin-left:auto}
+.trip-remind{margin:0;font-size:var(--t-sm)}
+.trip-remind .link-btn{padding-inline:0}
+.trip-remind-hint{color:var(--muted);font-size:var(--t-xs)}
+.share-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.member-tag-verified{color:var(--ink);background:var(--bronze-100)}
+.ride-alerts{display:grid;gap:4px;margin:0 0 var(--s3)}
+.ride-alert{margin:0;font-size:var(--t-sm);color:var(--muted)}
+.ride-alert-k{font-weight:700;color:var(--ink)}
+.invited-ride{display:grid;gap:10px;margin:0 0 var(--s4);padding:12px 14px;border:1px dashed color-mix(in srgb,var(--bronze-500) 45%,var(--line));border-radius:var(--r-card);background:var(--bronze-100)}
+.invited-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.invited-head h3{margin:0;font-size:var(--t-md)}
 /* one row per way: label column + text */
 .plan-narrative:has(.plan-lines){align-self:start;align-content:start}
 .plan-lines{display:grid;gap:8px;margin-top:6px;align-content:start}

@@ -41,8 +41,8 @@ public record FareEstimate(double km, int totalMin, int totalMax, double perPers
  /** "≈ RM 3–4 each if 3 share (estimate)"; one rider → "≈ RM 9–12 if you ride alone (estimate)". */
  static String label(double lo, double hi, int n, boolean now) {
   String range = lo==hi ? money(lo) : money(lo)+"–"+money(hi);
-  if(n<=1) return "≈ RM "+range+(now ? " if it left now with just 1 rider" : " if you ride alone")+" (estimate)";
-  return "≈ RM "+range+" each "+(now ? "if it left now with "+n : "if "+n+" share")+" (estimate)";
+  if(n<=1) return "≈ RM "+range+(now ? " if you go alone" : " if you ride alone")+" (estimate)";
+  return "≈ RM "+range+" each "+(now ? "with the "+n+" going now" : "if "+n+" share")+" (estimate)";
  }
 
  /** 3 → "3", 3.5 → "3.50". */

@@ -7,7 +7,7 @@
  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-35">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-37">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -139,6 +139,7 @@
       <datalist id="rf-restaurant-list"></datalist>
      </form>
 
+     <div id="ride-alerts" class="ride-alerts" aria-label="Your ride alerts" hidden></div>
      <p id="board-status" class="status board-status" role="status" aria-live="polite"></p>
      <div id="board" aria-busy="true"><div class="board-loading" aria-label="Loading rides"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div></div>
      <p class="board-note">You arrange the ride together and book the car yourselves. This app never books a Grab or supplies a driver. Fares are estimates until someone enters the real one.</p>
@@ -502,6 +503,9 @@
       <input id="ride-pickup" list="pickup-list" required maxlength="40" autocomplete="off" placeholder="e.g. KK8, Main Gate" aria-describedby="ride-pickup-hint">
      </label>
      <p id="ride-pickup-hint" class="field-hint">Where the Grab picks everyone up. Riders from other colleges come here, or agree a new spot in the chat.</p>
+     <label for="ride-meet">Exact spot <span class="optional">(optional)</span>
+      <input id="ride-meet" maxlength="60" autocomplete="off" placeholder="e.g. Guardhouse, bus stop by the cafe">
+     </label>
 
      <div class="time-block" role="group" aria-labelledby="ride-time-label">
       <span id="ride-time-label" class="field-label">Leaving</span>
@@ -742,7 +746,7 @@
  <script src="js/core.js?v=20261204-3" defer></script>
  <script src="js/shell.js?v=20261204-1" defer></script>
  <script src="js/auth.js?v=20261204-6" defer></script>
- <script src="js/carpool.js?v=20261204-17" defer></script>
+ <script src="js/carpool.js?v=20261204-18" defer></script>
  <script src="js/chat.js?v=20261204-3" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
  <script src="js/travel.js?v=20261204-13" defer></script>

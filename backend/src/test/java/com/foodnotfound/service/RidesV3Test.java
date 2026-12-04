@@ -65,10 +65,10 @@ class RidesV3Test {
   assertEquals(4, ss2.sharedBy());
   assertEquals("≈ RM 3–4 each if 4 share (estimate)", ss2.label());
   assertEquals(1, ss2.nowSharedBy());
-  assertEquals("≈ RM 11–15 if it left now with just 1 rider (estimate)", ss2.nowLabel());
+  assertEquals("≈ RM 11–15 if you go alone (estimate)", ss2.nowLabel());
   FareEstimate bangsar = FareEstimate.of("Bangsar", 3, 3, r); // 4 km: 9, 11.4 → 11; ÷3 = 3, 3.67 → 4
   assertEquals("≈ RM 3–4 each if 3 share (estimate)", bangsar.label());
-  assertEquals(bangsar.label().replace("if 3 share", "if it left now with 3"), bangsar.nowLabel());
+  assertEquals(bangsar.label().replace("if 3 share", "with the 3 going now"), bangsar.nowLabel());
   FareEstimate sentral = FareEstimate.of("KL Sentral", 2, 2, r); // 11/2 = 5.5, 15/2 = 7.5
   assertEquals("≈ RM 5.50–7.50 each if 2 share (estimate)", sentral.label());
   assertEquals("≈ RM 9–12 if you ride alone (estimate)", FareEstimate.of("Bangsar South", 1, 1, new FareEstimate.Rates(6, 1.0, 2.0)).label());

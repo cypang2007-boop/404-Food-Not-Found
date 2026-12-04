@@ -15,7 +15,10 @@ public class CarpoolController {
  private final CarpoolManager carpoolManager;
  private final ChatManager chatManager;
  private final AuthManager auth;
- public CarpoolController(CarpoolManager cm, ChatManager chat, AuthManager auth) { carpoolManager=cm; chatManager=chat; this.auth=auth; }
+ private final RideWatches watches;
+ public CarpoolController(CarpoolManager cm, ChatManager chat, AuthManager auth, RideWatches watches) {
+  carpoolManager=cm; chatManager=chat; this.auth=auth; this.watches=watches;
+ }
 
  public record MembersView(String groupId, String creatorId, String[] members) {}
  public record ReportResult(boolean ok, String reportId) {}
@@ -92,6 +95,33 @@ public class CarpoolController {
   return view(carpoolManager.getGroupFor(id, me));
  }
 
+ // ---------- rides plan #7: "Tell me when someone goes" (signed in; your own alerts only) ----------
+ public record WatchView(String area, String day, String from, String to) {}
+ public record WatchBody(String area, String day, String from, String to) {}
+
+ @GetMapping("/watches")
+ public WatchView[] myWatches(@RequestHeader(value="Authorization", required=false) String authHeader) {
+  RideWatches.Watch[] mine = watches.forStudent(auth.requireUser(authHeader));
+  WatchView[] out = new WatchView[mine.length];
+  for(int i=0;i<mine.length;i++) out[i] = new WatchView(mine[i].area(), mine[i].day(), mine[i].from(), mine[i].to());
+  return out;
+ }
+
+ @PostMapping("/watches")
+ public WatchView addWatch(@RequestHeader(value="Authorization", required=false) String authHeader, @RequestBody WatchBody body) {
+  String me = auth.requireUser(authHeader);
+  if(body==null) throw new IllegalArgumentException("area and day are required");
+  RideWatches.Watch w = watches.add(me, body.area(), body.day(), body.from(), body.to());
+  return new WatchView(w.area(), w.day(), w.from(), w.to());
+ }
+
+ @DeleteMapping("/watches")
+ public ReportResult removeWatch(@RequestHeader(value="Authorization", required=false) String authHeader,
+                                 @RequestParam String area, @RequestParam String day,
+                                 @RequestParam(required=false) String from, @RequestParam(required=false) String to) {
+  return new ReportResult(watches.remove(auth.requireUser(authHeader), area, day, from, to), null);
+ }
+
  @GetMapping("/{id}/members")
  public MembersView members(@RequestHeader(value="Authorization", required=false) String authHeader, @PathVariable String id) {
   String me = auth.requireUser(authHeader);
@@ -119,7 +149,7 @@ public class CarpoolController {
   String me = actor(authHeader, body.getUserId());
   if(body.getPickupPoint()!=null) requireMeetingPoint(body.getPickupPoint()); // change it, but never remove it
   return view(carpoolManager.edit(id, me, body.getDepartureDateTime(), body.getPreferredGroupSize(),
-   body.getPickupPoint(), body.getReturnBy()));
+   body.getPickupPoint(), body.getReturnBy(), body.getMeetNote()));
  }
 
  @PostMapping("/{id}/remove")

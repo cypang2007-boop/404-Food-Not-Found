@@ -3,7 +3,6 @@ import org.springframework.stereotype.Service;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -32,10 +31,14 @@ public class GooglePlacesService {
  private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
  private String apiKey = "";
  private boolean configured = false;
+ /** The same key from backend/src/main/resources/config.properties, next to the other keys (Spring imports that file). */
+ @org.springframework.beans.factory.annotation.Value("${GOOGLE_PLACES_API_KEY:}")
+ private String springKey;
 
  @PostConstruct
  public void loadKey() {
-  // Read the key from config.properties (git-ignored); fall back to env var; empty = disabled.
+  // Read the key from config.properties (git-ignored): the repo root or backend/ first, then the one in
+  // src/main/resources with the other keys; fall back to env var; empty or replace_me = disabled.
   for (Path p : new Path[]{Paths.get("..", "config.properties").normalize(), Paths.get("config.properties")}) {
    try {
     if (Files.exists(p)) {
@@ -47,6 +50,10 @@ public class GooglePlacesService {
      }
     }
    } catch (IOException e) { System.err.println("Config read failed: " + e.getMessage()); }
+  }
+  if (!configured && springKey != null) {
+   String v = springKey.trim();
+   if (!v.isBlank() && !"replace_me".equals(v)) { apiKey = v; configured = true; }
   }
   if (!configured) {
    String env = System.getenv("GOOGLE_PLACES_API_KEY");

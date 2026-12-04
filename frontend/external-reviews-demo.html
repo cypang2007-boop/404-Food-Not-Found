@@ -23,14 +23,21 @@
      TODO: move key to maps.local.json (git-ignored) before merging into main pages. -->
 <script id="gmap-loader"></script>
 <script>
- // Fetch the key from a local git-ignored file if present, else fall back to the placeholder below.
+ // The browser key comes from the backend (GOOGLE_MAPS_API_KEY in config.properties); else a local
+ // git-ignored maps.local.json if present; else the placeholder below.
  const DEMO_KEY_FALLBACK = "PUT_YOUR_DEMO_KEY_HERE";
  async function loadMaps() {
   let key = DEMO_KEY_FALLBACK;
   try {
-   const r = await fetch("maps.local.json");
-   if (r.ok) { const j = await r.json(); if (j.placesUiKitApiKey) key = j.placesUiKitApiKey; }
-  } catch (e) { /* no local file, use fallback */ }
+   const r = await fetch("http://localhost:8080/api/maps/browser-key");
+   if (r.ok) { const j = await r.json(); if (j.configured && j.key) key = j.key; }
+  } catch (e) { /* backend not running */ }
+  if (key === DEMO_KEY_FALLBACK) {
+   try {
+    const r = await fetch("maps.local.json");
+    if (r.ok) { const j = await r.json(); if (j.placesUiKitApiKey) key = j.placesUiKitApiKey; }
+   } catch (e) { /* no local file, use fallback */ }
+  }
   document.getElementById("gmap-loader").src =
    "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(key) + "&libraries=places&v=weekly";
  }

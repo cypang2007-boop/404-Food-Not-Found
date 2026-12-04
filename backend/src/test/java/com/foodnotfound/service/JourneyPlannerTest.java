@@ -124,6 +124,27 @@ class JourneyPlannerTest {
   }
  }
 
+ @Test void aReplacedTimetableFileIsNoticed(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+  // Member 3's admin refresh replaces rail.zip and bus.zip; the planner must notice and be rebuilt (tested on a copy)
+  java.nio.file.Path src = java.nio.file.Paths.get("..", "data", "gtfs", "rail.zip").normalize();
+  java.nio.file.Path copy = dir.resolve("rail.zip");
+  java.nio.file.Files.copy(src, copy);
+  JourneyPlanner p = new JourneyPlanner();
+  p.load(dir);
+  RailTimetable t = new RailTimetable();
+  t.load(copy);
+  assertFalse(p.feedsChanged());
+  assertFalse(t.fileChanged());
+  java.nio.file.Files.setLastModifiedTime(copy, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() + 60_000));
+  assertTrue(p.feedsChanged(), "a newer rail.zip");
+  assertTrue(t.fileChanged());
+  java.nio.file.Files.copy(src, dir.resolve("feeder.zip"));
+  JourneyPlanner q = new JourneyPlanner();
+  q.load(dir);
+  java.nio.file.Files.delete(dir.resolve("feeder.zip"));
+  assertTrue(q.feedsChanged(), "a removed feed counts too");
+ }
+
  @Test void stopNamesLoseTheirCodesButNotTheirPlaceNames() {
   assertEquals("LRT Universiti (Timur)", JourneyPlanner.cleanStopName("KL1440 LRT UNIVERSITI (TIMUR)", false));
   assertEquals("Dewan Tunku Canselor UM", JourneyPlanner.cleanStopName("(M) KL1107 DEWAN TUNKU CANSELOR UM", false));

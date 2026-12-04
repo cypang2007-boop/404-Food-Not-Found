@@ -50,6 +50,8 @@ public class RailTimetable {
  private final String[] stStop = new String[MAX_STOP_TIMES];
  private int stCount;
  private boolean loaded;
+ private Path loadedZip;
+ private long loadedStamp;
 
  @PostConstruct
  public void load() {
@@ -62,6 +64,8 @@ public class RailTimetable {
  public synchronized void load(Path zipPath) throws IOException {
   serviceCount = tripCount = winCount = stCount = 0;
   loaded = false;
+  loadedZip = zipPath;
+  loadedStamp = stamp(zipPath);
   try(ZipFile zip = new ZipFile(zipPath.toFile())) {
    for(String[] f : rows(zip, "calendar.txt", 10)) {
     if(serviceCount >= MAX_SERVICES) break;
@@ -95,6 +99,14 @@ public class RailTimetable {
  }
 
  public boolean isLoaded() { return loaded; }
+
+ /** True when rail.zip was replaced since loading. Postcondition: never throws. The caller builds a new timetable. */
+ public boolean fileChanged() { return loadedZip != null && stamp(loadedZip) != loadedStamp; }
+
+ private static long stamp(Path p) {
+  try { return java.nio.file.Files.exists(p) ? java.nio.file.Files.getLastModifiedTime(p).toMillis() * 31 + java.nio.file.Files.size(p) : 0; }
+  catch(IOException e) { return -1; }
+ }
 
  /**
   * The train from one station towards another at a given time.

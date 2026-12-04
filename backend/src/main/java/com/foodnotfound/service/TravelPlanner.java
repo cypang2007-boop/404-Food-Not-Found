@@ -92,8 +92,9 @@ public class TravelPlanner {
  private com.foodnotfound.api.RoadRouteService roads; // optional: real roads and paths; estimates without it
 
  private com.foodnotfound.api.TrafficService traffic; // optional: TomTom traffic times when a key is set
- private RailTimetable timetable;                     // optional: how often trains run, minutes on board
- private JourneyPlanner journeys;                     // optional: step-by-step bus and train options
+ private volatile RailTimetable timetable;            // optional: how often trains run, minutes on board
+ private volatile JourneyPlanner journeys;            // optional: step-by-step bus and train options
+ private volatile boolean reloading;                  // a newer timetable is being read in the background
 
  @Autowired(required = false)
  public void setRoads(com.foodnotfound.api.RoadRouteService r) { roads = r; }
@@ -103,6 +104,27 @@ public class TravelPlanner {
  public void setTimetable(RailTimetable t) { timetable = t; }
  @Autowired(required = false)
  public void setJourneys(JourneyPlanner j) { journeys = j; }
+
+ /**
+  * When the timetable files were replaced (Member 3's admin "refresh data" download, or by hand), reads them
+  * into a new planner in the background and swaps it in when it is ready; until then plans use the old one.
+  * A new copy that fails to load is thrown away. Postcondition: returns at once.
+  */
+ void reloadIfFeedsChanged() {
+  JourneyPlanner jp = journeys;
+  RailTimetable tt = timetable;
+  boolean jpOld = jp != null && jp.feedsChanged(), ttOld = tt != null && tt.fileChanged();
+  if(reloading || (!jpOld && !ttOld)) return;
+  reloading = true;
+  Thread t = new Thread(() -> {
+   try {
+    if(jpOld) { JourneyPlanner fresh = new JourneyPlanner(); fresh.load(); if(fresh.isLoaded()) journeys = fresh; }
+    if(ttOld) { RailTimetable fresh = new RailTimetable(); fresh.load(); if(fresh.isLoaded()) timetable = fresh; }
+   } finally { reloading = false; }
+  }, "timetable-reload");
+  t.setDaemon(true);
+  t.start();
+ }
 
  @Autowired
  public TravelPlanner(TransportationManager transport, GtfsService gtfs,
@@ -154,8 +176,10 @@ public class TravelPlanner {
    if(bike != null) cycle = new Cycle(bike.distanceKm(), bike.minutes(), bike.lats(), bike.lons());
   }
   JourneyPlanner.Result routes = null;
-  if(journeys != null && journeys.isLoaded() && to != null && departure != null)
-   routes = withFootpaths(journeys.plan(from.lat(), from.lon(), from.name(), to.lat(), to.lon(), placeName, departure));
+  reloadIfFeedsChanged();
+  JourneyPlanner jp = journeys;
+  if(jp != null && jp.isLoaded() && to != null && departure != null)
+   routes = withFootpaths(jp.plan(from.lat(), from.lon(), from.name(), to.lat(), to.lon(), placeName, departure));
   String[] facts = facts(placeName, area, clusterId, transit, drive, grab, cycle, departure);
   return new TravelOptions(from, to, dropoff, clusterId, transit, drive, grab, cycle, routes, withRouteFacts(facts, routes));
  }
@@ -298,6 +322,7 @@ public class TravelPlanner {
   * last). Postcondition: null without a timetable, or when the stations are not on one timetabled trip.
   */
  Train train(String[] line, GtfsService.Stop access, GtfsService.Stop st, String station, LocalDateTime when) {
+  RailTimetable timetable = this.timetable; // one copy for the whole answer, even if a newer one is swapped in
   if(timetable == null || !timetable.isLoaded() || when == null) return null;
   if(access != null) {
    RailTimetable.Ride go = timetable.ride(access.id, st.id, when);

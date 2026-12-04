@@ -110,6 +110,9 @@ public class JourneyPlanner {
  private String[] feedNames = new String[0];
  private int[] feedEnd = new int[0]; // last yyyymmdd any service of the feed runs
  private boolean loaded;
+ private Path loadedDir;
+ private final long[] loadedStamp = new long[FEED_FILES.length];
+ private static final String[][] FEED_FILES = {{"R", "rail.zip"}, {"B", "bus.zip"}, {"F", "feeder.zip"}};
 
  // ======================================================================================
  // Loading
@@ -124,10 +127,12 @@ public class JourneyPlanner {
 
  /** Loads rail.zip, bus.zip and feeder.zip from dir (missing feeds are skipped). Postcondition: isLoaded(). */
  public synchronized void load(Path dir) throws IOException {
-  String[][] feeds = {{"R", "rail.zip"}, {"B", "bus.zip"}, {"F", "feeder.zip"}};
   feedNames = new String[0]; feedEnd = new int[0];
-  for(String[] f : feeds) {
+  loadedDir = dir;
+  for(int i = 0; i < FEED_FILES.length; i++) {
+   String[] f = FEED_FILES[i];
    Path p = dir.resolve(f[1]);
+   loadedStamp[i] = stamp(p);
    if(!Files.exists(p)) continue;
    try(ZipFile zip = new ZipFile(p.toFile())) { loadFeed(zip, f[0]); }
   }
@@ -138,6 +143,22 @@ public class JourneyPlanner {
  }
 
  public boolean isLoaded() { return loaded; }
+
+ /**
+  * True when a timetable file was replaced, added or removed since loading (e.g. by the admin "refresh data"
+  * download). Postcondition: never throws; false before the first load. The caller builds a new planner.
+  */
+ public boolean feedsChanged() {
+  if(loadedDir == null) return false;
+  for(int i = 0; i < FEED_FILES.length; i++) if(stamp(loadedDir.resolve(FEED_FILES[i][1])) != loadedStamp[i]) return true;
+  return false;
+ }
+
+ /** Last-modified time and size of a file in one number (0 when it is missing). */
+ private static long stamp(Path p) {
+  try { return Files.exists(p) ? Files.getLastModifiedTime(p).toMillis() * 31 + Files.size(p) : 0; }
+  catch(IOException e) { return -1; }
+ }
 
  private void loadFeed(ZipFile zip, String feed) throws IOException {
   int feedIndex = feedNames.length;

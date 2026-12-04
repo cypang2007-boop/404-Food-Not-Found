@@ -307,6 +307,13 @@ dialog.sheet,.sheet{border-radius:var(--r-sheet);box-shadow:var(--e3);border:1px
 .plan-empty li{display:flex;gap:12px;align-items:baseline;counter-increment:step}
 .plan-empty li::before{content:counter(step);flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:var(--t-2xs);font-weight:750;color:var(--slate);background:var(--slate-soft);transform:translateY(-1px)}
 .plan-narrative{line-height:1.6}
+/* one row per way: label column + text */
+.plan-narrative:has(.plan-lines){align-self:start;align-content:start}
+.plan-lines{display:grid;gap:8px;margin-top:6px;align-content:start}
+.plan-line{display:grid;grid-template-columns:6.5rem 1fr;gap:12px;margin:0;align-items:baseline}
+.plan-line:not(:has(.plan-line-label)){grid-template-columns:1fr}
+.plan-line-label{font-size:var(--t-xs);font-weight:750;color:var(--ink)}
+.plan-line.is-note{grid-template-columns:1fr;font-size:var(--t-xs);color:var(--muted);padding-top:6px;border-top:1px solid var(--line)}
 /* no restaurant picked: a few real places in the area, one tap re-plans to that door */
 .plan-places{display:grid;gap:10px;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--e1)}
 .plan-places>p{margin:0}

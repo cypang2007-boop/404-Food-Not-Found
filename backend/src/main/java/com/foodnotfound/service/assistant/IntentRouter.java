@@ -145,7 +145,9 @@ public final class IntentRouter {
 
  private static boolean isFollowUpWords(String t) {
   // a short message alone is NOT a follow-up any more ("are u ai" used to re-run the last food search)
-  return has(t, "yes|yeah|yep|ok|okay|sure|what about|how about|and|also|then|no|nope|boleh|ya|ok lah");
+  // but a short one WITH a number still is: "晚 30 分钟", "8pm?", "rm10"
+  return has(t, "yes|yeah|yep|ok|okay|sure|what about|how about|and|also|then|no|nope|boleh|ya|ok lah")
+   || (t.trim().length()<=12 && t.matches(".*\\d.*"));
  }
 
  /**

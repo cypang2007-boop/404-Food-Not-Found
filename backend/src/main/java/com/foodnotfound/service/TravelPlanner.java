@@ -533,7 +533,8 @@ public class TravelPlanner {
   * (the AI may be off, out of quota, or have its text discarded by the gates).
   * Order follows the student's preference: a ride in this app first, then public transport, then driving.
   * Written like a friend would say it: no "(estimate)" after every number, one closing line says what is an estimate.
-  * Precondition: o is from plan(). Postcondition: 1–5 sentences; claims only what o and rides contain.
+  * One line per way (ride, bus or train, driving), then the estimate line, separated by line breaks (the Plan card shows a row each).
+  * Precondition: o is from plan(). Postcondition: 1–5 lines; claims only what o and rides contain.
   */
  public static String summary(TravelOptions o, com.foodnotfound.model.MatchResult[] rides) {
   StringBuilder sb = new StringBuilder();
@@ -544,11 +545,11 @@ public class TravelPlanner {
    sb.append(n == 1 ? "1 ride is already going" : n + " rides are already going").append(" there around then");
    sb.append(same ? ", one to the same drop-off (about a 300 m walk)" : "");
    if(best.getFareEstimate() != null) sb.append(". Sharing it costs ").append(plain(best.getFareEstimate().label()));
-   sb.append(". Join if it suits you. ");
+   sb.append(". Join if it suits you.\n");
   } else {
    sb.append("Nobody is riding there around then yet. Start a ride and others can join");
    if(o.grab() != null) sb.append(": ").append(plain(o.grab().shared()));
-   sb.append(". ");
+   sb.append(".\n");
   }
   Transit t = o.transit();
   JourneyPlanner.Option best = o.routes() == null || o.routes().options().length == 0 ? null : o.routes().options()[0];
@@ -559,20 +560,20 @@ public class TravelPlanner {
     sb.append(", ").append(FareBook.rm(best.fares().total().cashlessSen())).append(" with Touch 'n Go");
    int others = o.routes().options().length - 1;
    if(others > 0) sb.append(". ").append(others == 1 ? "There's 1 other way" : "There are " + others + " other ways").append(" below");
-   sb.append(". ");
+   sb.append(".\n");
   } else if(t != null && t.stationName() != null)
    sb.append("By bus or train: UM bus, then the ").append(t.lineName()).append(" to ").append(t.stationName())
     .append(" and a ").append(t.walkMeters()).append(" m walk, about ").append(t.minutesLow()).append("–").append(t.minutesHigh())
-    .append(" min").append(trainWords(t.train())).append(". ");
+    .append(" min").append(trainWords(t.train())).append(".\n");
   else if(t != null && t.minutesHigh() > 0)
-   sb.append("By bus or train: about ").append(t.minutesLow()).append("–").append(t.minutesHigh()).append(" min. ");
+   sb.append("By bus or train: about ").append(t.minutesLow()).append("–").append(t.minutesHigh()).append(" min.\n");
   if(o.drive() != null && o.drive().traffic() != null)
    sb.append("Driving: about ").append(o.drive().minutesLow()).append(" min ")
     .append("live".equals(o.drive().traffic()) ? "with traffic right now" : "with the usual traffic then")
-    .append(", ").append(fmt(o.drive().roadKm())).append(" km, plus parking. ");
+    .append(", ").append(fmt(o.drive().roadKm())).append(" km, plus parking.\n");
   else if(o.drive() != null)
    sb.append("Driving: about ").append(o.drive().minutesLow()).append("–").append(o.drive().minutesHigh()).append(" min for ")
-    .append(fmt(o.drive().roadKm())).append(" km").append(o.drive().rushHour() ? " in rush hour" : "").append(", plus parking. ");
+    .append(fmt(o.drive().roadKm())).append(" km").append(o.drive().rushHour() ? " in rush hour" : "").append(", plus parking.\n");
   if(sb.length() > 0) sb.append("Times and fares are estimates; check Moovit or Waze for live times.");
   return sb.toString().trim();
  }

@@ -90,7 +90,7 @@ function renderPlan(r, req) {
  head.append(el("h3", "plan-facts-title", "Your plan"));
  const words = ai.ok && ai.narrative ? ai.narrative : r.summary;
  head.append(el("span", "plan-source " + (ai.ok && ai.narrative ? "is-ai" : "is-checked"), ai.ok && ai.narrative ? "AI, checked" : "From our data"));
- story.append(head, el("p", null, words || "Here are the ways to get there."));
+ story.append(head, planLines(words || "Here are the ways to get there."));
  if (ai.ok && Array.isArray(ai.unresolvedItems) && ai.unresolvedItems.length) {
   const ul = el("ul", "plan-unresolved");
   ai.unresolvedItems.forEach(u => ul.append(el("li", null, String(u))));
@@ -109,6 +109,25 @@ function renderPlan(r, req) {
  * No restaurant picked: the plan goes to the middle of the area. Offer a few places there (from the restaurant
  * dataset), so one tap re-plans to a real door with its drop-off and walk. Loads after the plan, never blocks it.
  */
+// One row per way of getting there. Java's summary already has a line each; an AI text without
+// line breaks is split before each way. The closing "estimates" line is shown smaller.
+function planLines(text) {
+ const box = el("div", "plan-lines");
+ const t = String(text).replace(/\s+(?=(?:By bus or train|By public transport|Driving|Times and fares)\b)/g, "\n");
+ t.split(/\n+/).map(s => s.trim()).filter(Boolean).forEach(line => {
+  const note = /^Times and fares/.test(line);
+  const way = line.match(/^(By bus or train|By public transport|Driving):\s*/);
+  const ride = !way && !note && /\b(ride|rides|riding|join|carpool)\b/i.test(line);
+  const row = el("p", "plan-line" + (note ? " is-note" : ""));
+  const label = way ? (way[1] === "Driving" ? "Drive" : "Bus & train") : ride ? "Ride" : "";
+  if (label) row.append(el("strong", "plan-line-label", label));
+  const rest = way ? line.slice(way[0].length) : line;
+  row.append(document.createTextNode(rest.charAt(0).toUpperCase() + rest.slice(1)));
+  box.append(row);
+ });
+ return box;
+}
+
 function placesToEat(area, typedName) {
  const card = el("section", "plan-places");
  card.setAttribute("aria-label", `Places to eat in ${area}`);

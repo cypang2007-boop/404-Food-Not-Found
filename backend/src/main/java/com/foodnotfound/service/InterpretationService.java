@@ -283,6 +283,7 @@ public class InterpretationService {
 
  private static String PLANNER_PROMPT = """
   Present this dining-trip plan understandably in 3–6 sentences for a university student.
+  Put each way of getting there (a ride in this app, bus or train, driving) on its own line.
   You are presenting VERIFIED data provided to you; you must not invent restaurants, times,
   routes, or availability, and you must never claim a ride, a route, or a return trip is
   confirmed — joining a carpool group always requires the student's own confirmation.

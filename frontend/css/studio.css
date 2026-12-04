@@ -1206,6 +1206,7 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .way-tl-when{color:var(--ink);font-weight:600}
 .way-tl-also{color:var(--ink-2)}
 .way-tl-small{font-size:var(--t-xs);color:var(--muted)}
+.way-tl-fare{font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
 
 /* Map tools: full screen, fit the route, my location */
 .way-map-wrap{position:relative}

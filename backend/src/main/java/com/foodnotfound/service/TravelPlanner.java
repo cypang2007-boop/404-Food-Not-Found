@@ -95,6 +95,7 @@ public class TravelPlanner {
  private volatile RailTimetable timetable;            // optional: how often trains run, minutes on board
  private volatile JourneyPlanner journeys;            // optional: step-by-step bus and train options
  private volatile boolean reloading;                  // a newer timetable is being read in the background
+ private FareWorker fares;                            // optional: official Rapid KL fares (MyRapid), saved and refreshed
 
  @Autowired(required = false)
  public void setRoads(com.foodnotfound.api.RoadRouteService r) { roads = r; }
@@ -104,6 +105,23 @@ public class TravelPlanner {
  public void setTimetable(RailTimetable t) { timetable = t; }
  @Autowired(required = false)
  public void setJourneys(JourneyPlanner j) { journeys = j; }
+ @Autowired(required = false)
+ public void setFares(FareWorker f) { fares = f; }
+
+ /**
+  * Adds MyRapid fares to every option: per ride, and a total only when every ride has one.
+  * Postcondition: options without a known fare keep fares with unknownRides > 0; waits for MyRapid at most FareWorker.PLAN_BUDGET_MS.
+  */
+ JourneyPlanner.Result withFares(JourneyPlanner.Result r, LocalDateTime when) {
+  if(r == null || fares == null || r.options().length == 0) return r;
+  long deadline = System.currentTimeMillis() + FareWorker.PLAN_BUDGET_MS;
+  JourneyPlanner.Option[] out = new JourneyPlanner.Option[r.options().length];
+  for(int i = 0; i < out.length; i++) {
+   JourneyPlanner.Option o = r.options()[i];
+   out[i] = o.withFares(fares.price(o.legs(), when, deadline));
+  }
+  return new JourneyPlanner.Result(out, r.note(), r.expiredFeeds());
+ }
 
  /**
   * When the timetable files were replaced (Member 3's admin "refresh data" download, or by hand), reads them
@@ -179,7 +197,7 @@ public class TravelPlanner {
   reloadIfFeedsChanged();
   JourneyPlanner jp = journeys;
   if(jp != null && jp.isLoaded() && to != null && departure != null)
-   routes = withFootpaths(jp.plan(from.lat(), from.lon(), from.name(), to.lat(), to.lon(), placeName, departure));
+   routes = withFares(withFootpaths(jp.plan(from.lat(), from.lon(), from.name(), to.lat(), to.lon(), placeName, departure)), departure);
   String[] facts = facts(placeName, area, clusterId, transit, drive, grab, cycle, departure);
   return new TravelOptions(from, to, dropoff, clusterId, transit, drive, grab, cycle, routes, withRouteFacts(facts, routes));
  }
@@ -434,14 +452,14 @@ public class TravelPlanner {
     if(metres > MAX_REAL_WALK_M || metres > Math.max(400, straight * MAX_DETOUR)) { tooFar = true; break; } // e.g. round a highway
     deltaMin += foot.minutes() - (int) Math.round(l.walkMeters() / JourneyPlanner.WALK_M_PER_MIN);
     legs[j] = new JourneyPlanner.Leg("WALK", null, null, null, null, l.fromName(), l.fromLat(), l.fromLon(), l.toName(), l.toLat(), l.toLon(),
-     0, foot.minutes(), null, null, 0, 0, JourneyPlanner.roundTo10(metres), null, null, new String[0], foot.lats(), foot.lons(), null);
+     0, foot.minutes(), null, null, 0, 0, JourneyPlanner.roundTo10(metres), null, null, new String[0], foot.lats(), foot.lons(), null, null, null, null);
    }
    if(tooFar) continue; // the real walk is not what we promised: drop the option rather than show it
    int walk = 0; // the total is the sum of the steps as shown
    for(JourneyPlanner.Leg l : legs) if(l.mode().equals("WALK")) walk += l.walkMeters();
    int arrive = o.arriveSeconds() + deltaMin * 60;
    out[n++] = new JourneyPlanner.Option(legs, Math.max(1, o.minutesLow() + deltaMin), o.minutesTypical() + deltaMin,
-    o.minutesHigh() + deltaMin, o.changes(), walk, RailTimetable.clock(arrive), o.signature(), arrive);
+    o.minutesHigh() + deltaMin, o.changes(), walk, RailTimetable.clock(arrive), o.signature(), arrive, o.fares());
   }
   JourneyPlanner.Option[] kept = java.util.Arrays.copyOf(out, n);
   java.util.Arrays.sort(kept, (a, b) -> Integer.compare(a.minutesTypical(), b.minutesTypical()));
@@ -477,7 +495,23 @@ public class TravelPlanner {
   }
   sb.append(". About ").append(o.minutesTypical()).append(" min in total (").append(o.minutesLow()).append("–").append(o.minutesHigh())
    .append(" depending on waits), ").append(o.changes()).append(o.changes() == 1 ? " change" : " changes").append('.');
+  String fare = fareWords(o.fares());
+  if(fare != null) sb.append(' ').append(fare);
   return sb.toString();
+ }
+
+ /** "Fare for the whole trip (official MyRapid fare, checked 2026-12-04): RM 1.80 with Touch 'n Go, …" or null when not every ride has a fare. */
+ static String fareWords(FareBook.Fares f) {
+  if(f == null || f.total() == null) return null;
+  FareBook.Fare t = f.total();
+  String[] parts = {
+   t.cashlessSen() >= 0 ? FareBook.rm(t.cashlessSen()) + " with a Touch 'n Go card" : null,
+   t.cashSen() >= 0 ? FareBook.rm(t.cashSen()) + " in cash" : null,
+   t.concessionSen() >= 0 ? FareBook.rm(t.concessionSen()) + " with a MyRapid concession card" : null};
+  StringBuilder sb = new StringBuilder("Fare for the whole trip (official MyRapid fare, checked " + t.checkedOn() + "): ");
+  boolean first = true;
+  for(String p : parts) if(p != null) { sb.append(first ? "" : ", ").append(p); first = false; }
+  return sb.append('.').toString();
  }
 
  /** One line for the AI: how often trains run then, minutes on board, first and last train (timetable, not live). */
@@ -519,6 +553,8 @@ public class TravelPlanner {
   if(best != null) {
    sb.append("By bus or train: ").append(routeWords(best)).append(", about ").append(best.minutesTypical()).append(" min (")
     .append(best.minutesLow()).append("–").append(best.minutesHigh()).append(" depending on waits, timetable)");
+   if(best.fares() != null && best.fares().total() != null && best.fares().total().cashlessSen() >= 0)
+    sb.append(", ").append(FareBook.rm(best.fares().total().cashlessSen())).append(" with a Touch 'n Go card (MyRapid fare)");
    if(o.routes().options().length > 1) sb.append("; ").append(o.routes().options().length - 1).append(" other ways are listed");
    sb.append(". Moovit shows live times. ");
   } else if(t != null && t.stationName() != null)

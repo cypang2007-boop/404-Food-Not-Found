@@ -1,0 +1,2 @@
+#schema=transport_fares.v2|source=MyRapid fare calculator (rail) and journey planner (bus), fetched by FareWorker
+kind|line|routeId|fromStopId|toStopId|fromName|toName|fromLat|fromLon|toLat|toLon|cashSen|cashlessSen|concessionSen|checkedAt|source

@@ -346,10 +346,35 @@ function optionChips(o) {
 }
 
 /** The step-by-step timeline of one option. */
+/** 180 → "RM 1.80"; unknown (-1 or missing) → null. */
+function fareRm(sen) { return typeof sen === "number" && sen >= 0 ? `RM ${(sen / 100).toFixed(2)}` : null; }
+
+/** "2026-12-04" → "4 Dec". */
+function shortDate(iso) {
+ const d = iso ? new Date(iso + "T00:00:00") : null;
+ return d && !isNaN(d) ? d.toLocaleDateString("en-MY", { day: "numeric", month: "short" }) : iso || "";
+}
+
+/** "RM 1.80 Touch 'n Go · RM 2.00 cash · RM 1.00 concession card": only the parts MyRapid gave. */
+function fareText(f) {
+ return [fareRm(f.cashlessSen) && `${fareRm(f.cashlessSen)} Touch 'n Go`, fareRm(f.cashSen) && `${fareRm(f.cashSen)} cash`,
+  fareRm(f.concessionSen) && `${fareRm(f.concessionSen)} concession card`].filter(Boolean).join(" · ");
+}
+
+/** True when a later train continues the same ticket as the train at index i (a change of trains). */
+function changesOnSameTicket(legs, fares, i) {
+ for (let k = i + 1; k < legs.length; k++) {
+  if (legs[k].mode === "WALK") continue;
+  return legs[k].mode === "RAIL" && !!(fares.sameTicketAsPrevious && fares.sameTicketAsPrevious[k]);
+ }
+ return false;
+}
+
 function optionTimeline(o) {
  const ol = el("ol", "way-timeline");
  ol.setAttribute("aria-label", "Step by step");
- o.legs.forEach(l => {
+ const fares = o.fares;
+ o.legs.forEach((l, i) => {
   const li = el("li", "way-tl way-tl-" + l.mode.toLowerCase());
   if (l.color) li.style.setProperty("--ln", l.color);
   const icon = el("span", "way-tl-icon"); icon.setAttribute("aria-hidden", "true");
@@ -366,7 +391,15 @@ function optionTimeline(o) {
    body.append(el("span", null, `${l.stops} ${l.stops === 1 ? "stop" : "stops"}, about ${l.rideMin} min · get off at ${l.toName}`));
    if (l.alsoLines && l.alsoLines.length) body.append(el("span", "way-tl-also", `Also goes there: ${l.alsoLines.join(", ")}`));
    if (l.firstService && l.lastService) body.append(el("span", "way-tl-small", `Runs ${l.firstService} to ${l.lastService} at this stop`));
-   body.append(el("span", "way-tl-small", "Fare: check in the MyRapid PULSE app or at the gate"));
+   const f = fares && fares.perLeg ? fares.perLeg[i] : null;
+   if (f) {
+    body.append(el("span", "way-tl-fare", `Fare ${fareText(f)}`));
+    body.append(el("span", "way-tl-small", `${l.mode === "RAIL" ? (changesOnSameTicket(o.legs, fares, i) ? "For the whole train trip, changes included" : "For this train ride") : `For bus ${l.line} between these stops`} · MyRapid fare, checked ${shortDate(f.checkedOn)}${l.alsoLines && l.alsoLines.length ? ` · ${l.alsoLines.join(", ")} may cost differently` : ""}`));
+   } else if (fares && fares.sameTicketAsPrevious && fares.sameTicketAsPrevious[i]) {
+    body.append(el("span", "way-tl-small", "Same train ticket as before: no new fare"));
+   } else {
+    body.append(el("span", "way-tl-small", "Fare not known yet: check in the MyRapid PULSE app or at the gate"));
+   }
   }
   li.append(icon, body);
   ol.append(li);
@@ -390,7 +423,8 @@ function routeList(travel) {
   time.append(el("strong", null, `${o.minutesTypical} min`), el("span", null, `arrive ~${o.arriveAround}`));
   top.append(time);
   const firstRide = o.legs.find(l => l.mode !== "WALK");
-  const meta = [`${o.minutesLow}–${o.minutesHigh} min with waits`, o.changes === 0 ? "no change" : `${o.changes} ${o.changes === 1 ? "change" : "changes"}`,
+  const total = o.fares && o.fares.total;
+  const meta = [total && fareRm(total.cashlessSen) ? `${fareRm(total.cashlessSen)} Touch 'n Go` : "fare: check", `${o.minutesLow}–${o.minutesHigh} min with waits`, o.changes === 0 ? "no change" : `${o.changes} ${o.changes === 1 ? "change" : "changes"}`,
    `${o.walkMeters} m walk`, firstRide && firstRide.everyMin ? `${firstRide.line} every ${firstRide.everyMin} min` : null].filter(Boolean).join(" · ");
   b.append(top, el("span", "way-opt-meta", meta));
   if (i === 0) b.append(el("span", "way-route-tag", "Fastest"));
@@ -404,7 +438,8 @@ function routeList(travel) {
  list.append(...cards);
  steps.append(optionTimeline(routes.options[0]));
  box.append(list, steps,
-  el("p", "way-train-src", "Rapid KL timetable (data.gov.my, CC BY 4.0), not live: a wait can be anything from zero to one full gap. Moovit shows live times."));
+  el("p", "way-train-src", "Rapid KL timetable (data.gov.my, CC BY 4.0), not live: a wait can be anything from zero to one full gap. Moovit shows live times. "
+   + "Fares: MyRapid's own fare calculator and journey planner, checked on the date shown; a total appears only when every ride has a fare."));
  return box;
 }
 
@@ -416,7 +451,8 @@ function transitPanel(travel, req, target) {
   const best = routes.options[0];
   const head = el("div", "way-head");
   head.append(el("strong", "way-big", `~${best.minutesTypical} min`),
-   el("span", "way-sub", `${best.minutesLow}–${best.minutesHigh} min with waits · ${routes.options.length} ${routes.options.length === 1 ? "way" : "ways"} · timetable`));
+   el("span", "way-sub", [best.fares && best.fares.total && fareRm(best.fares.total.cashlessSen) ? `${fareRm(best.fares.total.cashlessSen)} Touch 'n Go` : null,
+    `${best.minutesLow}–${best.minutesHigh} min with waits`, `${routes.options.length} ${routes.options.length === 1 ? "way" : "ways"}`, "timetable"].filter(Boolean).join(" · ")));
   p.append(head, routeList(travel));
   appendTransitApps(p, travel, req, target);
   return p;

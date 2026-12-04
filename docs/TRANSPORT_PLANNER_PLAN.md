@@ -26,7 +26,7 @@ Anything without a source is not shown. When nothing is known, the page says so 
 | Train timetable: frequencies, minutes between stations, first/last train | `data/gtfs/rail.zip`, **valid only to 31 Dec 2026** | *implemented* (`RailTimetable`, commit 2eae460) |
 | **Live bus positions** (every 30 s) | `https://api.data.gov.my/gtfs-realtime/vehicle-position/prasarana/?category=rapid-bus-kl` (protobuf, free, no key) | tested 4 Dec 06:5x: 200 OK, routes 600, 640, 750, 751, 772, 780, T788 live. Not used yet |
 | Live train positions | none found from data.gov.my for Rapid Rail | not available; timetable only |
-| Rapid KL fares | **no fare data in either feed**; MyRapid pages say feeder buses RM1 (page may be old); rail fares depend on distance | unsolved: see decision D1 |
+| Rapid KL fares | MyRapid's own fare calculator (rail, per station pair) and journey planner (bus, per line and stop pair) on jp-web.myrapid.com.my: the feeds behind myrapid.com.my, **not a published API**, no stated terms | *implemented* (`FareWorker`, `FareBook`, `MyRapidFares`): saved in `data/transport_fares.txt` with the date checked; missing fares fetched during a plan (at most 2 s) or queued; every fare re-checked weekly, at most one request every 3 s; not shown when not confirmed for 60 days |
 | Real roads, footpaths, cycling | FOSSGIS OSRM (free) | *implemented* |
 | Drive time with traffic | TomTom (free key, no card) | *implemented*; key set 4 Dec, live and typical traffic confirmed |
 | Google transit (times, maybe fares) | Google Routes API | **not used** (D2): needs billing, and results may not be drawn on our OSM map |
@@ -115,7 +115,7 @@ The same search from the restaurant back to the start for "Getting back by", usi
 - **Intercity buses:** links and "buy it yourself", because there is no free official API.
 
 ## 4. Decisions (owner, 4 Dec)
-- **D1 Fares:** all of them: a fare from a free source where one exists, a verified fare file (fares checked in the MyRapid PULSE app, with the date), otherwise times only and "check fare".
+- **D1 Fares:** official MyRapid fares, kept up to date by a Java background worker (owner, 4 Dec: "make a java worker to constantly update the fare data"). A bus fare counts only for the same line between the same two stops; back-to-back trains use MyRapid's integrated fare for the whole train trip; a total is shown only when every ride has a fare; otherwise "check fare". If MyRapid changes or blocks the feed, saved fares keep working until they are 60 days old.
 - **D2 Google:** no; nothing that needs billing. Transitous is the free second opinion, once its conditions are met.
 - **D3 Web search for the AI:** yes (Tavily, free tier, key in the git-ignored config).
 - **D4 Order:** 0 → 1 → 2 → 4 → 3 → 5 → 6 → 7 → 8 → 9.

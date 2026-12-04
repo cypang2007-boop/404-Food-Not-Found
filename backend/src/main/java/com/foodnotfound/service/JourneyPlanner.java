@@ -50,15 +50,22 @@ public class JourneyPlanner {
  /**
   * One step. mode: WALK, BUS or RAIL. For WALK only names, metres and minutes are set. everyMin: how often it runs
   * around then (null for exact timetables); departs: the exact clock time when the timetable has one.
+  * routeId, fromStopId, toStopId: the ids in the timetable files (e.g. U7508, 1001897, KJ19), null for walks;
+  * fares are matched on them, never on names.
   */
  public record Leg(String mode, String line, String lineName, String color, String towards,
                    String fromName, double fromLat, double fromLon, String toName, double toLat, double toLon,
                    int stops, int rideMin, Integer everyMin, String departs, int waitMinLow, int waitMinHigh,
                    int walkMeters, String firstService, String lastService, String[] alsoLines,
-                   double[] lats, double[] lons, String feed) {}
+                   double[] lats, double[] lons, String feed, String routeId, String fromStopId, String toStopId) {}
  /** One way there: steps and minutes (best case, typical, worst case), changes, walking, arrival clock. */
  public record Option(Leg[] legs, int minutesLow, int minutesTypical, int minutesHigh, int changes, int walkMeters,
-                      String arriveAround, String signature, int arriveSeconds) {}
+                      String arriveAround, String signature, int arriveSeconds, FareBook.Fares fares) {
+  /** The same option with its fares (TravelPlanner adds them after the search). */
+  public Option withFares(FareBook.Fares f) {
+   return new Option(legs, minutesLow, minutesTypical, minutesHigh, changes, walkMeters, arriveAround, signature, arriveSeconds, f);
+  }
+ }
  /** The answer: options, best first; note explains an empty or partial answer. */
  public record Result(Option[] options, String note, String[] expiredFeeds) {}
 
@@ -153,6 +160,9 @@ public class JourneyPlanner {
   for(int i = 0; i < FEED_FILES.length; i++) if(stamp(loadedDir.resolve(FEED_FILES[i][1])) != loadedStamp[i]) return true;
   return false;
  }
+
+ /** "B:U7508" → "U7508": the id as written in the timetable file. */
+ static String rawId(String key) { int c = key == null ? -1 : key.indexOf(':'); return c < 0 ? key : key.substring(c + 1); }
 
  /** Last-modified time and size of a file in one number (0 when it is missing). */
  private static long stamp(Path p) {
@@ -509,12 +519,12 @@ public class JourneyPlanner {
   int lo = Math.max(1, (int) Math.round((total - depart - waitSlack / 2.0) / 60.0));
   int hi = (int) Math.round((total - depart + waitSlack / 2.0) / 60.0);
   return new Option(legs, lo, typical, Math.max(hi, typical), Math.max(0, vehicles - 1), walkTotal,
-   RailTimetable.clock(total), sig.toString(), total);
+   RailTimetable.clock(total), sig.toString(), total, null);
  }
 
  private Leg walkLeg(String from, double fLat, double fLon, String to, double tLat, double tLon, int metres) {
   return new Leg("WALK", null, null, null, null, from, fLat, fLon, to, tLat, tLon, 0, 0, null, null, 0, 0,
-   roundTo10(metres), null, null, new String[0], new double[]{fLat, tLat}, new double[]{fLon, tLon}, null);
+   roundTo10(metres), null, null, new String[0], new double[]{fLat, tLat}, new double[]{fLon, tLon}, null, null, null, null);
  }
 
  /** A ride on trip t from stop a to stop b (indices into stops), boarding at clock b (seconds, may exceed a day). */
@@ -550,7 +560,7 @@ public class JourneyPlanner {
    towards(tripHeadsign[t]), stopName[fromStop], stopLat[fromStop], stopLon[fromStop], stopName[toStop], stopLat[toStop], stopLon[toStop],
    ib - ia, (int) Math.max(1, Math.round(ride / 60.0)), every, departs, waitLo, waitHiMin, 0,
    span == null ? null : RailTimetable.clock(span[0]), span == null ? null : RailTimetable.clock(span[1]),
-   also, geo[0], geo[1], feedOf(routeKey[route]));
+   also, geo[0], geo[1], feedOf(routeKey[route]), rawId(routeKey[route]), rawId(stopKey[fromStop]), rawId(stopKey[toStop]));
  }
 
  /** Earliest boarding at position pos of trip t at or after time `ready` (seconds in the trip's day); -1 if none. */
@@ -678,7 +688,7 @@ public class JourneyPlanner {
     Leg a = out[n - 1];
     out[n - 1] = new Leg("WALK", null, null, null, null, a.fromName(), a.fromLat(), a.fromLon(), l.toName(), l.toLat(), l.toLon(),
      0, 0, null, null, 0, 0, a.walkMeters() + l.walkMeters(), null, null, new String[0],
-     new double[]{a.fromLat(), l.toLat()}, new double[]{a.fromLon(), l.toLon()}, null);
+     new double[]{a.fromLat(), l.toLat()}, new double[]{a.fromLon(), l.toLon()}, null, null, null, null);
    } else out[n++] = l;
   }
   return Arrays.copyOf(out, n);

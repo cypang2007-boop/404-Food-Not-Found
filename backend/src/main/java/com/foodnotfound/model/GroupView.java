@@ -7,7 +7,7 @@ import com.foodnotfound.util.TimeUtil;
  * member entered (fareTotal, RM, null = not set) and farePerPerson = fareTotal ÷ memberCount rounded UP to
  * RM 0.05 — computed on every read, so it follows joins and leaves. departureLabel / leavesIn for the countdown.
  * Ride back together: backRiders / ownWay (who said what), returnAt (ISO, null = no ride back) and the ride-back
- * fare split among backRiders only.
+ * fare split among backRiders only. restaurantName: the restaurant the ride goes to (null = an area only).
  */
 public record GroupView(String groupId, String requestId, String creatorId, String destinationArea,
                         String departureDateTime, String pickupPoint, String returnBy, int capacity,
@@ -16,11 +16,15 @@ public record GroupView(String groupId, String requestId, String creatorId, Stri
                         FareEstimate fareEstimate, Double fareTotal, Double farePerPerson,
                         String departureLabel, String leavesIn,
                         String[] backRiders, String[] ownWay, String returnAt,
-                        Double backFareTotal, Double backFarePerPerson) {
+                        Double backFareTotal, Double backFarePerPerson, String restaurantName) {
  /** Old callers (tests): no estimate. */
  public static GroupView of(CarpoolGroup g, int messageCount, String lastMessageId) { return of(g, messageCount, lastMessageId, null); }
 
  public static GroupView of(CarpoolGroup g, int messageCount, String lastMessageId, FareEstimate fare) {
+  return of(g, messageCount, lastMessageId, fare, null);
+ }
+
+ public static GroupView of(CarpoolGroup g, int messageCount, String lastMessageId, FareEstimate fare, String restaurantName) {
   String[] members = new String[Math.min(g.getMemberCount(), g.getMemberUserIds().length)];
   for(int i=0;i<members.length;i++) members[i]=g.getMemberUserIds()[i];
   Integer cents = g.getFareCents();
@@ -33,7 +37,8 @@ public record GroupView(String groupId, String requestId, String creatorId, Stri
    fare, total, each, TimeUtil.departureLabel(dep), TimeUtil.leavesIn(dep),
    g.getBackRiders().clone(), g.getOwnWay().clone(), returnAt(g),
    g.getBackFareCents()==null ? null : g.getBackFareCents()/100.0,
-   g.getBackFareCents()==null ? null : perPersonCents(g.getBackFareCents(), g.getBackRiders().length)/100.0);
+   g.getBackFareCents()==null ? null : perPersonCents(g.getBackFareCents(), g.getBackRiders().length)/100.0,
+   restaurantName);
  }
 
  /**

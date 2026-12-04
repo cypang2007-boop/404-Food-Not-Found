@@ -467,6 +467,9 @@ function boardEmpty() {
 }
 
 /** One ride on the board: time column · destination + details · seats + Join. */
+/** What a ride is called on cards: its restaurant when it has one ("Super Kitchen Chilli Pan Mee SS2"), else its area. */
+function rideName(g) { return (g && (g.restaurantName || g.destinationArea)) || "?"; }
+
 function rideCard(g, opts) {
  opts = opts || {};
  const full = g.status === "FULL" || g.seatsLeft === 0;
@@ -483,7 +486,7 @@ function rideCard(g, opts) {
 
  const main = el("div", "ride-main");
  const title = el("div", "ride-title");
- const h = el("h4", "ride-dest", g.destinationArea || "?");
+ const h = el("h4", "ride-dest", rideName(g));
  title.append(h);
  // a board filtered by restaurant marks rides in that place's ~300 m cluster with nearby === false
  if (g.matchType === "SAME_DROPOFF" || (board.restaurant && g.nearby === false && !opts.why)) {
@@ -495,6 +498,7 @@ function rideCard(g, opts) {
  if (mine) title.append(el("span", "tag tag-mine", "You're in"));
  main.append(title);
  const meta = [];
+ if (g.restaurantName && g.destinationArea) meta.push(g.destinationArea); // the name is the title, so say where it is
  meta.push(g.pickupPoint ? `Meets at ${g.pickupPoint}` : "Meeting point not set yet");
  if (g.returnBy) meta.push(`back by ${friendlyClock(g.returnBy)}`);
  const metaLine = el("p", "ride-meta", meta.join(" · "));
@@ -516,7 +520,7 @@ function rideCard(g, opts) {
   side.append(smallButton("Open chat", () => openTripChat(g.groupId), "button small outline"));
  } else if (!full) {
   const join = el("button", "button small", opts.joinLabel || "Join"); join.type = "button";
-  join.setAttribute("aria-label", `${opts.joinLabel || "Join"} the ride to ${g.destinationArea}, ${departureLabel(g)}`);
+  join.setAttribute("aria-label", `${opts.joinLabel || "Join"} the ride to ${rideName(g)}, ${departureLabel(g)}`);
   join.addEventListener("click", () => askJoin(card, g, st, join));
   side.append(join);
  }
@@ -545,7 +549,7 @@ async function askJoin(card, g, st, joinBtn) {
  const elsewhere = from && g.pickupPoint && !samePickup(from, g.pickupPoint) ? from : "";
  const question = elsewhere
   ? `This ride meets at ${g.pickupPoint}, not ${elsewhere}. Join and be at ${g.pickupPoint} when it leaves (${departureLabel(g)})? You can ask in the chat to meet somewhere else.`
-  : `Join the ride to ${g.destinationArea}, ${departureLabel(g)}?`;
+  : `Join the ride to ${rideName(g)}, ${departureLabel(g)}?`;
  confirmRow(card, question + " You'll be in the group chat and the others will see your display name and any avatar you added.",
   "Yes, join", async row => {
    try {
@@ -816,7 +820,7 @@ async function createRide(force, btn) {
   try {
    const g = await api("/carpools", { method: "POST", body });
    closeRideSheet();
-   say($("board-status"), `Your ride to ${g.destinationArea} is on the board — others heading there can join now.`, "ok");
+   say($("board-status"), `Your ride to ${rideName(g)} is on the board — others heading there can join now.`, "ok");
    await refreshMyGroups();
    loadBoard(true);
    showMyGroup(g.groupId);
@@ -1047,7 +1051,7 @@ function syncChildren(box, nodes) {
 }
 function groupSignature(g) {
  return JSON.stringify([currentUser(), g.status, g.closedReason, g.departureDateTime, g.capacity, g.memberCount,
-  g.memberUserIds, g.creatorId, g.pickupPoint, g.returnBy, g.chatOpen, g.destinationArea,
+  g.memberUserIds, g.creatorId, g.pickupPoint, g.returnBy, g.chatOpen, g.destinationArea, g.restaurantName,
   g.fareTotal, g.farePerPerson, fareEstimateLabel(g), "fareTotal" in g, g.returnAt, g.backRiders, g.ownWay, g.backFareTotal]);
 }
 function setUnreadBadge(card, n) {
@@ -1078,16 +1082,17 @@ function tripCard(g) {
  const card = el("article", "trip-card");
  card.dataset.groupId = g.groupId;
  card.tabIndex = -1;
- card.setAttribute("aria-label", `Trip to ${g.destinationArea}, ${departureLabel(g)}`);
+ card.setAttribute("aria-label", `Trip to ${rideName(g)}, ${departureLabel(g)}`);
 
  // destination + countdown on one line; a status pill only when it isn't simply "open"
  const top = el("div", "trip-top");
- top.append(el("h3", "trip-dest", g.destinationArea || "?"));
+ top.append(el("h3", "trip-dest", rideName(g)));
  const right = el("span", "trip-top-right");
  if (g.status !== "OPEN") right.append(statusPill(g));
  right.append(el("span", "countdown" + (leavingSoon(g) ? " soon" : ""), countdownText(g)));
  top.append(right);
  const when = [departureLabel(g)];
+ if (g.restaurantName && g.destinationArea) when.push(g.destinationArea);
  if (g.pickupPoint) when.push(`meets at ${g.pickupPoint}`);
  card.append(top, el("p", "trip-when", when.join(" · ")));
 

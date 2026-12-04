@@ -28,7 +28,7 @@ function openChat(g) {
  if (!chat.closed) { $("chat-text").focus({ preventScroll: true }); chatPoller.start(); }
 }
 function renderChatHead(g) {
- $("chat-title").textContent = g.destinationArea || "Group chat";
+ $("chat-title").textContent = g.restaurantName || g.destinationArea || "Group chat";
  const lv = typeof leavesInText === "function" ? leavesInText(g) : "";
  const n = g.memberCount != null ? g.memberCount : (g.memberUserIds || []).length;
  $("chat-sub").textContent = [departureLabel(g), lv && g.status !== "DEPARTED" ? lv : "", `${n} ${n === 1 ? "person" : "people"}`].filter(Boolean).join(" · ");

@@ -13,6 +13,7 @@ public class MatchResult {
  private final Boolean pickupMatch;     // null when either side has no pickup point
  private final FareEstimate fareEstimate; // v3 "≈ RM x each" (estimate); null when the area's distance is unknown
  private final String departureLabel, leavesIn; // v3 "Tomorrow 7:00 pm", "in 1 day"
+ private String restaurantName;                 // the ride's restaurant; null = an area only
 
  public MatchResult(CarpoolGroup g, String matchType, String whyMatched, long minutesFromQuery,
                     String timeExplanation, Boolean pickupMatch, String returnNote) {
@@ -49,6 +50,8 @@ public class MatchResult {
  public FareEstimate getFareEstimate(){return fareEstimate;}
  public String getDepartureLabel(){return departureLabel;}
  public String getLeavesIn(){return leavesIn;}
+ public String getRestaurantName(){return restaurantName;}
+ public void setRestaurantName(String restaurantName){this.restaurantName=restaurantName;}
  /** #97 hand-written JSON for the MATCHES_EXIST error body — the same field names Spring uses for the getters. */
  public JsonText.Obj toJson() {
   return new JsonText.Obj().put("groupId", groupId).put("destinationArea", destinationArea)
@@ -56,6 +59,7 @@ public class MatchResult {
    .put("capacity", capacity).put("seatsLeft", seatsLeft).put("pickupPoint", pickupPoint).put("returnBy", returnBy)
    .put("matchType", matchType).put("whyMatched", whyMatched).put("minutesFromQuery", minutesFromQuery)
    .put("timeExplanation", timeExplanation).put("pickupMatch", pickupMatch).put("returnNote", returnNote)
-   .put("fareEstimate", fareEstimate==null ? null : fareEstimate.toJson()).put("departureLabel", departureLabel).put("leavesIn", leavesIn);
+   .put("fareEstimate", fareEstimate==null ? null : fareEstimate.toJson()).put("departureLabel", departureLabel).put("leavesIn", leavesIn)
+   .put("restaurantName", restaurantName);
  }
 }

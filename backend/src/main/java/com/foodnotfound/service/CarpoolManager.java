@@ -99,7 +99,12 @@ public class CarpoolManager {
 
  /** The members-only view with the fare estimate filled in (controller + assistant use the same numbers). */
  public GroupView view(CarpoolGroup g, int messageCount, String lastMessageId) {
-  return GroupView.of(g, messageCount, lastMessageId, fareEstimate(g));
+  return GroupView.of(g, messageCount, lastMessageId, fareEstimate(g), restaurantName(g));
+ }
+
+ /** The name of the restaurant the ride goes to; null when it has none or the dataset doesn't know it. */
+ public String restaurantName(CarpoolGroup g) {
+  return g==null || dropoffs==null ? null : dropoffs.nameOf(g.getRestaurantId());
  }
 
  @PostConstruct
@@ -295,7 +300,8 @@ public class CarpoolManager {
    if(diff < -before || diff > after) continue;
    Boolean pickupMatch = pickup==null || g.getPickupPoint()==null ? null
     : AreaDirectory.key(pickup).equals(AreaDirectory.key(g.getPickupPoint()));
-   temp[n++] = new MatchResult(g, tier[0], tier[1], diff, timeExplanation(diff), pickupMatch, returnNote(g), fareEstimate(g));
+   temp[n] = new MatchResult(g, tier[0], tier[1], diff, timeExplanation(diff), pickupMatch, returnNote(g), fareEstimate(g));
+   temp[n++].setRestaurantName(restaurantName(g));
   }
   MatchResult[] out = copy(temp, n);
   sort(out);
@@ -649,7 +655,7 @@ public class CarpoolManager {
     int section = dd.equals(today) ? 0 : dd.equals(today.plusDays(1)) ? 1 : dd.isAfter(today.plusDays(6)) ? 3 : 2;
     if(section!=k) continue;
     if(dep.getHour()<17) allEvening = false;
-    cards[c++] = GroupSummary.of(hit[i], fareEstimate(hit[i]), me==null ? null : hit[i].isMember(me), near[i]);
+    cards[c++] = GroupSummary.of(hit[i], fareEstimate(hit[i]), me==null ? null : hit[i].isMember(me), near[i], restaurantName(hit[i]));
    }
    if(c==0) continue; // sections with no groups are omitted
    // "Tonight" only when every group today leaves from 5 pm; a 2 pm ride is "Today"

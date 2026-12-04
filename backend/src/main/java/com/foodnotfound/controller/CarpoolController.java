@@ -25,7 +25,7 @@ public class CarpoolController {
  public GroupSummary[] openGroups() {
   CarpoolGroup[] open = carpoolManager.getOpenGroups();
   GroupSummary[] out = new GroupSummary[open.length];
-  for(int i=0;i<open.length;i++) out[i]=GroupSummary.of(open[i], carpoolManager.fareEstimate(open[i]), null, null);
+  for(int i=0;i<open.length;i++) out[i]=GroupSummary.of(open[i], carpoolManager.fareEstimate(open[i]), null, null, carpoolManager.restaurantName(open[i]));
   return out;
  }
 

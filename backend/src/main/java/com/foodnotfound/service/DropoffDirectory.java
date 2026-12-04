@@ -43,7 +43,7 @@ public class DropoffDirectory {
  private final int[] zoneSize;
  private int zoneCount;
 
- private final String[] restaurantIds;
+ private final String[] restaurantIds, restaurantNames;
  private final int[] restaurantCluster, restaurantZone;
  private int restaurantCount;
 
@@ -56,7 +56,7 @@ public class DropoffDirectory {
   clusterLat = new double[n]; clusterLon = new double[n]; clusterSize = new int[n];
   zoneIds = new String[n]; zoneNames = new String[n];
   zoneLat = new double[n]; zoneLon = new double[n]; zoneSize = new int[n];
-  restaurantIds = new String[n]; restaurantCluster = new int[n]; restaurantZone = new int[n];
+  restaurantIds = new String[n]; restaurantNames = new String[n]; restaurantCluster = new int[n]; restaurantZone = new int[n];
   for(Restaurant r : rows) add(r);
   // sums → centroids
   for(int i=0;i<clusterCount;i++) { clusterLat[i] /= clusterSize[i]; clusterLon[i] /= clusterSize[i]; }
@@ -75,6 +75,7 @@ public class DropoffDirectory {
   if(z < 0) { z = zoneCount++; zoneIds[z] = d.zoneId(); zoneNames[z] = blank(d.zoneName()) ? d.zoneId() : d.zoneName().strip(); }
   zoneLat[z] += r.getLatitude(); zoneLon[z] += r.getLongitude(); zoneSize[z]++;
   restaurantIds[restaurantCount] = r.getId();
+  restaurantNames[restaurantCount] = blank(r.getName()) ? null : r.getName().strip();
   restaurantCluster[restaurantCount] = c;
   restaurantZone[restaurantCount] = z;
   restaurantCount++;
@@ -105,6 +106,16 @@ public class DropoffDirectory {
  }
 
  public boolean knowsRestaurant(String restaurantId) { return forRestaurant(restaurantId) != null; }
+
+ /**
+  * The restaurant's display name, so a ride card can say "Super Kitchen Chilli Pan Mee SS2" instead of only "SS2".
+  * Precondition: none. Postcondition: the name, or null when the id is blank or not in the dataset.
+  */
+ public String nameOf(String restaurantId) {
+  if(blank(restaurantId)) return null;
+  int i = indexOf(restaurantIds, restaurantCount, restaurantId.strip());
+  return i < 0 ? null : restaurantNames[i];
+ }
 
  public Tier compare(Place a, Place b) {
   if(a == null || b == null) return Tier.NONE;

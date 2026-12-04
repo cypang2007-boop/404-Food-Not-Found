@@ -112,6 +112,25 @@ class DropoffMatchingTest {
   assertEquals("MATCHES_EXIST", e.getCode());
  }
 
+ /** Ride cards name the restaurant ("Super Kitchen Chilli Pan Mee SS2"), not only the area. */
+ @Test void cardsCarryTheRestaurantName() {
+  assertEquals("Super Kitchen Chilli Pan Mee SS2", dropoffs.nameOf("R00362"));
+  assertNull(dropoffs.nameOf("NOPE"));
+  assertNull(dropoffs.nameOf(null));
+  CarpoolManager m = manager();
+  String at = CarpoolManagerTest.inDays(2, 19);
+  var toRestaurant = m.createGroup(ride(B, "R00362", "SS 2", at), true);
+  var toArea = m.createGroup(ride(C, null, "Bangsar", at), true);
+  assertEquals("Super Kitchen Chilli Pan Mee SS2", m.view(toRestaurant, 0, null).restaurantName());
+  assertNull(m.view(toArea, 0, null).restaurantName());
+  var cards = m.board(null, null, null, null, null).sections()[0].groups();
+  int named = 0;
+  for(var c : cards) if("Super Kitchen Chilli Pan Mee SS2".equals(c.restaurantName())) named++;
+  assertEquals(1, named);
+  MatchResult[] matches = m.findExplainedMatches("SS 2", at, null, null, null, A, "R00362");
+  assertEquals("Super Kitchen Chilli Pan Mee SS2", matches[0].getRestaurantName());
+ }
+
  @Test void restaurantIdIsValidatedAndSurvivesARestart() {
   CarpoolManager m = manager();
   String at = CarpoolManagerTest.inDays(2, 19);

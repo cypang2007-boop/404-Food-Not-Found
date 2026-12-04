@@ -103,6 +103,12 @@ def capture_sources(root):
                           freshnessFlag=head['freshnessFlag'], hostApproval=approvals[key],
                           pathScope=dict(restaurantId=rid, hostname=key[1], allowedPathPrefixes=list(scopes[key])),
                           charges={field: head.get(field, '') for field in metadata[5:]}, items=facts)
+            rendering = head.get('renderMethod','')
+            if rendering or record.get('renderMethod'):
+                require(rendering == record.get('renderMethod') == 'BROWSER_RENDERED'
+                        and all(row.get('renderMethod') == rendering for row in group),
+                        f'Rendered evidence must match the capture log: {url}')
+                source['renderMethod'] = rendering
             verify_source(source)
             result.append(source)
     return result, hashes

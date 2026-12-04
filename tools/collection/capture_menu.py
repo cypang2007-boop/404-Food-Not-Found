@@ -19,10 +19,11 @@ from urllib.parse import unquote, urljoin, urlsplit
 from urllib.request import Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from automation_common import (ACCESS_CONTROL, ROOT, SOCIAL, WORK, MULTI_VENUE,
+from automation_common import (ACCESS_CONTROL, ROOT, SOCIAL, WORK, MULTI_VENUE, save,
                                MenuLinks, MenuPage, menu_file, image_source, blocked, domain, matches,
                                now, rows)
-from discover_sources import NoRedirect, UA, access_reason, approval_host, robots_allows, terms_reason
+from discover_sources import (NoRedirect, UA, access_reason, approval_host, robots_allows, terms_reason,
+                              load_approvals, path_scopes)
 from batch_common import json_bytes, replace_outputs
 
 VERSION = '2.0'
@@ -30,6 +31,9 @@ MAX_BYTES = 25 * 1024 * 1024
 MAX_FILES = 30
 REDIRECTS = {301, 302, 303, 307, 308}
 HTML_TYPES = {'text/html', 'application/xhtml+xml'}
+RESOURCE_TYPES = {'script': {'text/javascript', 'application/javascript', 'application/x-javascript'},
+                  'stylesheet': {'text/css'}, 'xhr': {'application/json', 'text/plain'},
+                  'fetch': {'application/json', 'text/plain'}}
 RESTRICTED_URL = re.compile(
     r'(?:^|[/_.?=&-])(login|signin|sign-in|account|delivery|takeaway|takeout|grabfood|foodpanda|shopeefood)'
     r'(?:$|[/_.?=&-])', re.I)
@@ -294,24 +298,73 @@ def menu_facts(page, meta):
 
 class PageSession:
     """Reuse the capture client and live robots guards, with in-memory page deduplication."""
-    def __init__(self, approvals, scopes=None, client=None):
+    def __init__(self, approvals, scopes=None, client=None, *, allow_aux_login_forms=False, renderer=None):
         self.approvals, self.scopes = approvals, scopes
         self.client = client or Client()
         self.robots, self.pages = {}, {}
+        self.allow_aux_login_forms, self.renderer = allow_aux_login_forms, renderer
 
-    def read(self, rid, url):
+    def verify_url(self, rid, url):
+        parsed = urlsplit(url)
         reason = access_reason(rid,url,self.approvals,self.scopes)
         if reason:
             raise CaptureIssue(reason,'Source URL failed the owner access gate')
-        if url not in self.pages:
+        if self.renderer and (not self.scopes or parsed.query or parsed.fragment
+                              or RESTRICTED_URL.search(unquote(parsed.path))):
+            raise CaptureIssue('PATH_SCOPE_BLOCKED','Rendering requires a scoped public URL without a query')
+
+    def read(self, rid, url, link_text=''):
+        self.verify_url(rid,url)
+        key = (rid,url,link_text)
+        if key not in self.pages:
             if menu_file(url) or re.search(r'\.(?:webp|gif|svg)(?:\?|$)',url,re.I):
                 raise CaptureIssue('FILE_REQUIRES_PERMISSION','The page authorisation covers HTML facts only')
             status,mime,body = checked_get(self.client,url,self.robots)[:3]
-            if status!=200 or mime not in HTML_TYPES or access_control(body):
-                raise CaptureIssue('PAGE_BLOCKED',f'Expected public HTML; got HTTP {status} and {mime}')
-            self.pages[url] = dict(sourceUrl=url,capturedAt=now(),contentSha256=hashlib.sha256(body).hexdigest(),
-                                   page=PageFacts(body))
-        return self.pages[url]
+            diagnostics = check_public_html(status,mime,body,self.allow_aux_login_forms)
+            details = {}
+            if self.renderer:
+                details, body, page = self.read_rendered(rid,url,mime,body,link_text)
+            else:
+                page = PageFacts(body)
+            if diagnostics:
+                details['guardDiagnostic'] = ' | '.join(filter(None,(diagnostics,details.get('guardDiagnostic'))))
+            if 'linkedCapture' in details:
+                self.pages[key] = details['linkedCapture']
+            else:
+                self.pages[key] = dict(sourceUrl=url,capturedAt=now(),contentSha256=hashlib.sha256(body).hexdigest(),
+                                       page=page,**details)
+        return self.pages[key]
+
+    def read_rendered(self, rid, url, mime, body, link_text):
+        origin = urlsplit(url)[:2]
+
+        def resource(target, kind):
+            if urlsplit(target)[:2] != origin or menu_file(target):
+                return None
+            try:
+                self.verify_url(rid,target)
+                status,content_type,content = checked_get(self.client,target,self.robots)[:3]
+            except (ValueError,OSError):
+                return None
+            if status != 200 or content_type not in RESOURCE_TYPES[kind] or len(content) > 2_000_000:
+                return None
+            return content_type,content
+
+        result = self.renderer(url,mime,body,UA,resource,link_text)
+        diagnostic = check_public_html(200,mime,result['html'].encode(),self.allow_aux_login_forms)
+        if link_text:
+            if len(result['links']) != 1:
+                raise CaptureIssue('LINK_LABEL_MISSING_OR_AMBIGUOUS','Rendered page has no unique menu anchor')
+            target = result['links'][0]
+            if urlsplit(target)[:2] != origin:
+                raise CaptureIssue('PATH_SCOPE_BLOCKED','Rendered menu link leaves the approved origin')
+            self.verify_url(rid,target)
+            return dict(linkedCapture=self.read(rid,target)), b'', None
+        text = result['text'].encode('utf-8')
+        page = PageFacts(b'')
+        page.text = [line.strip() for line in result['text'].splitlines() if line.strip()]
+        return dict(renderMethod='BROWSER_RENDERED',blockedRequests=result['refused'],
+                    guardDiagnostic=diagnostic),text,page
 
 
 def capture_pages(rid, entries, session, snapshot_dir=None):
@@ -585,6 +638,33 @@ def access_control(body):
     return page.password or ACCESS_CONTROL.search(MenuPage(html).visible_text)
 
 
+def check_public_html(status,mime,body,allow_aux_login_forms=False, *, sniff_html=False):
+    if status != 200:
+        rule = 'HTTP_STATUS'
+        match = f'HTTP {status}'
+    elif mime not in HTML_TYPES and not sniff_html:
+        rule, match = 'CONTENT_TYPE', 'expected HTML'
+    else:
+        html = body.decode('utf-8',errors='replace')
+        if allow_aux_login_forms:
+            from menu_page_guard import inspect_auxiliary
+            rule,match,ignored = inspect_auxiliary(html)
+            if not rule:
+                return ' | '.join(f'AUX_LOGIN_FORM_IGNORED {selector}' for selector in ignored)
+        else:
+            password = VisibleText()
+            password.feed(html)
+            text_match = ACCESS_CONTROL.search(MenuPage(html).visible_text)
+            if password.password:
+                rule,match = 'PASSWORD_INPUT','input[type=password]'
+            elif text_match:
+                rule,match = 'ACCESS_GATE_TEXT',text_match[0]
+            else:
+                return ''
+    code = 'ACCESS_CONTROL' if rule not in {'HTTP_STATUS','CONTENT_TYPE'} else 'PAGE_BLOCKED'
+    raise CaptureIssue(code,f'contentType={mime or "UNKNOWN"} rule={rule} matched={match}')
+
+
 def needs_browser(page, visible, assets):
     return len(visible) < 80 and len(assets) < 2 and (
         page.script_count >= 3 or re.search(r'enable javascript|requires javascript', visible, re.I)
@@ -609,7 +689,11 @@ def capture_file(row, raw, fetch, response, redirect_eligible, approvals, allow_
         diagnostic = f'{origin_status}; CDN {diagnostic}'
     actual_type, ext = media_type(body)
     if code in {401, 403} or (kind in HTML_TYPES or body.lstrip().startswith(b'<')) and access_control(body):
-        raise CaptureIssue('ACCESS_CONTROL', f'Login or access control detected ({diagnostic})')
+        legacy = f'Login or access control detected ({diagnostic})'
+        try:
+            check_public_html(code,kind,body,sniff_html=body.lstrip().startswith(b'<'))
+        except CaptureIssue as issue:
+            raise legacy_access_diagnostic(issue,legacy) from issue
     if code != 200:
         if 300 <= code < 400:
             reason_code = 'REDIRECT_NOT_ALLOWED'
@@ -636,11 +720,17 @@ def capture_file(row, raw, fetch, response, redirect_eligible, approvals, allow_
                         metadata.get('cdnRobotsStatus', 'ALLOWED'), notes)
 
 
+def legacy_access_diagnostic(issue,legacy_message):
+    detailed = CaptureIssue('ACCESS_CONTROL',f'{legacy_message}; {issue}')
+    detailed.legacy_message = legacy_message
+    return detailed
+
+
 def capture(row, raw, allow_unknown=False, fetch=None, link_text=None, cdn_approvals=()):
     try:
         return capture_row(row, raw, allow_unknown, fetch or Client(), link_text, cdn_approvals)
     except CaptureIssue as issue:
-        return issue.status, str(issue)
+        return issue.status, getattr(issue,'legacy_message',str(issue))
     except (OSError, ValueError, HTTPException, subprocess.SubprocessError) as error:
         return 'NEEDS_HUMAN', str(error)
 
@@ -686,8 +776,10 @@ def capture_row(row, raw, allow_unknown, fetch, link_text, approvals, asset_fail
     page = VisibleText()
     page.feed(html)
     visible = '\n'.join(page.text)
-    if page.password or ACCESS_CONTROL.search(MenuPage(html).visible_text):
-        raise CaptureIssue('ACCESS_CONTROL', 'Login or access control detected')
+    try:
+        check_public_html(code,content_type,body)
+    except CaptureIssue as issue:
+        raise legacy_access_diagnostic(issue,'Login or access control detected') from issue
     links = MenuLinks(html)
     risky = (row.get('branchApplicability', 'UNCONFIRMED') == 'UNCONFIRMED'
              or links.multiple_menus or selectable)
@@ -745,8 +837,9 @@ def capture_row(row, raw, allow_unknown, fetch, link_text, approvals, asset_fail
                 reason = 'REDIRECT_NOT_ALLOWED' if 300 <= status < 400 else f'HTTP_{status}'
                 raise CaptureIssue(reason, diagnostic)
             if not ext or kind != actual_type:
-                reason = 'ACCESS_CONTROL' if kind in HTML_TYPES and access_control(data) else 'UNSUPPORTED_FILE'
-                raise CaptureIssue(reason, 'Invalid/unsupported asset (HTTP 200)')
+                if kind in HTML_TYPES and access_control(data):
+                    check_public_html(status,kind,data)
+                raise CaptureIssue('UNSUPPORTED_FILE', 'Invalid/unsupported asset (HTTP 200)')
             if ext != 'pdf' and not usable_image(data):
                 raise CaptureIssue('INVALID_IMAGE', 'Asset image is too small or invalid (HTTP 200)')
         except (OSError, ValueError, HTTPException) as error:
@@ -849,6 +942,43 @@ def run(log=None, raw=None, allow_unknown=False, fetch=None, ids=None, menu_url=
     return selected
 
 
+def scoped_facts(args):
+    output = args.facts_output.resolve()
+    if not output.is_relative_to((WORK/'wave1/v1_staging/r2').resolve()) or not output.parent.is_dir():
+        raise ValueError('Scoped facts output must be in an existing R2 staging directory')
+    audit_path = output.with_suffix('.audit.json')
+    if output.exists() or audit_path.exists():
+        raise ValueError('Scoped facts output or audit already exists')
+    renderer = None
+    if args.render:
+        from render_menu_browser import render
+        renderer = render
+    session = PageSession(load_approvals(args.approved_hosts),path_scopes(args.path_scope),
+                          allow_aux_login_forms=args.allow_aux_login_forms,renderer=renderer)
+    audit = dict(restaurantId=args.restaurant_id,sourceUrl=args.menu_url)
+    try:
+        captured = session.read(args.restaurant_id,args.menu_url,args.link_text or '')
+        page = captured.pop('page')
+        audit.update(captured)
+        # The scoped route prepares review-only observations. A later reviewed bundle binds the facts.
+        meta = dict(audit,menuKind=args.menu_kind or 'UNKNOWN',evidenceDate=args.evidence_date or '',
+                    branchApplicability=args.branch_applicability)
+        items = [dict(restaurantId=args.restaurant_id,sourceUrl=meta['sourceUrl'],
+                      capturedAt=meta['capturedAt'],contentSha256=meta['contentSha256'],
+                      renderMethod=meta.get('renderMethod',''),**row) for row in menu_facts(page,meta)]
+        audit.update(status='EXTRACTED' if items else 'NO_EXTRACTABLE_PRICES',
+                     rowCount=len(items))
+        if items:
+            save(output,list(items[0]),items)
+    except (ValueError,OSError) as issue:
+        audit.update(status='BLOCKED',rule=getattr(issue,'code','CAPTURE_FAILED'),diagnostic=str(issue))
+        raise
+    finally:
+        with audit_path.open('xb') as stream:
+            stream.write(json_bytes(audit))
+        print(json.dumps(audit))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--work-dir', type=Path, default=WORK)
@@ -866,9 +996,20 @@ def main(argv=None):
     parser.add_argument('--branch-applicability', default='UNCONFIRMED')
     parser.add_argument('--owner-photo', action='store_true')
     parser.add_argument('--evidence-date')
+    parser.add_argument('--allow-aux-login-forms', action='store_true')
+    parser.add_argument('--render', action='store_true')
+    parser.add_argument('--approved-hosts', type=Path, action='append')
+    parser.add_argument('--path-scope', type=Path)
+    parser.add_argument('--facts-output', type=Path)
     args = parser.parse_args(argv)
     try:
-        if args.register_local:
+        if any((args.facts_output,args.render,args.allow_aux_login_forms,args.approved_hosts,args.path_scope)):
+            if not all((args.facts_output,args.approved_hosts,args.path_scope,args.restaurant_id,args.menu_url)):
+                parser.error('Scoped facts require --facts-output --approved-hosts --path-scope --restaurant-id --menu-url')
+            if args.register_local or args.link_text and not args.render:
+                parser.error('Render link selection requires --render and cannot be combined with local capture')
+            scoped_facts(args)
+        elif args.register_local:
             if not all((args.restaurant_id, args.source_url, args.menu_kind)):
                 parser.error('--register-local requires --restaurant-id, --source-url and --menu-kind')
             print(*register_local(args.register_local, args.restaurant_id, args.source_url,

@@ -187,14 +187,17 @@ def checked_get(fetch, url, robots):
     parts = urlsplit(url)
     origin = f'{parts.scheme}://{parts.netloc}'
     if origin not in robots:
-        code, _, body = fetch.get(origin + '/robots.txt')[:3]
-        if code != 200 or body.lstrip().startswith(b'<'):
+        code, mime, body = fetch.get(origin + '/robots.txt')[:3]
+        if code in {404, 410}:
+            rules, robots_status = '', 'NO_ROBOTS'
+        elif code == 200 and mime not in HTML_TYPES and not body.lstrip().startswith(b'<'):
+            rules, robots_status = body.decode('utf-8', errors='replace'), 'ALLOWED'
+        else:
             raise CaptureIssue('ORIGIN_ROBOTS_BLOCKED', f'robots.txt unavailable HTTP {code}: {origin}')
-        rules = body.decode('utf-8', errors='replace')
         robot = RobotFileParser()
         robot.parse(rules.splitlines())
-        robots[origin] = robot, rules
-    robot, rules = robots[origin]
+        robots[origin] = robot, rules, robots_status
+    robot, rules, _ = robots[origin]
     if not robots_allows(robot, rules, url):
         raise CaptureIssue('ORIGIN_ROBOTS_DISALLOWED', f'robots.txt disallows {url}')
     apply_robot_delay(fetch, robot)
@@ -332,8 +335,13 @@ class PageSession:
                 self.pages[key] = details['linkedCapture']
             else:
                 self.pages[key] = dict(sourceUrl=url,capturedAt=now(),contentSha256=hashlib.sha256(body).hexdigest(),
-                                       page=page,**details)
+                                       page=page,robotsStatus=self.robots_status(url),**details)
         return self.pages[key]
+
+    def robots_status(self, url):
+        origin = '://'.join(urlsplit(url)[:2])
+        entry = self.robots.get(origin)
+        return entry[2] if entry else None
 
     def read_rendered(self, rid, url, mime, body, link_text):
         origin = urlsplit(url)[:2]
@@ -974,6 +982,9 @@ def scoped_facts(args):
         audit.update(status='BLOCKED',rule=getattr(issue,'code','CAPTURE_FAILED'),diagnostic=str(issue))
         raise
     finally:
+        robots_status = session.robots_status(audit['sourceUrl'])
+        if robots_status:
+            audit.setdefault('robotsStatus', robots_status)
         with audit_path.open('xb') as stream:
             stream.write(json_bytes(audit))
         print(json.dumps(audit))

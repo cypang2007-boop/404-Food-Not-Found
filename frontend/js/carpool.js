@@ -142,7 +142,7 @@ const isActive = g => g.status === "OPEN" || g.status === "FULL" || g.status ===
 // =====================================================================================
 // parts of the day for the board filter (a window past midnight wraps: late = 21:00 to 03:00)
 const TIME_RANGES = { any: [null, null], morning: ["05:00", "11:00"], lunch: ["11:00", "15:00"], afternoon: ["15:00", "18:00"],
- evening: ["18:00", "21:00"], late: ["21:00", "03:00"] };
+ evening: ["18:00", "21:00"], late: ["21:00", "03:00"], tonight: ["18:00", "03:00"] };
 const TIME_WORDS = { morning: " in the morning", lunch: " around lunch", afternoon: " in the afternoon", evening: " in the evening", late: " late at night" };
 
 // ---------- flexible day and time pickers (shared by Rides and Plan) ----------
@@ -175,6 +175,7 @@ function fillSelect(select, pairs) {
  select.replaceChildren(...pairs.map(([v, label]) => { const o = el("option", null, label); o.value = v; return o; }));
  if (pairs.some(p => p[0] === keep)) select.value = keep;
 }
+const flexWords = min => min >= 60 ? (min === 60 ? "1 hour" : `${min / 60} hours`) : `${min} min`; // also used by travel.js
 /** The board's time window: a part of the day, or "around 7 pm ± 1 hour" (wraps past midnight). */
 function boardWindow() {
  if (board.time !== "around") return TIME_RANGES[board.time] || [null, null];
@@ -209,7 +210,7 @@ function boardQuery() {
  const q = new URLSearchParams();
  if (board.area) q.set("area", board.area);
  if (board.restaurant) q.set("restaurantId", board.restaurant.id);
- if (board.pickup) q.set("pickup", board.pickup);
+ // "You're leaving from" never hides rides: a KK5 rider still sees the KK8 ride to the same place, labelled
  if (board.day !== "any") q.set("day", board.day); // today | tomorrow | a date (yyyy-MM-dd); none = everything upcoming
  const [from, to] = boardWindow();
  if (from) q.set("from", from);
@@ -285,8 +286,7 @@ function buildBoardLocally(list) {
    if (k !== want && !near.some(n => areaKey(n) === k)) return false;
    g.nearby = k !== want;
   }
-  if (board.pickup && g.pickupPoint && areaKey(g.pickupPoint) !== areaKey(board.pickup)) return false;
-  const dd = dayDiff(g);
+   const dd = dayDiff(g);
   if (board.day === "today" && dd !== 0) return false;
   if (board.day === "tomorrow" && dd !== 1) return false;
   if (isIsoDate(board.day) && String(g.departureDateTime || "").slice(0, 10) !== board.day) return false;
@@ -302,20 +302,32 @@ function buildBoardLocally(list) {
  return { sections, popularAreas: popular, total: keep.length };
 }
 
-// ---------- filters: Area · Restaurant · Pickup point · Day · Time (the same dropdown fields as Food) ----------
+// ---------- filters: Area · Restaurant · You're leaving from · Leaving (the same questions as Start a ride) ----------
 function filtersSet() { return !!(board.area || board.restaurant || board.pickup) || board.day !== "any" || board.time !== "any"; }
+/** Which "Leaving" chip the board state is. */
+function whenChip() {
+ if (board.time === "tonight") return "tonight";
+ if (board.time === "any" && ["any", "today", "tomorrow"].includes(board.day)) return board.day;
+ return "pick"; // a time window, or a chosen date
+}
+const WHEN_PATCH = { any: { day: "any", time: "any" }, today: { day: "today", time: "any" }, tonight: { day: "today", time: "tonight" },
+ tomorrow: { day: "tomorrow", time: "any" }, pick: { time: "around" } };
 /** Put the board state into the form (after a load, a Plan hand-off or Clear). */
 function syncRideFilters() {
  $("rf-area").value = board.area || "";
  $("rf-restaurant").value = board.restaurant ? board.restaurant.label || board.restaurant.name : "";
  $("rf-pickup").value = board.pickup || "";
+ const chip = whenChip();
+ for (const c of $("rf-when-chips").querySelectorAll(".chip")) c.setAttribute("aria-checked", c.dataset.when === chip ? "true" : "false");
  // the day list is rebuilt each time so "Today" stays today after midnight
- fillSelect($("rf-day"), [["any", "Any day"], ["today", "Today"], ["tomorrow", "Tomorrow"], ...upcomingDays(15).slice(2)]);
+ const days = upcomingDays(15);
+ fillSelect($("rf-day"), [["any", "Any day"], ["today", "Today"], ["tomorrow", "Tomorrow"], ...days.slice(2)]);
+ if (board.day === days[0][0]) board.day = "today"; // a date from the Plan view is listed by name
+ else if (board.day === days[1][0]) board.day = "tomorrow";
  if (![...$("rf-day").options].some(o => o.value === board.day)) board.day = "any";
  $("rf-day").value = board.day;
- $("rf-time").value = board.time;
  if (!$("rf-around-time").options.length) fillSelect($("rf-around-time"), timeSlots());
- $("rf-around").hidden = board.time !== "around";
+ $("rf-around").hidden = chip !== "pick";
  $("rf-around-time").value = nearestSlot(board.around);
  $("rf-flex").value = String(board.flex || 60);
  for (const o of $("rf-flex").options) o.textContent = windowWords($("rf-around-time").value, Number(o.value));
@@ -330,51 +342,57 @@ function setBoardFilter(patch) {
  loadBoard(true);
 }
 const tidyText = v => String(v || "").trim().split(" ").filter(Boolean).join(" ");
-$("rf-area").addEventListener("change", () => { const v = tidyText($("rf-area").value); setBoardFilter({ area: v.length >= 2 ? canonicalArea(v) : null }); });
 $("rf-pickup").addEventListener("change", () => { const v = tidyText($("rf-pickup").value); setBoardFilter({ pickup: v.length >= 2 ? v : null }); });
-$("rf-day").addEventListener("change", () => setBoardFilter({ day: $("rf-day").value }));
-$("rf-time").addEventListener("change", () => {
- const v = $("rf-time").value;
- setBoardFilter({ time: v });
- if (v === "around") $("rf-around-time").focus();
-});
-$("rf-around-time").addEventListener("change", () => setBoardFilter({ around: $("rf-around-time").value }));
-$("rf-flex").addEventListener("change", () => setBoardFilter({ flex: Number($("rf-flex").value) }));
-$("rf-clear").addEventListener("click", () => setBoardFilter({ area: null, restaurant: null, pickup: null, day: "any", time: "any" }));
-$("ride-filters").addEventListener("submit", e => e.preventDefault());
-// Restaurant: suggestions come from the restaurant list as you type; a pick is remembered by id (names repeat across branches)
-const restaurantChoices = new Map();
-let restaurantLookup = 0;
-$("rf-restaurant").addEventListener("input", () => {
- clearTimeout(restaurantLookup);
- const q = tidyText($("rf-restaurant").value);
- if (q.length < 2 || restaurantChoices.has(q.toLowerCase())) return;
- restaurantLookup = setTimeout(async () => {
-  try {
-   const rows = await api("/restaurants?query=" + encodeURIComponent(q) + "&limit=8");
-   const opts = (Array.isArray(rows) ? rows : []).filter(r => r && r.id && r.name).slice(0, 8).map(r => {
-    const where = r.zoneName || (r.address ? String(r.address).split(",")[0] : "");
-    const label = where ? `${r.name} · ${where}` : r.name;
-    restaurantChoices.set(label.toLowerCase(), { id: r.id, name: r.name, label });
-    const o = el("option"); o.value = label; return o;
-   });
-   $("rf-restaurant-list").replaceChildren(...opts);
-  } catch (e) { /* suggestions are a convenience; the other filters still work */ }
- }, 250);
-});
+$("rf-area").addEventListener("change", () => { const v = tidyText($("rf-area").value); setBoardFilter({ area: v.length >= 2 ? canonicalArea(v) : null }); });
 $("rf-restaurant").addEventListener("change", () => {
  const v = tidyText($("rf-restaurant").value);
  if (!v) { setBoardFilter({ restaurant: null }); return; }
  const hit = restaurantChoices.get(v.toLowerCase());
  if (hit) { say($("board-status"), ""); setBoardFilter({ restaurant: hit }); }
- else say($("board-status"), `Pick "${v}" from the suggestions so we know which restaurant you mean.`, "error");
+ else say($("board-status"), `Pick "${v}" from the suggestions so we know which branch you mean.`, "error");
 });
+$("rf-when-chips").addEventListener("click", e => {
+ const c = e.target.closest(".chip[data-when]");
+ if (!c) return;
+ setBoardFilter(WHEN_PATCH[c.dataset.when]);
+ if (c.dataset.when === "pick") $("rf-around-time").focus();
+});
+$("rf-day").addEventListener("change", () => setBoardFilter({ day: $("rf-day").value, time: "around" }));
+$("rf-around-time").addEventListener("change", () => setBoardFilter({ around: $("rf-around-time").value, time: "around" }));
+$("rf-flex").addEventListener("change", () => setBoardFilter({ flex: Number($("rf-flex").value), time: "around" }));
+$("rf-clear").addEventListener("click", () => setBoardFilter({ area: null, restaurant: null, pickup: null, day: "any", time: "any" }));
+$("ride-filters").addEventListener("submit", e => e.preventDefault());
+
+// Restaurant (Rides filter and Start a ride): suggestions come from the restaurant list as you type.
+// A pick is remembered by id (names repeat across branches) together with its ride area.
+const restaurantChoices = new Map();
+function restaurantPick(r) {
+ const where = r.destinationArea || r.zoneName || (r.address ? String(r.address).split(",")[0] : "");
+ const pick = { id: r.id, name: r.name, label: where ? `${r.name} · ${where}` : r.name, area: r.destinationArea || r.zoneName || "" };
+ restaurantChoices.set(pick.label.toLowerCase(), pick);
+ return pick;
+}
+function attachRestaurantSearch(input, list) {
+ let timer = 0;
+ input.addEventListener("input", () => {
+  clearTimeout(timer);
+  const q = tidyText(input.value);
+  if (q.length < 2 || restaurantChoices.has(q.toLowerCase())) return;
+  timer = setTimeout(async () => {
+   try {
+    const rows = await api("/restaurants?query=" + encodeURIComponent(q) + "&limit=8");
+    list.replaceChildren(...(Array.isArray(rows) ? rows : []).filter(r => r && r.id && r.name).slice(0, 8).map(r => {
+     const o = el("option"); o.value = restaurantPick(r).label; return o;
+    }));
+   } catch (e) { /* suggestions are a convenience; the other fields still work */ }
+  }, 250);
+ });
+}
+attachRestaurantSearch($("rf-restaurant"), $("rf-restaurant-list"));
 
 /** Used by Food cards: rides to this restaurant or to places within its ~300 m drop-off, any day. */
 function findRidesToRestaurant(r) {
- const where = r.zoneName || (r.address ? String(r.address).split(",")[0] : "");
- const pick = { id: r.id, name: r.name, label: where ? `${r.name} · ${where}` : r.name };
- restaurantChoices.set(pick.label.toLowerCase(), pick);
+ const pick = restaurantPick(r);
  showView("rides");
  setBoardFilter({ area: null, restaurant: pick, pickup: null, day: "any", time: "any" });
 }
@@ -430,7 +448,7 @@ function boardEmpty() {
  time.append("—", el("span", "pass-colon", ":"), "—");
  stub.append(el("span", "ride-day", "Next ride"), time);
  const body = el("div", "pass-body");
- const when = board.day === "today" ? (nowKL().getHours() >= 17 ? "tonight" : "today") : board.day === "tomorrow" ? "tomorrow"
+ const when = board.time === "tonight" ? "tonight" : board.day === "today" ? (nowKL().getHours() >= 17 ? "tonight" : "today") : board.day === "tomorrow" ? "tomorrow"
   : isIsoDate(board.day) ? "on " + shortDay(new Date(board.day + "T12:00")) : "in the next two weeks";
  const timeNote = board.time === "around" ? ` between ${windowWords(board.around, board.flex || 60).replace(" – ", " and ")}` : TIME_WORDS[board.time] || "";
  const target = board.restaurant ? board.restaurant.name : board.area;
@@ -477,9 +495,14 @@ function rideCard(g, opts) {
  if (mine) title.append(el("span", "tag tag-mine", "You're in"));
  main.append(title);
  const meta = [];
- if (g.pickupPoint) meta.push(`From ${g.pickupPoint}`);
+ meta.push(g.pickupPoint ? `Meets at ${g.pickupPoint}` : "Meeting point not set yet");
  if (g.returnBy) meta.push(`back by ${friendlyClock(g.returnBy)}`);
- if (meta.length) main.append(el("p", "ride-meta", meta.join(" · ")));
+ const metaLine = el("p", "ride-meta", meta.join(" · "));
+ if (board.pickup && g.pickupPoint && !mine) {
+  const same = samePickup(g.pickupPoint, board.pickup);
+  metaLine.append(" ", el("span", "tag " + (same ? "tag-pickup-same" : "tag-pickup-other"), same ? "Your pickup" : `You're at ${board.pickup}`));
+ }
+ main.append(metaLine);
  if (opts.why && g.whyMatched) main.append(el("p", "why", [g.whyMatched, g.timeExplanation ? capitalise(g.timeExplanation) : ""].filter(Boolean).join(" · ")));
  const fare = fareEstimateLabel(g);
  if (fare) main.append(el("p", "ride-fare", fare));
@@ -501,9 +524,29 @@ function rideCard(g, opts) {
  return card;
 }
 
-function askJoin(card, g, st, joinBtn) {
+/** KK8 = kk 8 = Kolej Kediaman 8. */
+function samePickup(a, b) {
+ const k = v => areaKey(v).replace(/^(kolejkediaman|kolej)/, "kk");
+ return k(a) === k(b);
+}
+/** Where I'm leaving from: the board's "You're leaving from", else my residence in Settings (may be ""). */
+async function myPickup() {
+ if (board.pickup) return board.pickup;
+ const me = currentUser();
+ if (me && (!myResidence || myResidence.user !== me)) {
+  try { const s = await api("/auth/settings"); myResidence = { user: me, value: String((s && s.settings && s.settings.residence) || "").trim() }; }
+  catch (e) { return ""; }
+ }
+ return myResidence && myResidence.user === me ? myResidence.value : "";
+}
+async function askJoin(card, g, st, joinBtn) {
  if (!requireSignIn(st, "join a ride")) return;
- confirmRow(card, `Join the ride to ${g.destinationArea}, ${departureLabel(g)}? You'll be in the group chat and the others will see your display name and any avatar you added.`,
+ const from = await myPickup();
+ const elsewhere = from && g.pickupPoint && !samePickup(from, g.pickupPoint) ? from : "";
+ const question = elsewhere
+  ? `This ride meets at ${g.pickupPoint}, not ${elsewhere}. Join and be at ${g.pickupPoint} when it leaves (${departureLabel(g)})? You can ask in the chat to meet somewhere else.`
+  : `Join the ride to ${g.destinationArea}, ${departureLabel(g)}?`;
+ confirmRow(card, question + " You'll be in the group chat and the others will see your display name and any avatar you added.",
   "Yes, join", async row => {
    try {
     const joined = await joinGroupById(g.groupId);
@@ -513,6 +556,10 @@ function askJoin(card, g, st, joinBtn) {
     closeRideSheet();
     loadBoard(true);
     openChat(joined); // faster than Telegram: tap → you're in the chat
+    if (elsewhere && !$("chat-text").value) { // a draft only: they choose whether to send it
+     $("chat-text").value = `Hi! I'm coming from ${elsewhere}. I can get to ${g.pickupPoint}, or could we meet somewhere in between?`;
+     $("chat-text").dispatchEvent(new Event("input"));
+    }
    } catch (err) {
     row.remove();
     const showMine = smallButton("Show my trip", () => showMyGroup(err.body.groupId || g.groupId));
@@ -608,7 +655,7 @@ function sheetDefaults() {
   const want = `${base}T${at || "19:00"}`;
   if (!departureProblem(want)) dep = want;
  }
- return { destinationArea: board.area || "", departureDateTime: dep, pickupPoint: board.pickup || "",
+ return { destinationArea: board.area || (board.restaurant && board.restaurant.area) || "", departureDateTime: dep, pickupPoint: board.pickup || "",
   restaurantId: board.restaurant ? board.restaurant.id : "", restaurantName: board.restaurant ? board.restaurant.name : "" };
 }
 
@@ -624,10 +671,10 @@ function fillRideForm(v, mark) {
   filled.push(name);
  };
  put("ride-destination", v.destinationArea, "destination");
- setRideRestaurant(v.restaurantId ? { id: v.restaurantId, name: v.restaurantName, area: v.destinationArea } : null);
+ if (v.restaurantId) { setRideRestaurant({ id: v.restaurantId, name: v.restaurantName, area: v.destinationArea }); filled.push("restaurant"); }
  put("ride-time", v.departureDateTime ? String(v.departureDateTime).slice(0, 16) : null, "time");
  if (v.preferredGroupSize != null && String(v.preferredGroupSize).trim() !== "") { setSize(v.preferredGroupSize); if (mark) $("ride-size").classList.add("prefilled"); filled.push("group size"); }
- put("ride-pickup", v.pickupPoint, "pickup point");
+ put("ride-pickup", v.pickupPoint, "meeting point");
  if (v.returnBy) { $("ride-back-on").checked = true; $("ride-return").dataset.touched = "1"; }
  put("ride-return", v.returnBy ? String(v.returnBy).slice(0, 5) : null, "ride-back time");
  syncRideBack();
@@ -637,18 +684,30 @@ function fillRideForm(v, mark) {
 // kept for older callers (plan.js / assistant.js v2 names)
 function fillTripForm(v) { openRideSheet(v, true); return []; }
 
-// A ride started from a restaurant keeps its id, so the server can match by the restaurant's 300 m drop-off cluster.
+// A ride to a restaurant keeps its id, so the server can match by the restaurant's 300 m drop-off cluster.
+const DROPOFF_HINT = "Pick one to be matched with rides going within about a 300 m walk of it.";
 function setRideRestaurant(r) {
+ const label = r ? (r.label || (r.name ? (r.area ? `${r.name} · ${r.area}` : r.name) : "")) : "";
  $("ride-restaurant-id").value = r ? r.id : "";
- $("ride-restaurant-id").dataset.area = r ? (r.area || "") : "";
- const note = $("ride-dropoff-note");
- note.hidden = !r;
- note.textContent = r ? `Drop-off near ${r.name || "this restaurant"}. We'll match you with rides to places within a short walk (approximate area, check access).` : "";
+ $("ride-restaurant-id").dataset.label = label;
+ $("ride-restaurant").value = label;
+ if (r && r.area && !tidyText($("ride-destination").value)) $("ride-destination").value = r.area; // picking it fills the area
+ $("ride-dropoff-note").textContent = r
+  ? `Drop-off near ${r.name || "this restaurant"}: we'll match you with rides going within about a 300 m walk (approximate, check access).`
+  : DROPOFF_HINT;
 }
-$("ride-destination").addEventListener("input", () => {
- // typing a different destination means it's no longer that restaurant's drop-off
- if ($("ride-restaurant-id").value && $("ride-destination").value.trim() !== $("ride-restaurant-id").dataset.area) setRideRestaurant(null);
+$("ride-restaurant").addEventListener("input", () => {
+ // typing something else means it's no longer that restaurant
+ if ($("ride-restaurant-id").value && tidyText($("ride-restaurant").value) !== $("ride-restaurant-id").dataset.label) {
+  $("ride-restaurant-id").value = "";
+  $("ride-dropoff-note").textContent = DROPOFF_HINT;
+ }
 });
+$("ride-restaurant").addEventListener("change", () => {
+ const hit = restaurantChoices.get(tidyText($("ride-restaurant").value).toLowerCase());
+ if (hit) setRideRestaurant(hit);
+});
+attachRestaurantSearch($("ride-restaurant"), $("ride-restaurant-list"));
 
 function resetSheet() {
  setRideRestaurant(null);
@@ -699,7 +758,8 @@ $("ride-back").addEventListener("click", () => { showSheetStep("form"); $("ride-
 
 function readRide() {
  return {
-  destinationArea: $("ride-destination").value.trim().replace(/\s+/g, " "),
+  destinationArea: tidyText($("ride-destination").value),
+  restaurantText: tidyText($("ride-restaurant").value),
   departureDateTime: $("ride-time").value,
   size: $("ride-size").value.trim(),
   pickupPoint: $("ride-pickup").value.trim().replace(/\s+/g, " "),
@@ -730,8 +790,10 @@ function rideProblem(t) {
  const dp = departureProblem(t.departureDateTime);
  if (dp) return ["ride-time", dp];
  if (!/^\d+$/.test(t.size) || +t.size < 2 || +t.size > 8) return ["ride-size", "Group size is 2 to 8 people, including you."];
- if (t.pickupPoint && (t.pickupPoint.length > 40 || !SAFE_TEXT.test(t.pickupPoint)))
-  return ["ride-pickup", "Pickup point: up to 40 letters/numbers, e.g. KK8 or Main Gate."];
+ if (t.restaurantText && !t.restaurantId) return ["ride-restaurant", "Pick the restaurant from the suggestions so we know which branch you mean, or clear it."];
+ if (!t.pickupPoint) return ["ride-pickup", "Where will everyone meet? Pick a meeting point, e.g. KK8 or Main Gate."];
+ if (t.pickupPoint.length > 40 || !SAFE_TEXT.test(t.pickupPoint))
+  return ["ride-pickup", "Meeting point: up to 40 letters/numbers, e.g. KK8 or Main Gate."];
  return null;
 }
 
@@ -745,7 +807,7 @@ async function createRide(force, btn) {
  const problem = rideProblem(t);
  if (problem) { showSheetStep("form"); showProblem(rideStatus, problem); return; }
  const body = { destinationArea: t.destinationArea, departureDateTime: t.departureDateTime, preferredGroupSize: Number(t.size) };
- if (t.pickupPoint) body.pickupPoint = t.pickupPoint;
+ body.pickupPoint = t.pickupPoint;
  if (t.returnBy) body.returnBy = t.returnBy;
  if (t.restaurantId) body.restaurantId = t.restaurantId;
  if (force) body.force = true;
@@ -1026,7 +1088,7 @@ function tripCard(g) {
  right.append(el("span", "countdown" + (leavingSoon(g) ? " soon" : ""), countdownText(g)));
  top.append(right);
  const when = [departureLabel(g)];
- if (g.pickupPoint) when.push(`from ${g.pickupPoint}`);
+ if (g.pickupPoint) when.push(`meets at ${g.pickupPoint}`);
  card.append(top, el("p", "trip-when", when.join(" · ")));
 
  // people: organiser first; earlier avatars sit on top so every corner badge stays visible
@@ -1342,7 +1404,7 @@ function openEditForm(card, g) {
  const row = el("div", "form-actions");
  row.append(save, smallButton("Cancel", () => form.remove(), "button small quiet"));
  const g2 = el("div", "grid2"); g2.append(field("Group size (incl. you)", size), field("Ride back around (empty = none)", ret));
- form.append(field("Leaving", time), g2, field("Pickup point", pickup), row, st);
+ form.append(field("Leaving", time), g2, field("Meeting point", pickup), row, st);
  form.addEventListener("submit", e => {
   e.preventDefault();
   const body = {};
@@ -1357,7 +1419,10 @@ function openEditForm(card, g) {
    if (n < (g.memberCount || 0)) { say(st, `There are already ${g.memberCount} people — size can't be smaller.`, "error"); size.focus(); return; }
    body.preferredGroupSize = n;
   }
-  if (pickup.value.trim() !== (g.pickupPoint || "")) body.pickupPoint = pickup.value.trim();
+  if (pickup.value.trim() !== (g.pickupPoint || "")) {
+   if (!pickup.value.trim()) { say(st, "A ride needs a meeting point. Change it, e.g. to Main Gate, but don't leave it empty.", "error"); pickup.focus(); return; }
+   body.pickupPoint = pickup.value.trim();
+  }
   if (ret.value !== (g.returnBy ? String(g.returnBy).slice(0, 5) : "")) body.returnBy = ret.value;
   if (Object.keys(body).length === 0) { say(st, "Nothing changed.", "info"); return; }
   withBusy(save, "Saving…", async () => {
@@ -1418,7 +1483,7 @@ document.addEventListener("focusout", () => {
  if (saved && typeof saved === "object") {
   board.area = typeof saved.area === "string" && saved.area ? saved.area : null;
   board.day = ["today", "tomorrow", "any"].includes(saved.day) || isIsoDate(saved.day) ? saved.day : "any";
-  board.time = TIME_RANGES[saved.time] || saved.time === "around" ? saved.time : "any";
+  board.time = ["any", "tonight", "around"].includes(saved.time) ? saved.time : "any"; // older parts of the day → any time
   board.around = typeof saved.around === "string" && saved.around.length === 5 ? nearestSlot(saved.around) : "19:00";
   board.flex = [30, 60, 120].includes(saved.flex) ? saved.flex : 60;
   const r = saved.restaurant;

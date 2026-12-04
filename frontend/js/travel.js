@@ -709,7 +709,7 @@ function renderTravel(box, r, req, options, mine) {
  const top = el("header", "way-top");
  const title = el("div", "way-title");
  title.append(el("h3", null, target.name.replace(/, .*$/, "")),
-  el("p", "way-sub", `${relativeLabel(r.departureDateTime || req.departureDateTime)}${req.flexMinutes ? ` · give or take ${flexWords(req.flexMinutes)}` : ""} · from ${req.origin}`));
+  el("p", "way-sub", `${relativeLabel(r.departureDateTime || req.departureDateTime)}${req.flexMinutes ? ` · ± ${flexWords(req.flexMinutes)}` : ""} · from ${req.origin}`));
  top.append(title);
  card.append(top);
 

@@ -7,7 +7,7 @@
  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261204-27">
+ <link rel="stylesheet" href="css/studio.css?v=20261204-30">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -110,14 +110,23 @@
       <button id="start-ride-btn" class="button" type="button">Start a ride</button>
      </div>
      <form id="ride-filters" class="search-form ride-filters panel" autocomplete="off" aria-label="Filter rides">
-      <label>Area<input id="rf-area" list="area-list" maxlength="80" placeholder="Any area"></label>
+      <label>Area<input id="rf-area" list="area-list" maxlength="80" placeholder="Any area, e.g. SS2"></label>
       <label><span class="rf-label">Restaurant <span class="optional">(optional)</span></span><input id="rf-restaurant" list="rf-restaurant-list" maxlength="120" placeholder="e.g. JMT"></label>
-      <label><span class="rf-label">Pickup point <span class="optional">(optional)</span></span><input id="rf-pickup" list="pickup-list" maxlength="40" placeholder="e.g. KK12"></label>
-      <label>Day<select id="rf-day"><option value="any">Any day</option><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select></label>
-      <label>Time<select id="rf-time"><option value="any">Any time</option><option value="morning">Morning (before 11 am)</option><option value="lunch">Lunch (11 am – 3 pm)</option><option value="afternoon">Afternoon (3 – 6 pm)</option><option value="evening">Evening (6 – 9 pm)</option><option value="late">Late night (after 9 pm)</option><option value="around">Pick a time…</option></select></label>
-      <div id="rf-around" class="rf-around" hidden>
-       <label>Around<select id="rf-around-time"></select></label>
-       <label>Leaving between<select id="rf-flex"><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+      <label><span class="rf-label">Your pickup <span class="optional">(optional)</span></span><input id="rf-pickup" list="pickup-list" maxlength="40" placeholder="e.g. KK5"></label>
+      <div class="rf-when" role="group" aria-labelledby="rf-when-label">
+       <span id="rf-when-label" class="rf-when-label">Leaving</span>
+       <div id="rf-when-chips" class="chips" role="radiogroup" aria-label="When">
+        <button type="button" class="chip" data-when="any" role="radio" aria-checked="true">Any time</button>
+        <button type="button" class="chip" data-when="today" role="radio" aria-checked="false">Today</button>
+        <button type="button" class="chip" data-when="tonight" role="radio" aria-checked="false">Tonight</button>
+        <button type="button" class="chip" data-when="tomorrow" role="radio" aria-checked="false">Tomorrow</button>
+        <button type="button" class="chip" data-when="pick" role="radio" aria-checked="false">Pick a time…</button>
+       </div>
+       <div id="rf-around" class="rf-around" hidden>
+        <label>Day<select id="rf-day"></select></label>
+        <label>Around<select id="rf-around-time"></select></label>
+        <label>Leaving between<select id="rf-flex"><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option></select></label>
+       </div>
       </div>
       <div class="ride-filters-actions"><button id="rf-clear" class="button small outline" type="button" hidden>Clear filters</button></div>
       <datalist id="rf-restaurant-list"></datalist>
@@ -468,13 +477,18 @@
      <label for="ride-destination">Where to?
       <input id="ride-destination" class="dest-input" list="area-list" required minlength="2" maxlength="80" autocomplete="off" placeholder="SS2, Mid Valley, Bangsar…">
      </label>
-     <input id="ride-restaurant-id" type="hidden">
-     <p id="ride-dropoff-note" class="hint ride-dropoff-note" hidden></p>
 
-     <label for="ride-pickup">Pickup point
-      <input id="ride-pickup" list="pickup-list" maxlength="40" autocomplete="off" placeholder="e.g. KK8, Main Gate" aria-describedby="ride-pickup-hint">
+     <label for="ride-restaurant"><span>Restaurant <span class="optional">(optional)</span></span>
+      <input id="ride-restaurant" list="ride-restaurant-list" maxlength="120" autocomplete="off" placeholder="e.g. JMT" aria-describedby="ride-dropoff-note">
+      <datalist id="ride-restaurant-list"></datalist>
      </label>
-     <p id="ride-pickup-hint" class="field-hint">Where everyone meets on campus. Filled in from your residence in Settings, so change it if you're meeting somewhere else.</p>
+     <input id="ride-restaurant-id" type="hidden">
+     <p id="ride-dropoff-note" class="field-hint ride-dropoff-note">Pick one to be matched with rides going within about a 300 m walk of it.</p>
+
+     <label for="ride-pickup">Meeting point
+      <input id="ride-pickup" list="pickup-list" required maxlength="40" autocomplete="off" placeholder="e.g. KK8, Main Gate" aria-describedby="ride-pickup-hint">
+     </label>
+     <p id="ride-pickup-hint" class="field-hint">Where the Grab picks everyone up. Riders from other colleges come here, or agree a new spot in the chat.</p>
 
      <div class="time-block" role="group" aria-labelledby="ride-time-label">
       <span id="ride-time-label" class="field-label">Leaving</span>
@@ -713,10 +727,10 @@
  <script src="js/core.js?v=20261204-2" defer></script>
  <script src="js/shell.js?v=20261203-7" defer></script>
  <script src="js/auth.js?v=20261203-3" defer></script>
- <script src="js/carpool.js?v=20261204-9" defer></script>
+ <script src="js/carpool.js?v=20261204-15" defer></script>
  <script src="js/chat.js?v=20261204-1" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
- <script src="js/travel.js?v=20261204-11" defer></script>
+ <script src="js/travel.js?v=20261204-12" defer></script>
  <script src="js/plan.js?v=20261204-3" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261203-7" defer></script>

@@ -39,7 +39,7 @@ class CarpoolApiTest {
   return token==null ? b : b.header("Authorization", token);
  }
  private String createBody(String area, String when, int size) {
-  return "{\"destinationArea\":\""+area+"\",\"departureDateTime\":\""+when+"\",\"preferredGroupSize\":"+size+"}";
+  return "{\"destinationArea\":\""+area+"\",\"departureDateTime\":\""+when+"\",\"pickupPoint\":\"KK12\",\"preferredGroupSize\":"+size+"}";
  }
 
  @Test void fullFlowCreateMatchJoinChatLeave() throws Exception {
@@ -84,7 +84,7 @@ class CarpoolApiTest {
   String a = login("26020001");
   mvc.perform(json(post("/api/carpools"), null, createBody("Bangsar", at(3,12), 4)))
    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("AUTH_REQUIRED"));
-  mvc.perform(json(post("/api/carpools"), a, "{\"userId\":\"26020002\",\"destinationArea\":\"Bangsar\",\"departureDateTime\":\""+at(3,12)+"\",\"preferredGroupSize\":4}"))
+  mvc.perform(json(post("/api/carpools"), a, "{\"userId\":\"26020002\",\"destinationArea\":\"Bangsar\",\"departureDateTime\":\""+at(3,12)+"\",\"pickupPoint\":\"KK12\",\"preferredGroupSize\":4}"))
    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_YOU"));
   mvc.perform(get("/api/carpools/groups").param("userId","26020002").header("Authorization", a))
    .andExpect(status().isForbidden());
@@ -114,7 +114,7 @@ class CarpoolApiTest {
    .andExpect(status().isConflict())
    .andExpect(jsonPath("$.code").value("MATCHES_EXIST"))
    .andExpect(jsonPath("$.matches.length()").value(1));
-  mvc.perform(json(post("/api/carpools"), b, "{\"destinationArea\":\"TTDI\",\"departureDateTime\":\""+when+"\",\"preferredGroupSize\":4,\"force\":true}"))
+  mvc.perform(json(post("/api/carpools"), b, "{\"destinationArea\":\"TTDI\",\"departureDateTime\":\""+when+"\",\"preferredGroupSize\":4,\"pickupPoint\":\"KK12\",\"force\":true}"))
    .andExpect(status().isCreated());
  }
 
@@ -182,6 +182,22 @@ class CarpoolApiTest {
    org.junit.jupiter.api.Assertions.assertFalse(b.contains("creatorId"), b);
    org.junit.jupiter.api.Assertions.assertFalse(b.contains("26070001"), "the creator's student ID must not appear: "+b);
   }
+ }
+
+ /** Every new ride names one meeting point (where the Grab picks everyone up); an edit can move it, not remove it. */
+ @Test void meetingPointIsRequired() throws Exception {
+  String a = login("26090001");
+  String when = at(4,15);
+  mvc.perform(json(post("/api/carpools"), a, "{\"destinationArea\":\"Bangsar\",\"departureDateTime\":\""+when+"\",\"preferredGroupSize\":4}"))
+   .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("meeting point")));
+  mvc.perform(json(post("/api/carpools"), a, "{\"destinationArea\":\"Bangsar\",\"departureDateTime\":\""+when+"\",\"preferredGroupSize\":4,\"pickupPoint\":\"  \"}"))
+   .andExpect(status().isBadRequest());
+  String gid = JsonPath.read(mvc.perform(json(post("/api/carpools"), a, createBody("Bangsar", when, 4)))
+   .andExpect(status().isCreated()).andExpect(jsonPath("$.pickupPoint").value("KK12"))
+   .andReturn().getResponse().getContentAsString(), "$.groupId");
+  mvc.perform(json(patch("/api/carpools/"+gid), a, "{\"pickupPoint\":\"\"}")).andExpect(status().isBadRequest());
+  mvc.perform(json(patch("/api/carpools/"+gid), a, "{\"pickupPoint\":\"kk8\"}"))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.pickupPoint").value("KK8"));
  }
 
  /** #49/#97 error bodies are written by our JsonText: exact shape, nulls omitted, matches[] complete. */

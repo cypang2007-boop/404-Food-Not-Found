@@ -39,7 +39,7 @@ class RidesV3ApiTest {
  }
  private String create(String token, String area, String when, int size) throws Exception {
   return JsonPath.read(mvc.perform(json(post("/api/carpools"), token,
-   "{\"destinationArea\":\""+area+"\",\"departureDateTime\":\""+when+"\",\"preferredGroupSize\":"+size+",\"force\":true}"))
+   "{\"destinationArea\":\""+area+"\",\"departureDateTime\":\""+when+"\",\"preferredGroupSize\":"+size+",\"pickupPoint\":\"KK12\",\"force\":true}"))
    .andExpect(status().isCreated())
    .andExpect(jsonPath("$.fareEstimate.label").value(containsString("(estimate)")))
    .andExpect(jsonPath("$.departureLabel").exists())

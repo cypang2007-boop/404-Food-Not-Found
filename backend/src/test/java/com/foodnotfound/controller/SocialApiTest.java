@@ -44,7 +44,7 @@ class SocialApiTest {
   String rider = login("26200001"), passenger = login("26200002");
   String when = at(4, 18);
   String created = mvc.perform(json(post("/api/carpools"), rider,
-    "{\"destinationArea\":\"TTDI\",\"departureDateTime\":\""+when+"\",\"preferredGroupSize\":4}"))
+    "{\"destinationArea\":\"TTDI\",\"departureDateTime\":\""+when+"\",\"pickupPoint\":\"KK12\",\"preferredGroupSize\":4}"))
    .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
   String groupId = JsonPath.read(created, "$.groupId");
   mvc.perform(json(post("/api/carpools/"+groupId+"/join"), passenger, "{}"))

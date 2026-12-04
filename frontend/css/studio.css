@@ -275,6 +275,10 @@ dialog.sheet,.sheet{border-radius:var(--r-sheet);box-shadow:var(--e3);border:1px
 .seat{border-color:var(--bronze-500)}
 .seat.taken{background:var(--bronze-500)}
 .tag-mine{background:var(--ink);color:var(--champagne)}
+/* "You're leaving from": the ride meets at your pickup, or somewhere you'd need to get to */
+.ride-meta .tag{align-self:center}
+.tag-pickup-same{background:var(--ok-soft);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}
+.tag-pickup-other{background:var(--warn-soft);color:var(--warn);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}
 .board-empty{position:relative;justify-items:start;padding:var(--g2);border:1px solid var(--line);border-radius:var(--r-card);box-shadow:var(--e1);
  background:radial-gradient(420px 200px at 100% 0%,color-mix(in srgb,var(--bronze-500) 14%,transparent),transparent 70%),var(--surface)}
 .board-empty::before{content:"";width:44px;height:44px;border-radius:14px;background:var(--bronze-100) center/24px no-repeat;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bronze-500) 25%,transparent);
@@ -914,16 +918,18 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 }
 .social-post-avatar .avatar,.social-highlight-avatar .avatar{color:#2A241E}
 
-/* ================= Rides: the same filter fields as Food ================= */
+/* ================= Rides: the same questions as Start a ride ================= */
 .ride-filters{margin-bottom:var(--s3)}
 @media (min-width:973px){.search-form.ride-filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:650px){.search-form.ride-filters{grid-template-columns:minmax(0,1fr)}}
 .search-form.ride-filters>label:nth-of-type(1)::before{--ico:var(--i-pin)}
 .search-form.ride-filters>label:nth-of-type(2)::before{--ico:var(--i-bowl)}
 .search-form.ride-filters>label:nth-of-type(3)::before{--ico:var(--i-target)}
-.search-form.ride-filters>label:nth-of-type(4)::before{--ico:var(--i-notebook)}
-.search-form.ride-filters>label:nth-of-type(5)::before{--ico:var(--i-clock)}
+.rf-when{grid-column:1/-1;display:grid;gap:8px;min-width:0}
+.rf-when-label::before{content:"";display:inline-block;width:13px;height:13px;margin-right:6px;background:var(--bronze-700);vertical-align:-.1em;
+ -webkit-mask:var(--i-clock) center/contain no-repeat;mask:var(--i-clock) center/contain no-repeat}
 .ride-filters>label{white-space:nowrap}
-.ride-filters .optional{font-size:var(--t-2xs);font-weight:400;color:var(--muted)}
+.ride-filters .optional,.ride-form .optional{font-size:var(--t-2xs);font-weight:400;color:var(--muted)}
 .ride-filters-actions{display:flex;align-items:end;min-height:44px}
 .ride-filters-actions:has(> [hidden]:only-child){display:none}
 
@@ -944,9 +950,11 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .ride-back-choice .chip{min-height:34px}
 .search-form.ride-filters>label>.rf-label{text-indent:19px}
 
-/* flexible day and time: "around" + "give or take" join the filter grid; Plan's three when-fields */
-.rf-around{display:contents}
+/* "Pick a time…": day, around, and the window it gives, under the chips; Plan's three when-fields */
+.rf-around{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
 .rf-around[hidden]{display:none}
+.rf-around>label{display:grid;gap:4px;white-space:nowrap}
+@media (max-width:650px){.rf-around{grid-template-columns:1fr 1fr}.rf-around>label:last-child{grid-column:1/-1}}
 .plan-form .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
 @media (max-width:540px){.plan-form .grid3{grid-template-columns:1fr 1fr}.plan-form .grid3>label:last-child{grid-column:1/-1}}
 

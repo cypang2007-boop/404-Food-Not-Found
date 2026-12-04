@@ -85,8 +85,11 @@ public class CarpoolConsoleApp {
   String departure = readLine();
   print("Total group size including you (2–8): ");
   int size = readInt(2,8);
-  print("Pickup point (optional, e.g. KK8 — Enter to skip): ");
-  String pickup = readLine();
+  String pickup = "";
+  while(pickup.isBlank()) { // one meeting point per ride: where the Grab picks everyone up
+   print("Meeting point (e.g. KK8 or Main Gate): ");
+   pickup = readLine();
+  }
   print("Back by (optional HH:mm — Enter to skip): ");
   String returnBy = readLine();
   CarpoolRequest r = new CarpoolRequest();

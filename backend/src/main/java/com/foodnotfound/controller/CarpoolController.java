@@ -61,7 +61,18 @@ public class CarpoolController {
   String me = auth.requireUser(authHeader);
   AuthManager.requireSameUser(me, body.getUserId());
   body.setUserId(me);
+  requireMeetingPoint(body.getPickupPoint());
   return view(carpoolManager.createGroup(body, Boolean.TRUE.equals(body.getForce())));
+ }
+
+ /**
+  * A new ride must say where the Grab picks everyone up, e.g. KK8 (one meeting point per ride; riders from
+  * other colleges come to it or agree a new one in chat). Older rides without one still load and show "not set".
+  * Precondition: none. Postcondition: returns normally only when the text is not blank.
+  */
+ private static void requireMeetingPoint(String pickupPoint) {
+  if(pickupPoint==null || pickupPoint.isBlank())
+   throw new IllegalArgumentException("Pick a meeting point, e.g. KK8 or Main Gate: it's where the Grab picks everyone up");
  }
 
  @GetMapping("/groups")
@@ -106,6 +117,7 @@ public class CarpoolController {
  public GroupView edit(@RequestHeader(value="Authorization", required=false) String authHeader, @PathVariable String id,
                        @RequestBody GroupEditBody body) {
   String me = actor(authHeader, body.getUserId());
+  if(body.getPickupPoint()!=null) requireMeetingPoint(body.getPickupPoint()); // change it, but never remove it
   return view(carpoolManager.edit(id, me, body.getDepartureDateTime(), body.getPreferredGroupSize(),
    body.getPickupPoint(), body.getReturnBy()));
  }

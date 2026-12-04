@@ -87,10 +87,9 @@ async function fetchMyProfile() {
   try {
    const s = await api("/auth/settings", {}) || {};
    const file = (s.settings || {}).avatar || "";
-   const m = file.match(/^(\d{8})\.(jpg|png|webp|gif)$/);
-   if (m && m[1] === me.studentId) {
+   if (isAvatarFileOf(me.studentId, file)) {
     const img = document.createElement("img");
-    img.src = API + "/avatars/" + file + "?v=" + Date.now(); img.alt = ""; img.className = "avatar-img";
+    img.src = API + "/avatars/" + encodeURIComponent(file) + "?v=" + Date.now(); img.alt = ""; img.className = "avatar-img";
     const holder = $("me-avatar");
     holder.replaceChildren(img); holder.style.background = "none";
     placed = true;
@@ -186,7 +185,7 @@ function paintProfileAvatar(avatar, id, profile) {
   ? (words[0][0] + words[1][0]).toUpperCase()
   : words[0] ? words[0].slice(0, 2).toUpperCase() : initialsFor(id);
  const candidate = typeof profile.avatarFile === "string" ? profile.avatarFile : "";
- const safeFile = /^\d{8}\.(jpg|png|webp|gif)$/.test(candidate) && candidate.startsWith(id + ".");
+ const safeFile = isAvatarFileOf(id, candidate);
  avatar.replaceChildren();
  if (safeFile) {
   const img = el("img", "avatar-img");

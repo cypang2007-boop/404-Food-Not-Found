@@ -329,7 +329,7 @@ async function warmDisplayNameCache(ids, force) {
   profileRequests[id] = api("/auth/profile-public?studentId=" + encodeURIComponent(id)).then(p => {
    const data = p && typeof p === "object" ? p : {};
    const candidate = typeof data.avatarFile === "string" ? data.avatarFile : "";
-   const avatarFile = new RegExp("^" + id + "\\.(jpg|png|webp|gif)$").test(candidate) ? candidate : "";
+   const avatarFile = isAvatarFileOf(id, candidate) ? candidate : "";
    displayNameCache[id] = {
     displayName: typeof data.displayName === "string" && data.displayName.trim() ? data.displayName.trim() : "UM student",
     avatarFile,

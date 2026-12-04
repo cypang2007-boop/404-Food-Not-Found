@@ -189,7 +189,7 @@ function socialCard(profile, kind) {
 
 function paintSocialAvatar(avatar, id, avatarFile, name) {
   if (!avatar) return;
-  const safeFile = typeof avatarFile === "string" && new RegExp("^" + id + "\\.(jpg|png|webp|gif)$").test(avatarFile);
+  const safeFile = isAvatarFileOf(id, avatarFile);
   const words = String(name || "").trim().split(/\s+/).filter(Boolean);
   const fallback = words.length > 1 ? (words[0][0] + words[1][0]).toUpperCase()
     : words[0] ? words[0].slice(0, 2).toUpperCase() : initialsFor(id);

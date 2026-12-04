@@ -30,6 +30,10 @@ function getAuth() {
  return a && /^\d{8}$/.test(a.studentId || "") && typeof a.token === "string" && a.token ? a : null;
 }
 function currentUser() { const a = getAuth(); return a ? a.studentId : null; }
+// an avatar file of this student: "<id>-<16 hex>.<ext>" (unguessable, AvatarController) or the old "<id>.<ext>"
+function isAvatarFileOf(id, name) {
+ return typeof name === "string" && /^\d{8}$/.test(String(id)) && new RegExp("^" + id + "(?:-[0-9a-f]{16})?\\.(?:jpg|png|webp|gif)$").test(name);
+}
 function setAuth(studentId, token) {
  sessionStorage.setItem(AUTH_KEY, JSON.stringify({ studentId, token }));
  document.dispatchEvent(new CustomEvent("fnf:auth", { detail: { studentId, reason: null } }));

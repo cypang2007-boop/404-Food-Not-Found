@@ -174,7 +174,7 @@ $("st-avatar-file").addEventListener("change", async e => {
     form.append("file", file);
     const r = await api("/auth/avatar", { method: "POST", body: form });
     const savedAvatar = r && r.avatar;
-    if (typeof savedAvatar !== "string" || !new RegExp("^" + currentUser() + "\\.(jpg|png|webp|gif)$").test(savedAvatar)) {
+    if (!isAvatarFileOf(currentUser(), savedAvatar)) {
       throw new Error("The server did not return a valid avatar filename.");
     }
     avatarFileName = savedAvatar;
@@ -194,11 +194,10 @@ async function loadAvatarPreview() {
   try {
     const s = await api("/auth/settings", {}) || {};
     const file = (s.settings || {}).avatar || "";
-    const m = file.match(/^(\d{8})\.(jpg|png|webp|gif)$/);
     const holder = $("st-avatar-img");
-    if (m) {
+    if (isAvatarFileOf(currentUser(), file)) {
       const img = document.createElement("img");
-      img.src = API + "/avatars/" + file + "?v=" + Date.now(); img.alt = ""; img.className = "avatar-img";
+      img.src = API + "/avatars/" + encodeURIComponent(file) + "?v=" + Date.now(); img.alt = ""; img.className = "avatar-img";
       holder.replaceChildren(img);
     } else { holder.textContent = (s.settings || {}).avatar || ""; }
   } catch (err) { /* ignore */ }

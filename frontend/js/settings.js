@@ -138,7 +138,7 @@ $("changepin-form").addEventListener("submit", async e => {
   const st = $("changepin-status");
   const oldPin = digitsOnly($("cp-old").value), newPin = digitsOnly($("cp-new").value), again = digitsOnly($("cp-new2").value);
   // say which box is wrong before asking the server (helpers from auth.js)
-  const oldErr = pinProblem(oldPin, "your current PIN"), newErr = pinProblem(newPin, "a new PIN");
+  const oldErr = pinProblem(oldPin, "your current PIN"), newErr = newPinProblem(newPin, currentUser());
   if (oldErr) { authProblem(st, $("cp-old"), oldErr); return; }
   if (newErr) { authProblem(st, $("cp-new"), newErr); return; }
   if (newPin === oldPin) { authProblem(st, $("cp-new"), "Your new PIN is the same as your current one. Pick a different 6 digits."); return; }

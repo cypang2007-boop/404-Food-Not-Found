@@ -64,11 +64,19 @@ class AuthApiTest {
  }
  private static String wrong(String code) { return code.equals("000000") ? "111111" : "000000"; }
 
+ @Test void weakPinIsA400WithTheReason() throws Exception {
+  requestCode("26005291", "register").andExpect(status().isOk());
+  String code = mailer.lastCodeFor("26005291@siswa.um.edu.my");
+  register("26005291", code, "111111").andExpect(status().isBadRequest())
+   .andExpect(jsonPath("$.code").value("WEAK_PIN")).andExpect(jsonPath("$.error", containsString("same")));
+  register("26005291", code, "482916").andExpect(status().isOk());
+ }
+
  @Test void unknownIdIsNotAutoRegistered() throws Exception {
-  login("26009001", "123456").andExpect(status().isNotFound())
+  login("26009001", "482916").andExpect(status().isNotFound())
    .andExpect(jsonPath("$.code").value("NOT_REGISTERED"))
    .andExpect(jsonPath("$.error", containsString("siswamail")));
-  login("26009001", "123456").andExpect(status().isNotFound()); // still not registered
+  login("26009001", "482916").andExpect(status().isNotFound()); // still not registered
  }
 
  @Test void requestCodeEmailsSiswamailAndNeverReturnsTheCode() throws Exception {
@@ -105,12 +113,12 @@ class AuthApiTest {
   requestCode("26005282", "register").andExpect(status().isOk());
   String code = mailer.lastCodeFor("26005282@siswa.um.edu.my");
   for(int i=0;i<4;i++)
-   register("26005282", wrong(code), "123456").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("WRONG_CODE"))
+   register("26005282", wrong(code), "482916").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("WRONG_CODE"))
     .andExpect(jsonPath("$.error", containsString((4-i)+" tr")));
-  register("26005282", wrong(code), "123456").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error", containsString("last try")));
-  register("26005282", code, "123456").andExpect(status().isGone()).andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
-  login("26005282", "123456").andExpect(status().isNotFound());
-  register("26005282", "12345", "123456").andExpect(status().isBadRequest()); // format checked before the code
+  register("26005282", wrong(code), "482916").andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error", containsString("last try")));
+  register("26005282", code, "482916").andExpect(status().isGone()).andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
+  login("26005282", "482916").andExpect(status().isNotFound());
+  register("26005282", "12345", "482916").andExpect(status().isBadRequest()); // format checked before the code
  }
 
  @Test void expiredCodeAndCooldownAndHourlyLimit() throws Exception {
@@ -119,7 +127,7 @@ class AuthApiTest {
   requestCode("26005283", "register").andExpect(status().isTooManyRequests())
    .andExpect(jsonPath("$.code").value("CODE_COOLDOWN")).andExpect(jsonPath("$.error", matchesPattern(".*wait \\d+ s.*")));
   TimeUtil.shiftMinutes(11);
-  register("26005283", first, "123456").andExpect(status().isGone()).andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
+  register("26005283", first, "482916").andExpect(status().isGone()).andExpect(jsonPath("$.code").value("CODE_EXPIRED"));
   // a new code replaces the old one; 5 per hour max
   for(int i=0;i<4;i++) { TimeUtil.shiftMinutes(12+i*2); requestCode("26005283", "register").andExpect(status().isOk()); }
   TimeUtil.shiftMinutes(22);
@@ -127,7 +135,7 @@ class AuthApiTest {
   TimeUtil.shiftMinutes(11+61);
   requestCode("26005283", "register").andExpect(status().isOk());
   String latest = mailer.lastCodeFor("26005283@siswa.um.edu.my");
-  register("26005283", latest, "123456").andExpect(status().isOk());
+  register("26005283", latest, "482916").andExpect(status().isOk());
  }
 
  /** Each wrong PIN says how many tries are left; the 5th starts the pause and says how long. */

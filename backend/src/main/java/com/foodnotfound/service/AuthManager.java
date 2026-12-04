@@ -197,7 +197,7 @@ public class AuthManager {
  public synchronized LoginResult register(String studentId, String code, String pin, String displayName) {
   String id = checkId(studentId);
   String c = checkCode(code);
-  String p = checkPin(pin);
+  String p = checkNewPin(pin, id);
   if(findUser(id)>=0) throw new ConflictException("ALREADY_REGISTERED", "This student ID already has an account — sign in with your PIN instead");
   if(userCount>=MAX_USERS) throw new ConflictException("STORAGE_FULL", "Sign-up is full right now — please try again later");
   LocalDateTime now = TimeUtil.now();
@@ -230,7 +230,7 @@ public class AuthManager {
  /** Change the PIN with the OLD pin (voluntary change — no email code needed; forgot-PIN still uses email). */
  public synchronized void changePin(String authorizationHeader, String oldPin, String newPin) {
   String user = requireUser(authorizationHeader);
-  String op = checkPin(oldPin), np = checkPin(newPin);
+  String op = checkPin(oldPin), np = checkNewPin(newPin, user);
   int u = findUser(user);
   if(u<0) throw new AuthException("Please sign in again");
   LocalDateTime now = TimeUtil.now();
@@ -317,7 +317,7 @@ public class AuthManager {
  public synchronized LoginResult resetPin(String studentId, String code, String pin) {
   String id = checkId(studentId);
   String c = checkCode(code);
-  String p = checkPin(pin);
+  String p = checkNewPin(pin, id);
   int u = findUser(id);
   if(u<0) throw new NotFoundException("NOT_REGISTERED", "No account for this student ID yet — create one instead");
   LocalDateTime now = TimeUtil.now();
@@ -485,6 +485,43 @@ public class AuthManager {
   if(!p.matches("^\\d{6}$")) throw new IllegalArgumentException("PIN must be 6 digits");
   return p;
  }
+ /** Common PINs that are not caught by the pattern rules below. */
+ private static final String[] COMMON_PINS = {"112233", "123321", "147258", "159753", "147369", "102030", "121314"};
+
+ /**
+  * A PIN being SET (sign-up, Forgot PIN, Change PIN): 6 digits and not easy to guess.
+  * Sign-in still accepts an older weak PIN, so nobody is locked out by this rule.
+  * Precondition: studentId is the 8-digit ID the PIN is for. Postcondition: returns the trimmed PIN or throws WEAK_PIN (400).
+  */
+ static String checkNewPin(String pin, String studentId) {
+  String p = checkPin(pin);
+  String why = weakPinReason(p, studentId);
+  if(why!=null) throw new CarpoolException("WEAK_PIN", why+". Pick 6 digits that don't follow a pattern");
+  return p;
+ }
+
+ /** Why a 6-digit PIN is easy to guess, or null when it's fine. */
+ static String weakPinReason(String p, String studentId) {
+  boolean same = true, up = true, down = true;
+  for(int i=1;i<p.length();i++) {
+   int step = p.charAt(i)-p.charAt(i-1);
+   if(step!=0) same = false;
+   if(step!=1) up = false;
+   if(step!=-1) down = false;
+  }
+  if(same) return "All 6 digits are the same, so it's one of the first PINs people try";
+  if(up || down) return "Those digits count straight "+(up ? "up" : "down")+", so it's one of the first PINs people try";
+  if(p.substring(0,2).equals(p.substring(2,4)) && p.substring(2,4).equals(p.substring(4)))
+   return "It repeats "+p.substring(0,2)+" three times, which is easy to guess";
+  if(p.substring(0,3).equals(p.substring(3)))
+   return "It repeats "+p.substring(0,3)+" twice, which is easy to guess";
+  if(studentId!=null && studentId.contains(p))
+   return "It's part of your student ID, and other people can know your ID";
+  for(int i=0;i<COMMON_PINS.length;i++)
+   if(COMMON_PINS[i].equals(p)) return "It's one of the most common PINs";
+  return null;
+ }
+
  private static String checkCode(String code) {
   String c = code==null ? "" : code.trim();
   if(!c.matches("^\\d{6}$")) throw new IllegalArgumentException("The code is the 6 digits from the email");

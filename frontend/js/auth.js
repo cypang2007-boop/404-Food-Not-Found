@@ -41,6 +41,27 @@ function pinProblem(pin, what) {
  if (pin.length !== 6) return `That's ${pin.length} digit${pin.length === 1 ? "" : "s"}. A PIN has 6.`;
  return null;
 }
+// same rules as AuthManager.weakPinReason on the server: only for a PIN being SET, never at sign-in
+const COMMON_PINS = ["112233", "123321", "147258", "159753", "147369", "102030", "121314"];
+function newPinProblem(pin, studentId) {
+ const basic = pinProblem(pin, "a new PIN");
+ if (basic) return basic;
+ let same = true, up = true, down = true;
+ for (let i = 1; i < pin.length; i++) {
+  const step = pin.charCodeAt(i) - pin.charCodeAt(i - 1);
+  if (step !== 0) same = false;
+  if (step !== 1) up = false;
+  if (step !== -1) down = false;
+ }
+ const tail = " Pick 6 digits that don't follow a pattern.";
+ if (same) return "All 6 digits are the same, so it's one of the first PINs people try." + tail;
+ if (up || down) return `Those digits count straight ${up ? "up" : "down"}, so it's one of the first PINs people try.` + tail;
+ if (pin.slice(0, 2) === pin.slice(2, 4) && pin.slice(2, 4) === pin.slice(4)) return `It repeats ${pin.slice(0, 2)} three times, which is easy to guess.` + tail;
+ if (pin.slice(0, 3) === pin.slice(3)) return `It repeats ${pin.slice(0, 3)} twice, which is easy to guess.` + tail;
+ if (studentId && studentId.includes(pin)) return "It's part of your student ID, and other people can know your ID." + tail;
+ if (COMMON_PINS.includes(pin)) return "It's one of the most common PINs." + tail;
+ return null;
+}
 function codeProblem(code) {
  if (!code) return "Type the 6-digit code from the email.";
  if (/\D/.test(code)) return "The code is numbers only: the 6 digits in the email.";
@@ -282,7 +303,7 @@ $("code-form").addEventListener("submit", e => {
  const studentId = digitsOnly($("code-id").value);
  const code = digitsOnly($("code-input").value);
  const pin = digitsOnly($("code-pin").value), pin2 = digitsOnly($("code-pin2").value);
- const idErr = idProblem(studentId), codeErr = codeProblem(code), pinErr = pinProblem(pin, "a new PIN");
+ const idErr = idProblem(studentId), codeErr = codeProblem(code), pinErr = newPinProblem(pin, studentId);
  if (idErr) { authProblem(statusNode, $("code-id"), idErr); return; }
  if (codeErr) { authProblem(statusNode, $("code-input"), codeErr); return; }
  $("code-input").value = code;

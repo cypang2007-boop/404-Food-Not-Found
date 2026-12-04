@@ -9,7 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /** #18 test helper: sign in with PIN 123456, creating the account first through the emailed code when needed. */
 final class TestAuth {
  private TestAuth() {}
- static final String PIN = "123456";
+ static final String PIN = "482916";
 
  /** "Bearer <token>" for this student. */
  static String signIn(MockMvc mvc, CapturingMailer mailer, String id) throws Exception {

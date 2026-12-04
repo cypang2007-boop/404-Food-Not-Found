@@ -199,7 +199,8 @@ public class InterpretationService {
    catch(RuntimeException e) { return new OutingPlanResult(false, null, null, true, AIServiceException.studentReason(e)+". The checked details below are complete."); }
    node = parseJson(stripCodeFence(raw));
    if(node==null) { problem = "the answer was not the JSON object asked for"; continue; }
-   narrative = textOf(node,"narrative");
+   narrative = waysOf(node); // one row per way, built by Java (the AI often ignores "own line")
+   if(narrative==null) narrative = textOf(node,"narrative");
    if(narrative==null || narrative.isBlank() || narrative.length()>1500) { problem = "the narrative was empty or longer than 1500 characters"; continue; }
    // #9 the same grounding gate as the chat (drivers/booking, RM amounts, groups), then the transport gate
    problem = com.foodnotfound.service.assistant.ReplyComposer.gate(narrative, data, null, false);
@@ -282,8 +283,8 @@ public class InterpretationService {
   {"spam","harassment","hate-speech","abuse","personal-info-exposure","off-topic","otherwise-inappropriate"};
 
  private static String PLANNER_PROMPT = """
-  Present this dining-trip plan understandably in 3–6 sentences for a university student.
-  Put each way of getting there (a ride in this app, bus or train, driving) on its own line.
+  Present this dining-trip plan for a university student in short, plain sentences.
+  Write each way of getting there in its own field, at most 2 short sentences (about 30 words) each.
   You are presenting VERIFIED data provided to you; you must not invent restaurants, times,
   routes, or availability, and you must never claim a ride, a route, or a return trip is
   confirmed — joining a carpool group always requires the student's own confirmation.
@@ -296,10 +297,12 @@ public class InterpretationService {
     only as backups for sharing.
   - Do not invent transfers, platforms, exits or walking directions.
   Answer with ONLY a JSON object:
-  {"narrative": string, "unresolved": [string]}
-  - narrative: the readable plan.
-  - unresolved: short items still needing the student's attention (e.g. pickup point,
-    return confirmation, group join decision). Empty array if none.""";
+  {"ride": string, "transit": string, "drive": string, "unresolved": [string]}
+  - ride: a ride in this app (an open group, or that none is open yet; SAPU/Drive2U/Grab backups here).
+  - transit: the best bus or train way, with its time and fare.
+  - drive: driving, cycling or a solo Grab. Use "" for a way with no verified facts.
+  - unresolved: at most 3 items still for the student to do, each under 12 words, speaking to
+    "you" (e.g. "Join or start a ride", "Last train back is about 11:55 pm"). Empty array if none.""";
 
  private FoodDiscoveryResult foodFallback(String message) {
   return new FoodDiscoveryResult(false, null, null, true, message);
@@ -313,6 +316,17 @@ public class InterpretationService {
 
  /** #97 our own parser; null when the AI's text isn't valid JSON (→ manual fallback). */
  private static JsonText.Value parseJson(String s) { return JsonText.parseObjectLenient(s); } // tolerates prose around the JSON
+
+ /** "ride" / "transit" / "drive" fields → "Ride: …\nBy bus or train: …\nDriving: …" (null when none given). */
+ private static String waysOf(JsonText.Value node) {
+  String[][] ways = {{"ride", "Ride: "}, {"transit", "By bus or train: "}, {"drive", "Driving: "}};
+  StringBuilder b = new StringBuilder();
+  for(String[] w : ways) {
+   String t = textOf(node, w[0]);
+   if(t!=null) b.append(b.length()==0 ? "" : "\n").append(w[1]).append(t.replace('\n', ' '));
+  }
+  return b.length()==0 ? null : b.toString();
+ }
 
  private static String textOf(JsonText.Value node, String field) {
   JsonText.Value v = node.get(field);

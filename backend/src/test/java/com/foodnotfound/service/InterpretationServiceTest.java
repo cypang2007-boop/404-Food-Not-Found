@@ -81,6 +81,14 @@ class InterpretationServiceTest {
   assertEquals(1, r.unresolvedItems().length);
   assertTrue(r.narrative().contains("SS2"));
  }
+ @Test void outingPlanPutsEachWayOnItsOwnRow() {
+  InterpretationService.OutingPlanResult r = serviceReturning(
+   "{\"ride\":\"No ride to SS2 is open yet.\",\"transit\":\"Take the UM bus, then the train.\",\"drive\":\"\",\"unresolved\":[\"Join or start a ride\"]}")
+   .narrateOutingPlan("Rest A","SS2",FUTURE,null,"https://maps",null);
+  assertTrue(r.ok(), r.message());
+  assertEquals("Ride: No ride to SS2 is open yet.\nBy bus or train: Take the UM bus, then the train.", r.narrative(),
+   "Java builds the rows; an empty way is left out");
+ }
  @Test void outingPlanRejectsTooLongNarrative() {
   InterpretationService.OutingPlanResult r = serviceReturning(
    "{\"narrative\":\""+ "x".repeat(2000) +"\",\"unresolved\":[]}")

@@ -113,13 +113,13 @@ function renderPlan(r, req) {
 // line breaks is split before each way. The closing "estimates" line is shown smaller.
 function planLines(text) {
  const box = el("div", "plan-lines");
- const t = String(text).replace(/\s+(?=(?:By bus or train|By public transport|Driving|Times and fares)\b)/g, "\n");
+ const t = String(text).replace(/\s+(?=(?:Ride:|By bus or train:|By public transport:|Driving:|Times and fares\b))/g, "\n");
  t.split(/\n+/).map(s => s.trim()).filter(Boolean).forEach(line => {
   const note = /^Times and fares/.test(line);
-  const way = line.match(/^(By bus or train|By public transport|Driving):\s*/);
+  const way = line.match(/^(Ride|By bus or train|By public transport|Driving):\s*/);
   const ride = !way && !note && /\b(ride|rides|riding|join|carpool)\b/i.test(line);
   const row = el("p", "plan-line" + (note ? " is-note" : ""));
-  const label = way ? (way[1] === "Driving" ? "Drive" : "Bus & train") : ride ? "Ride" : "";
+  const label = way ? (way[1] === "Driving" ? "Drive" : way[1] === "Ride" ? "Ride" : "Bus & train") : ride ? "Ride" : "";
   if (label) row.append(el("strong", "plan-line-label", label));
   const rest = way ? line.slice(way[0].length) : line;
   row.append(document.createTextNode(rest.charAt(0).toUpperCase() + rest.slice(1)));

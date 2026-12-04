@@ -351,5 +351,54 @@ class TravelPlannerTest {
   assertNull(com.foodnotfound.api.RoadRouteService.parseForTest(null));
  }
 
+ @Test void busAndTrainOptionsReachTheFactsAndTheSummaryWithoutInventedSteps() {
+  TravelPlanner p = new TravelPlanner(new TransportationManager(new GtfsService()), gtfsLoaded(), new DropoffDirectory(restaurants.getAll()), FareEstimate.Rates.DEFAULT);
+  JourneyPlanner j = new JourneyPlanner();
+  j.load();
+  p.setJourneys(j);
+  Restaurant r = restaurants.find("R01262"); // Restoran Fatty Chong: no train station within a walk
+  TravelPlanner.TravelOptions o = p.plan(r, "PJS 1", r.getName(), LocalDateTime.of(2026, 12, 7, 7, 15));
+  assertEquals(0, o.transit().legs().length, "no invented 'UM bus, then walk' strip");
+  assertTrue(o.routes().options().length >= 2);
+  String facts = String.join("\n", o.facts());
+  assertTrue(facts.contains("Bus and train option 1 (Rapid KL timetable, not live)"), facts);
+  String summary = TravelPlanner.summary(o, null);
+  assertTrue(summary.contains("By bus or train:"), summary);
+  assertNull(TransportGate.check(summary, facts), "the summary only says what the facts say: " + summary);
+  assertNotNull(TransportGate.check("Take bus 999 to the restaurant.", facts), "an invented bus is caught");
+ }
+
+ @Test void anOptionWhoseRealWalkIsFarLongerThanTheMapLineIsDropped() {
+  // Seen on 4 Dec: OUG Parklane to Fatty Chong is 600 m in a straight line but 4.1 km on foot (round a highway)
+  TravelPlanner p = new TravelPlanner(new TransportationManager(new GtfsService()), gtfsLoaded(), new DropoffDirectory(restaurants.getAll()), FareEstimate.Rates.DEFAULT);
+  JourneyPlanner j = new JourneyPlanner();
+  j.load();
+  Restaurant r = restaurants.find("R01262");
+  JourneyPlanner.Result raw = j.plan(3.118731, 101.662779, "UM KL Gate", r.getLatitude(), r.getLongitude(), r.getName(), LocalDateTime.of(2026, 12, 7, 7, 15));
+  assertTrue(raw.options().length > 0);
+
+  p.setRoads(new FakeRoads() { // every footpath is 4.1 km
+   @Override public Route walk(double aLat, double aLon, double bLat, double bLon) { return new Route(4.1, 55, null, new double[]{aLat, bLat}, new double[]{aLon, bLon}); }
+  });
+  JourneyPlanner.Result tooFar = p.withFootpaths(raw);
+  assertEquals(0, tooFar.options().length, "never shown with a walk we did not promise");
+  assertTrue(tooFar.note().contains("Moovit"), tooFar.note());
+
+  p.setRoads(new FakeRoads() { // footpaths 1.3 times the straight line: kept, and the total is the sum of the steps as shown
+   @Override public Route walk(double aLat, double aLon, double bLat, double bLon) {
+    double km = JourneyPlanner.metres(aLat, aLon, bLat, bLon) * 1.3 / 1000;
+    return new Route(km, (int) Math.max(1, Math.round(km * 1000 / 75)), null, new double[]{aLat, bLat}, new double[]{aLon, bLon});
+   }
+  });
+  JourneyPlanner.Result real = p.withFootpaths(raw);
+  assertEquals(raw.options().length, real.options().length, "ordinary walks drop nothing");
+  for(JourneyPlanner.Option o : real.options()) {
+   int walk = 0;
+   for(JourneyPlanner.Leg l : o.legs()) if(l.mode().equals("WALK")) walk += l.walkMeters();
+   assertEquals(walk, o.walkMeters());
+   assertTrue(o.minutesLow() <= o.minutesTypical() && o.minutesTypical() <= o.minutesHigh());
+  }
+ }
+
  private static GtfsService gtfsLoaded() { GtfsService g = new GtfsService(); g.load(); return g; }
 }

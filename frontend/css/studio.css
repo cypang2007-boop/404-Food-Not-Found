@@ -1169,3 +1169,56 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
  .way-train-facts{grid-template-columns:minmax(0,1fr);gap:0}
  .way-train-facts dd{margin-bottom:6px}
 }
+
+/* Bus and train routes (JourneyPlanner): list of options, step-by-step timeline */
+.way-routeset{display:grid;gap:14px}
+.way-options{display:grid;gap:8px}
+.way-option{position:relative;display:grid;gap:6px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);text-align:left;cursor:pointer;color:var(--ink);min-height:56px}
+.way-option:hover{border-color:var(--line-strong)}
+.way-option[aria-pressed="true"]{border-color:color-mix(in srgb,#1A73E8 45%,var(--line));background:color-mix(in srgb,#1A73E8 6%,var(--surface));box-shadow:0 0 0 1px color-mix(in srgb,#1A73E8 35%,transparent)}
+.way-option .way-route-tag{justify-self:start}
+.way-opt-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.way-opt-chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;min-width:0}
+.way-opt-sep{color:var(--muted);font-size:var(--t-xs)}
+.way-opt-walk{display:inline-flex;align-items:center;gap:3px;font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.way-opt-line{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 5px;border-radius:7px;background:var(--ln,#256A3E);color:#fff;font-size:var(--t-xs);font-weight:750;letter-spacing:.01em}
+.way-opt-line[style*="#FFCD00"],.way-opt-line[style*="#84BD00"]{color:#1A1816}
+.way-opt-walk svg,.way-opt-line svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.way-opt-time{display:grid;justify-items:end;flex:none;font-variant-numeric:tabular-nums}
+.way-opt-time strong{font-size:var(--t-md);font-weight:750;color:var(--ok)}
+.way-opt-time span{font-size:var(--t-xs);color:var(--muted)}
+.way-opt-meta{font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+:root[data-theme="dark"] .way-opt-time strong{color:#7FD0A0}
+:root[data-theme="dark"] .way-option[aria-pressed="true"]{border-color:color-mix(in srgb,#8AB4F8 45%,var(--line));background:color-mix(in srgb,#8AB4F8 8%,var(--surface))}
+
+.way-steps-box{border:1px solid var(--line);border-radius:14px;padding:14px 14px 6px;background:var(--soft)}
+.way-timeline{list-style:none;margin:0;padding:0;display:grid}
+.way-tl{position:relative;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding-bottom:14px}
+.way-tl::after{content:"";position:absolute;left:13px;top:30px;bottom:2px;width:3px;border-radius:3px;background:var(--ln,#256A3E)}
+.way-tl-walk::after{background:repeating-linear-gradient(to bottom,var(--muted) 0 3px,transparent 3px 7px);width:2px;left:13.5px}
+.way-tl:last-child::after{display:none}
+.way-tl-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:var(--ln,#256A3E);color:#fff}
+.way-tl-walk .way-tl-icon{background:var(--surface);color:var(--ink-2);border:1px solid var(--line)}
+.way-tl-icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.way-tl-rail[style*="#FFCD00"] .way-tl-icon,.way-tl-rail[style*="#84BD00"] .way-tl-icon{color:#1A1816}
+.way-tl-body{display:grid;gap:2px;font-size:var(--t-sm);color:var(--ink-2);padding-top:4px;min-width:0}
+.way-tl-body strong{color:var(--ink);font-weight:750}
+.way-tl-when{color:var(--ink);font-weight:600}
+.way-tl-also{color:var(--ink-2)}
+.way-tl-small{font-size:var(--t-xs);color:var(--muted)}
+
+/* Map tools: full screen, fit the route, my location */
+.way-map-wrap{position:relative}
+.way-map-tools{position:absolute;top:10px;right:10px;z-index:500;display:grid;gap:6px}
+.way-map-tool{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);box-shadow:var(--e1,0 1px 3px rgba(0,0,0,.12));cursor:pointer}
+.way-map-tool:hover{background:var(--soft)}
+.way-map-tool:disabled{opacity:.55;cursor:progress}
+.way-map-tool svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.way-map-wrap.is-full{position:fixed;inset:0;z-index:1000;background:var(--paper)}
+.way-map-wrap.is-full .way-map{height:100%;border:0}
+body.way-map-open{overflow:hidden}
+@media(max-width:650px){
+ .way-opt-top{flex-direction:column;gap:6px}
+ .way-opt-time{justify-items:start;grid-auto-flow:column;gap:8px;align-items:baseline}
+ .way-map-tool{width:40px;height:40px}
+}

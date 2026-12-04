@@ -141,6 +141,13 @@ function routeLine(group, pts, color, opts) {
  return line.addTo(group);
 }
 
+/** The chosen bus/train option (index), or null when there are none. */
+function optionOf(travel, i) {
+ const opts = travel && travel.routes && travel.routes.options;
+ return opts && opts.length ? opts[Math.min(i || 0, opts.length - 1)] : null;
+}
+let lastBounds = null;
+
 /** Draws the route for one tab: drive (selected route blue, others grey), transit (bus · track · walk), carpool (car). */
 function showRoute(mode, selected) {
  if (!tripMap || !mapTravel) return;
@@ -170,6 +177,19 @@ function showRoute(mode, selected) {
   const best = latlngs(routes[pick].lats, routes[pick].lons);
   routeLine(routeLayer, best, mode === "carpool" ? "#A8834F" : ROUTE_BLUE, { weight: 6 });
   best.forEach(p => bounds.extend(p));
+ } else if (mode === "transit" && optionOf(travel, selected)) {
+  const o = optionOf(travel, selected);
+  o.legs.forEach((l, i) => {
+   const pts = latlngs(l.lats, l.lons);
+   if (l.mode === "WALK") routeLine(routeLayer, pts, isDark() ? "#E8E2D6" : "#3C4043", { dashed: true, weight: 5, tip: `Walk ${l.walkMeters} m` });
+   else {
+    routeLine(routeLayer, pts, l.color || BUS_GREEN, { weight: l.mode === "RAIL" ? 7 : 6, tip: `${l.mode === "RAIL" ? "" : "Bus "}${l.line}: ${l.fromName} to ${l.toName}` });
+    [[l.fromLat, l.fromLon, `Get on: ${l.fromName}`], [l.toLat, l.toLon, `Get off: ${l.toName}`]].forEach(([la, lo, label]) =>
+     L.circleMarker([la, lo], { radius: 6, color: "#fff", weight: 3, fillColor: l.color || BUS_GREEN, fillOpacity: 1 })
+      .bindTooltip(tipText(label), { direction: "top", offset: [0, -6] }).addTo(routeLayer));
+   }
+   pts.forEach(p => bounds.extend(p));
+  });
  } else if (mode === "transit" && t && t.paths && t.paths.length) {
   t.paths.forEach(path => {
    const pts = latlngs(path.lats, path.lons);
@@ -184,12 +204,74 @@ function showRoute(mode, selected) {
    tip: "Direction only; Moovit shows the real bus route" });
   mid.forEach(p => bounds.extend(p));
  }
- if (mode === "transit" && t && t.stationLat != null) {
+ if (mode === "transit" && t && t.stationLat != null && !optionOf(travel, selected)) {
   L.circleMarker([t.stationLat, t.stationLon], { radius: 7, color: "#fff", weight: 3, fillColor: t.lineColor || "#3F5D78", fillOpacity: 1 })
    .bindTooltip(tipText(`${t.stationName} · ${t.lineName}`), { direction: "top", offset: [0, -6] }).addTo(routeLayer);
   bounds.extend([t.stationLat, t.stationLon]);
  }
+ lastBounds = bounds;
  tripMap.fitBounds(bounds, { padding: [34, 34], maxZoom: 16 });
+}
+
+// ---------- map tools: full screen, fit the route, my location (kept in this browser only) ----------
+let meLayer = null;
+function mapTools(wrap) {
+ const bar = el("div", "way-map-tools");
+ const tool = (label, icon, onClick) => {
+  const b = el("button", "way-map-tool"); b.type = "button";
+  b.setAttribute("aria-label", label); b.title = label;
+  b.innerHTML = icon; // constant SVG markup only
+  b.addEventListener("click", onClick);
+  return b;
+ };
+ const full = tool("Full screen map", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>', () => toggleFull(wrap, full));
+ const fit = tool("Show the whole route", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="5"/></svg>',
+  () => { if (tripMap && lastBounds) tripMap.fitBounds(lastBounds, { padding: [34, 34], maxZoom: 16 }); });
+ const me = tool("Show my location", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>',
+  () => showMe(me));
+ bar.append(full, fit, me);
+ return bar;
+}
+
+function toggleFull(wrap, btn) {
+ const on = !wrap.classList.contains("is-full");
+ // An animated parent keeps a transform, which would trap position:fixed; so full screen lives on <body>
+ if (on) {
+  wrap._home = document.createComment("map");
+  wrap.replaceWith(wrap._home);
+  document.body.append(wrap);
+ } else if (wrap._home && wrap._home.parentNode) {
+  wrap._home.replaceWith(wrap);
+  wrap._home = null;
+ }
+ wrap.classList.toggle("is-full", on);
+ document.body.classList.toggle("way-map-open", on);
+ btn.setAttribute("aria-label", on ? "Close full screen map" : "Full screen map");
+ btn.title = btn.getAttribute("aria-label");
+ btn.setAttribute("aria-pressed", on ? "true" : "false");
+ setTimeout(() => { if (tripMap) { tripMap.invalidateSize(); if (lastBounds) tripMap.fitBounds(lastBounds, { padding: [34, 34], maxZoom: 16 }); } }, 80);
+ if (on) {
+  const esc = e => { if (e.key === "Escape") { document.removeEventListener("keydown", esc); if (wrap.classList.contains("is-full")) toggleFull(wrap, btn); } };
+  document.addEventListener("keydown", esc);
+ }
+}
+
+/** Asks for the location once, shows it with its accuracy; nothing is stored or sent to the server. */
+function showMe(btn) {
+ if (!tripMap || !navigator.geolocation) { if (typeof toast === "function") toast("This browser can't share its location."); return; }
+ btn.disabled = true;
+ navigator.geolocation.getCurrentPosition(pos => {
+  btn.disabled = false;
+  const p = [pos.coords.latitude, pos.coords.longitude];
+  if (meLayer) meLayer.remove();
+  meLayer = L.layerGroup().addTo(tripMap);
+  L.circle(p, { radius: Math.min(pos.coords.accuracy, 2000), color: ROUTE_BLUE, weight: 1, fillColor: ROUTE_BLUE, fillOpacity: .12, interactive: false }).addTo(meLayer);
+  L.circleMarker(p, { radius: 8, color: "#fff", weight: 3, fillColor: ROUTE_BLUE, fillOpacity: 1 }).bindTooltip(tipText("You are here (not saved)")).addTo(meLayer);
+  tripMap.setView(p, Math.max(tripMap.getZoom(), 15));
+ }, () => {
+  btn.disabled = false;
+  if (typeof toast === "function") toast("Location is off, so the map stays on the route.");
+ }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
 }
 
 // ---------- the three tabs ----------
@@ -249,9 +331,97 @@ function trainCard(tr) {
  return box;
 }
 
+/** Chips for one option: walk 220 m › 780 › Kelana Jaya Line › walk 70 m. */
+function optionChips(o) {
+ const row = el("span", "way-opt-chips");
+ o.legs.forEach((l, i) => {
+  if (i > 0) { const s = el("span", "way-opt-sep", "›"); s.setAttribute("aria-hidden", "true"); row.append(s); }
+  if (l.mode === "WALK") { const w = el("span", "way-opt-walk"); w.append(legIcon("walk"), document.createTextNode(`${l.walkMeters} m`)); row.append(w); return; }
+  const b = el("span", "way-opt-line" + (l.mode === "RAIL" ? " is-rail" : ""));
+  b.style.setProperty("--ln", l.color || BUS_GREEN);
+  b.append(legIcon(l.mode === "RAIL" ? "rail" : "bus"), document.createTextNode(l.line));
+  row.append(b);
+ });
+ return row;
+}
+
+/** The step-by-step timeline of one option. */
+function optionTimeline(o) {
+ const ol = el("ol", "way-timeline");
+ ol.setAttribute("aria-label", "Step by step");
+ o.legs.forEach(l => {
+  const li = el("li", "way-tl way-tl-" + l.mode.toLowerCase());
+  if (l.color) li.style.setProperty("--ln", l.color);
+  const icon = el("span", "way-tl-icon"); icon.setAttribute("aria-hidden", "true");
+  icon.append(legIcon(l.mode === "WALK" ? "walk" : l.mode === "RAIL" ? "rail" : "bus"));
+  const body = el("div", "way-tl-body");
+  if (l.mode === "WALK") {
+   body.append(el("strong", null, `Walk ${l.walkMeters} m${l.rideMin ? `, about ${l.rideMin} min` : ""}`), el("span", null, `to ${l.toName}`));
+  } else {
+   const what = l.mode === "RAIL" ? l.line : `Bus ${l.line}`;
+   body.append(el("strong", null, `${what}${l.towards ? ` towards ${l.towards}` : ""}`));
+   body.append(el("span", null, `Get on at ${l.fromName}`));
+   const when = l.departs ? `Leaves about ${l.departs}` : l.everyMin ? `Every ${l.everyMin} min: wait up to ${l.waitMinHigh} min` : null;
+   if (when) body.append(el("span", "way-tl-when", when));
+   body.append(el("span", null, `${l.stops} ${l.stops === 1 ? "stop" : "stops"}, about ${l.rideMin} min · get off at ${l.toName}`));
+   if (l.alsoLines && l.alsoLines.length) body.append(el("span", "way-tl-also", `Also goes there: ${l.alsoLines.join(", ")}`));
+   if (l.firstService && l.lastService) body.append(el("span", "way-tl-small", `Runs ${l.firstService} to ${l.lastService} at this stop`));
+   body.append(el("span", "way-tl-small", "Fare: check in the MyRapid PULSE app or at the gate"));
+  }
+  li.append(icon, body);
+  ol.append(li);
+ });
+ return ol;
+}
+
+/** The route list (best first); tapping one shows its steps and draws it on the map. */
+function routeList(travel) {
+ const routes = travel.routes, box = el("div", "way-routeset");
+ const list = el("div", "way-options");
+ list.setAttribute("role", "group");
+ list.setAttribute("aria-label", "Bus and train routes");
+ const steps = el("div", "way-steps-box");
+ const cards = routes.options.map((o, i) => {
+  const b = el("button", "way-option"); b.type = "button";
+  b.setAttribute("aria-pressed", i === 0 ? "true" : "false");
+  const top = el("span", "way-opt-top");
+  top.append(optionChips(o));
+  const time = el("span", "way-opt-time");
+  time.append(el("strong", null, `${o.minutesTypical} min`), el("span", null, `arrive ~${o.arriveAround}`));
+  top.append(time);
+  const firstRide = o.legs.find(l => l.mode !== "WALK");
+  const meta = [`${o.minutesLow}–${o.minutesHigh} min with waits`, o.changes === 0 ? "no change" : `${o.changes} ${o.changes === 1 ? "change" : "changes"}`,
+   `${o.walkMeters} m walk`, firstRide && firstRide.everyMin ? `${firstRide.line} every ${firstRide.everyMin} min` : null].filter(Boolean).join(" · ");
+  b.append(top, el("span", "way-opt-meta", meta));
+  if (i === 0) b.append(el("span", "way-route-tag", "Fastest"));
+  b.addEventListener("click", () => {
+   cards.forEach((c, j) => c.setAttribute("aria-pressed", j === i ? "true" : "false"));
+   steps.replaceChildren(optionTimeline(o));
+   showRoute("transit", i);
+  });
+  return b;
+ });
+ list.append(...cards);
+ steps.append(optionTimeline(routes.options[0]));
+ box.append(list, steps,
+  el("p", "way-train-src", "Rapid KL timetable (data.gov.my, CC BY 4.0), not live: a wait can be anything from zero to one full gap. Moovit shows live times."));
+ return box;
+}
+
 function transitPanel(travel, req, target) {
  const p = el("div", "way-panel");
  const t = travel && travel.transit;
+ const routes = travel && travel.routes;
+ if (routes && routes.options && routes.options.length) {
+  const best = routes.options[0];
+  const head = el("div", "way-head");
+  head.append(el("strong", "way-big", `~${best.minutesTypical} min`),
+   el("span", "way-sub", `${best.minutesLow}–${best.minutesHigh} min with waits · ${routes.options.length} ${routes.options.length === 1 ? "way" : "ways"} · timetable`));
+  p.append(head, routeList(travel));
+  appendTransitApps(p, travel, req, target);
+  return p;
+ }
+ if (routes && routes.note) p.append(el("p", "way-note", routes.note));
  const head = el("div", "way-head");
  if (t && t.minutesHigh > 0) {
   head.append(el("strong", "way-big", `~${range(t.minutesLow, t.minutesHigh)} min`));
@@ -266,7 +436,12 @@ function transitPanel(travel, req, target) {
   t.steps.filter(s => !/^Estimated total|Google Maps/i.test(s)).slice(0, 3).forEach(s => ol.append(el("li", null, s)));
   p.append(ol);
  }
- // 1. UM bus (UM Touch) · 2. Moovit (the trip, ready) · 3. Lugo · 4. Google Maps
+ appendTransitApps(p, travel, req, target);
+ return p;
+}
+
+/** Live times and tracking in the student's order: UM bus (UM Touch), Moovit, Lugo, Google Maps. */
+function appendTransitApps(p, travel, req, target) {
  const go = el("button", "button way-go", "Go with Moovit"); go.type = "button";
  go.addEventListener("click", () => {
   if (phoneOS()) openAppOr(travelLinks.moovitApp(target, req.departureDateTime, travelOrigin(travel)), travelLinks.moovitWeb(target));
@@ -285,7 +460,6 @@ function transitPanel(travel, req, target) {
  p.append(el("p", "way-step-label", "1. Check the UM bus"), others.firstChild);
  p.append(el("p", "way-step-label", "2. Follow the whole trip"), goRow);
  p.append(el("p", "way-step-label", "Or use"), others);
- return p;
 }
 
 function drivePanel(travel, target) {
@@ -434,10 +608,12 @@ function renderTravel(box, r, req, options, mine) {
  top.append(title);
  card.append(top);
 
+ const mapWrap = el("div", "way-map-wrap");
  const mapBox = el("div", "way-map");
  mapBox.setAttribute("role", "img");
  mapBox.setAttribute("aria-label", `Map: UM to ${target.name}${travel && travel.transit && travel.transit.stationName ? ", via " + travel.transit.stationName : ""}`);
- card.append(mapBox);
+ mapWrap.append(mapBox, mapTools(mapWrap));
+ card.append(mapWrap);
 
  const tabs = el("div", "way-tabs");
  tabs.setAttribute("role", "tablist");
@@ -446,7 +622,8 @@ function renderTravel(box, r, req, options, mine) {
  const bestPrice = options[0] ? perPerson(options[0].fareEstimate && options[0].fareEstimate.label) : travel && travel.grab ? perPerson(travel.grab.shared) : null;
  const defs = [
   { id: "carpool", label: "Carpool", meta: options.length ? `${options.length} going` : bestPrice ? `${bestPrice} each` : "Start one", panel: () => carpoolPanel(options, mine, req, travel) },
-  { id: "transit", label: "Public transport", meta: t && t.minutesHigh ? `~${range(t.minutesLow, t.minutesHigh)} min` : "Bus · train", panel: () => transitPanel(travel, req, target) },
+  { id: "transit", label: "Public transport", meta: optionOf(travel, 0) ? `~${optionOf(travel, 0).minutesTypical} min`
+   : t && t.minutesHigh ? `~${range(t.minutesLow, t.minutesHigh)} min` : "Bus · train", panel: () => transitPanel(travel, req, target) },
   { id: "drive", label: "Drive", meta: d ? `~${range(d.minutesLow, d.minutesHigh)} min${d.traffic === "live" ? " now" : ""}` : "Waze", panel: () => drivePanel(travel, target) },
   { id: "bike", label: "Bike", meta: travel && travel.cycle ? `~${travel.cycle.minutes} min` : "Cycle · motor", panel: () => bikePanel(travel, target) }
  ];
@@ -494,5 +671,6 @@ function renderTravel(box, r, req, options, mine) {
  box.append(card);
  // a ride to the same place first; otherwise public transport (the student's order)
  drawTripMap(mapBox, travel);
+ if (mapBox.hidden) mapWrap.hidden = true;
  select(options.length || mine ? "carpool" : "transit", false);
 }

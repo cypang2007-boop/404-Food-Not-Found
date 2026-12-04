@@ -16,6 +16,7 @@ import java.util.ArrayList;
 @Service
 public class TransportationManager {
  private static final double WALK_KM = 1.2; // supported-case boundary: destination within 1.2 km of a rail stop
+ private static final double UM_LAT_C = 3.1205, UM_LON_C = 101.6575; // UM reference point for origin-side stop lookup
 
  private final GtfsService gtfs;
  public TransportationManager(GtfsService g) { gtfs = g; }
@@ -47,9 +48,35 @@ public class TransportationManager {
    GtfsService.Stop bus = gtfs.nearestBusStop(destLat, destLon, 0.5);
    if (bus != null) {
     ArrayList<String> steps = new ArrayList<>();
+    // Try to resolve exact bus number(s): routes serving the destination stop ∩ routes
+    // serving stops near the origin area. All data comes from the official GTFS feed.
+    // Origin-side routes: union of ALL bus routes serving stops within 1.2 km of UM.
+    String[] originRoutes = gtfs.routesServingArea(UM_LAT_C, UM_LON_C, 1.2);
+    String busLine = (originRoutes.length > 0)
+     ? GtfsService.firstCommonRoute(originRoutes, gtfs.routesServing(bus.id)) : null;
     steps.add("Walk to the nearest bus stop near " + origin + ".");
-    steps.add("By bus: Rapid KL buses serve " + bus.name + " (about " + Math.round(bus.distanceKm * 1000)
-     + " m from the destination). Check the Google Maps link for the exact bus number from your origin.");
+    if (busLine != null) {
+     String number = gtfs.busRouteNumber(busLine);
+     String longName = gtfs.busRouteLongName(busLine);
+     steps.add("One verified option from GTFS data: take bus " + (number != null ? number : busLine)
+      + (longName != null ? " (" + longName + ")" : "")
+      + " towards " + bus.name + " (the stop is about " + Math.round(bus.distanceKm * 1000) + " m from the destination).");
+    } else if (originRoutes.length > 0) {
+     GtfsService.Transfer t = gtfs.findTransfer(
+      originRoutes, gtfs.routesServing(bus.id), 1);
+     if (t != null) {
+      String n1 = gtfs.busRouteNumber(t.fromRoute), n2 = gtfs.busRouteNumber(t.toRoute);
+      steps.add("One verified option from GTFS data (with one transfer): take bus " + n1
+       + " to " + t.transferStopName + ", transfer to bus " + n2
+       + ", and alight near " + bus.name + " (about " + Math.round(bus.distanceKm * 1000) + " m from the destination).");
+     } else {
+      steps.add("By bus: Rapid KL buses serve " + bus.name + " (about " + Math.round(bus.distanceKm * 1000)
+       + " m from the destination). Check the Google Maps link for the exact bus number from your origin.");
+     }
+    } else {
+     steps.add("By bus: Rapid KL buses serve " + bus.name + " (about " + Math.round(bus.distanceKm * 1000)
+      + " m from the destination). Check the Google Maps link for the exact bus number from your origin.");
+    }
     steps.add("Alight near " + destination + " and walk the remaining distance.");
     steps.add("Use the Google Maps link for live bus numbers, departure times and navigation.");
     j.setSteps(steps);

@@ -1,0 +1,13 @@
+#schema=food_categories.v2|columns=categoryId|fullLabel|shortLabel|type
+C01|Malaysian & Local Favourites|Malaysian|PRIMARY
+C02|Western Cuisine|Western|PRIMARY
+C03|Fast Food & Quick Bites|Fast Food|PRIMARY
+C04|Desserts & Sweet Treats|Desserts|PRIMARY
+C05|International Cuisine|International|PRIMARY
+C06|Cafés, Drinks & Ice Cream|Cafés & Drinks|PRIMARY
+S_CAFE|Cafés|Cafés|SECONDARY
+S_BAKERY|Bakeries|Bakeries|SECONDARY
+S_FOODCOURT|Food courts|Food Courts|SECONDARY
+S_LIGHT|Light meals|Light Meals|SECONDARY
+S_OTHER|Other food|Other Food|SECONDARY
+ALL|All Food|All Food|SECONDARY

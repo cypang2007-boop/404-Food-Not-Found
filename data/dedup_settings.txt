@@ -1,0 +1,7 @@
+# Dedup thresholds - Member 2 Phase 3b, plan Section 11
+# autoMergeM: equal normalized names within this distance merge automatically
+# candidateM: within this distance, similar names are flagged for human review
+# similarity: name similarity (1 - levenshtein/maxLength) at or above this flags a pair
+autoMergeM=25
+candidateM=30
+similarity=0.8

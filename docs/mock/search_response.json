@@ -1,0 +1,32 @@
+{
+  "exactCount": 1,
+  "closeCount": 0,
+  "alternativeCount": 0,
+  "message": null,
+  "results": [
+    {
+      "restaurantId": "R99999",
+      "name": "Example Kitchen",
+      "zoneId": "Z_SS2",
+      "zoneName": "SS2",
+      "distanceKm": 4.2,
+      "distanceBasis": "G06",
+      "categoryIds": ["C05"],
+      "cuisines": ["Japanese"],
+      "priceKnown": true,
+      "minPriceRM": 12.9,
+      "maxPriceRM": 18.9,
+      "priceBandIds": ["P2"],
+      "description": "Japanese",
+      "factualTags": [],
+      "cardLabels": ["Japanese", "Sushi"],
+      "label": "EXACT",
+      "nameHints": [],
+      "attribution": "© OpenStreetMap contributors"
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "pageCount": 1,
+  "attribution": "Restaurant data © OpenStreetMap contributors, ODbL"
+}

@@ -1,0 +1,6 @@
+#schema=duplicate_review_queue.v1|source=Member 2 Phase 3b
+osmKeyA|osmKeyB|nameA|nameB|metres
+node:7141367085|node:6482303686|Damansara Uptown Hokkien Mee|Damansara Uptown Hokkien Mee, PJ|26
+node:11346513832|node:13380746554|Paolo Paolo|Paolo Paolo|28
+node:10742840064|node:10814265624|Sangeetha|Sangeetha Vegetarian Restaurant|4
+way:857749335|node:10733479906|Sera by Aposto|Aposto|4

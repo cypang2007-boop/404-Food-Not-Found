@@ -1,0 +1,2 @@
+#schema=storefront_photos.v1|source=Member 2 enrichment
+photoId|restaurantId|path|photographer|permission|captureDate|branchVerified|privacyChecked|checkedBy|note

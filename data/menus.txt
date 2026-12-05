@@ -1,0 +1,2 @@
+#schema=menus.v2|source=Member 2 enrichment
+restaurantId|priceBasis|minRM|maxRM|minItemName|maxItemName|rangeScope|sourceType|sourceRef|checkedAt|checkedBy

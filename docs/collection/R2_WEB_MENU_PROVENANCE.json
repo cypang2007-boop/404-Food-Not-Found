@@ -1,0 +1,576 @@
+{
+  "backgroundCaptureDigests": {
+    "collection_work/wave1/v1_inputs/approved_hosts_pkg2_OWNER.csv": "d9a31b7f8fb0a2ee8fb4f66d12904018744a8036819a05cb7dc6f0fae66ffb1f",
+    "collection_work/wave1/v1_inputs/approved_hosts_pkg3_OWNER.csv": "5adb0cf978b97082eff62faa5652d60bcf5306ce3068ffb84973e26486d40d73",
+    "collection_work/wave1/v1_inputs/path_scope_pkg2_OWNER.csv": "54a0f3172f979687c6fe2cb965b4837bf28af54a8b693bcecbe89f96a58c1679",
+    "collection_work/wave1/v1_inputs/path_scope_pkg3_OWNER.csv": "1e10d5500673acbb1be2f66cc527c24e4cdf222bc01883cf5e7972a67c0ddf67",
+    "collection_work/wave1/v1_staging/pkg2/live_source_outcomes.csv": "210460fc6e7a4ccec9dc10a2f861eb334daab744982df554be4cd40cd39967b0",
+    "collection_work/wave1/v1_staging/pkg2/menu_items_R01871.csv": "ad2934c6f9e36fbd099221571bc97509bb10015903cfde04df839c7d7165b4f9",
+    "collection_work/wave1/v1_staging/r2/r2_batch_002/live_source_outcomes.csv": "b801c41741bc0773f6f737d74f7978a858d9fc590a9c4e8fc1ce1a32d0631593",
+    "collection_work/wave1/v1_staging/r2/r2_batch_002/menu_items_R00222.csv": "9c054d71650a27dd574516fdde6d06576d4a885ab2d5dad097a48b3d20daff34"
+  },
+  "batchApprovalReceipt": {
+    "receipt": {
+      "acceptedPortionProposals": [
+        "R01871-I010",
+        "R01871-I011",
+        "R01871-I012",
+        "R01871-I013",
+        "R01871-I014",
+        "R01871-I015",
+        "R01871-I016",
+        "R01871-I017",
+        "R01871-I018",
+        "R01871-I019",
+        "R01871-I020",
+        "R01871-I021",
+        "R01871-I026",
+        "R00222-I021",
+        "R00222-I022",
+        "R00222-I023",
+        "R00222-I024",
+        "R00222-I025",
+        "R00222-I026",
+        "R00222-I027",
+        "R00222-I028",
+        "R00222-I029",
+        "R00222-I030",
+        "R00222-I031",
+        "R00222-I032",
+        "R00222-I033",
+        "R00222-I034",
+        "R00222-I035",
+        "R00222-I036",
+        "R00222-I037",
+        "R00222-I038",
+        "R00222-I039",
+        "R00222-I041",
+        "R00222-I044"
+      ],
+      "acceptedUndated": true,
+      "attestation": "Owner reviewed the web evidence, outlet applicability, explicit dine-in prices and freshness flags and collectively accepted the attached portion proposals. Conventional portions are inferred from the dish and menu section; unstated charges remain unverified.",
+      "manifestSha256": "bacae918e04707bc33abddfab2eff3d126fa528f12680e78081fd11f81d3ad9e",
+      "method": "OWNER_BATCH_CONFIRMATION",
+      "ownerDecision": "APPROVED",
+      "reviewer": "Jian Cheng",
+      "token": "bacae918e047"
+    },
+    "sha256": "7a0049beda510ab98d573563576ac169fec53348735b3633388bae0a9f5f0520"
+  },
+  "evidenceSources": [
+    {
+      "charges": {
+        "chargeNote": "",
+        "serviceChargeMode": "UNKNOWN",
+        "serviceChargePct": "",
+        "taxMode": "UNKNOWN",
+        "taxPct": ""
+      },
+      "contentSha256": "e9e36308f9d14af9d70452d15c6b0811441157d97f10d14580200ed327739064",
+      "evidenceDate": "UNDATED",
+      "evidenceDateBasis": "No menu date on page",
+      "extractedTextSha256": "349b9ac04c5f4b334d7786c61c102c65d19ad31e65c989673d295ebc65d0a9a9",
+      "fetchedUtc": "2026-12-03T06:38:31+00:00",
+      "freshnessFlag": "UNDATED",
+      "hostPermissionEvidence": "2026-12-03 no terms page found (/terms returns an error; homepage header and footer have no terms, privacy or copyright link; checked 2026-12-03); robots https://www.neronerokl.com/robots.txt blocks only /config, /search, /static, /account, /api and query variants; assistant-checked; OWNER-APPROVED 2026-12-03 by Jian Cheng (collective review)",
+      "outletIdentityEvidence": "Official site footer lists L3-02, DC Mall, Damansara City, 6 Jalan Damanlela, Damansara Heights, 50490 Kuala Lumpur; owner accepted HIGH identity 2026-12-03",
+      "ownerDecision": "OWNER_REVIEW_REQUIRED",
+      "pathScope": {
+        "allowedPathPrefixes": [
+          "/",
+          "/starters",
+          "/primi",
+          "/secondi",
+          "/pizza",
+          "/dessert",
+          "/set-lunch"
+        ],
+        "hostname": "neronerokl.com",
+        "restaurantId": "R01871"
+      },
+      "restaurantId": "R01871",
+      "rowCount": 9,
+      "sourceUrl": "https://www.neronerokl.com/starters"
+    },
+    {
+      "charges": {
+        "chargeNote": "",
+        "serviceChargeMode": "UNKNOWN",
+        "serviceChargePct": "",
+        "taxMode": "UNKNOWN",
+        "taxPct": ""
+      },
+      "contentSha256": "bd833e954046d12fc549334c234d0c7b8b290f11ebdb3541f3cb3bb209e39e5f",
+      "evidenceDate": "UNDATED",
+      "evidenceDateBasis": "No menu date on page",
+      "extractedTextSha256": "944f71a84885c1c87586bb7ed2dba0f8f85a1d275da7fec3034e695bc399f941",
+      "fetchedUtc": "2026-12-03T06:38:33+00:00",
+      "freshnessFlag": "UNDATED",
+      "hostPermissionEvidence": "2026-12-03 no terms page found (/terms returns an error; homepage header and footer have no terms, privacy or copyright link; checked 2026-12-03); robots https://www.neronerokl.com/robots.txt blocks only /config, /search, /static, /account, /api and query variants; assistant-checked; OWNER-APPROVED 2026-12-03 by Jian Cheng (collective review)",
+      "outletIdentityEvidence": "Official site footer lists L3-02, DC Mall, Damansara City, 6 Jalan Damanlela, Damansara Heights, 50490 Kuala Lumpur; owner accepted HIGH identity 2026-12-03",
+      "ownerDecision": "OWNER_REVIEW_REQUIRED",
+      "pathScope": {
+        "allowedPathPrefixes": [
+          "/",
+          "/starters",
+          "/primi",
+          "/secondi",
+          "/pizza",
+          "/dessert",
+          "/set-lunch"
+        ],
+        "hostname": "neronerokl.com",
+        "restaurantId": "R01871"
+      },
+      "restaurantId": "R01871",
+      "rowCount": 11,
+      "sourceUrl": "https://www.neronerokl.com/primi"
+    },
+    {
+      "charges": {
+        "chargeNote": "",
+        "serviceChargeMode": "UNKNOWN",
+        "serviceChargePct": "",
+        "taxMode": "UNKNOWN",
+        "taxPct": ""
+      },
+      "contentSha256": "67f53709de76b368ad8b73a8b47c681486cfc95e718ac3c87db7ca47c11e1680",
+      "evidenceDate": "UNDATED",
+      "evidenceDateBasis": "No menu date on page",
+      "extractedTextSha256": "e8f825eb30971685de8d0f0ae4c571ef8c92d16b3da95272d05e1bb263a12000",
+      "fetchedUtc": "2026-12-03T06:38:35+00:00",
+      "freshnessFlag": "UNDATED",
+      "hostPermissionEvidence": "2026-12-03 no terms page found (/terms returns an error; homepage header and footer have no terms, privacy or copyright link; checked 2026-12-03); robots https://www.neronerokl.com/robots.txt blocks only /config, /search, /static, /account, /api and query variants; assistant-checked; OWNER-APPROVED 2026-12-03 by Jian Cheng (collective review)",
+      "outletIdentityEvidence": "Official site footer lists L3-02, DC Mall, Damansara City, 6 Jalan Damanlela, Damansara Heights, 50490 Kuala Lumpur; owner accepted HIGH identity 2026-12-03",
+      "ownerDecision": "OWNER_REVIEW_REQUIRED",
+      "pathScope": {
+        "allowedPathPrefixes": [
+          "/",
+          "/starters",
+          "/primi",
+          "/secondi",
+          "/pizza",
+          "/dessert",
+          "/set-lunch"
+        ],
+        "hostname": "neronerokl.com",
+        "restaurantId": "R01871"
+      },
+      "restaurantId": "R01871",
+      "rowCount": 10,
+      "sourceUrl": "https://www.neronerokl.com/secondi"
+    },
+    {
+      "charges": {
+        "chargeNote": "",
+        "serviceChargeMode": "UNKNOWN",
+        "serviceChargePct": "",
+        "taxMode": "UNKNOWN",
+        "taxPct": ""
+      },
+      "contentSha256": "da8226680f3971ff758f2f5db3318a3ba7716f191a05fa03a9224470244d07a8",
+      "evidenceDate": "UNDATED",
+      "evidenceDateBasis": "No menu date on page",
+      "extractedTextSha256": "a1c3755f7a9d1ce4a271ba6dbeda95e9211f9bb7bccc6cd329d3bdcd68ab2634",
+      "fetchedUtc": "2026-12-03T06:38:37+00:00",
+      "freshnessFlag": "UNDATED",
+      "hostPermissionEvidence": "2026-12-03 no terms page found (/terms returns an error; homepage header and footer have no terms, privacy or copyright link; checked 2026-12-03); robots https://www.neronerokl.com/robots.txt blocks only /config, /search, /static, /account, /api and query variants; assistant-checked; OWNER-APPROVED 2026-12-03 by Jian Cheng (collective review)",
+      "outletIdentityEvidence": "Official site footer lists L3-02, DC Mall, Damansara City, 6 Jalan Damanlela, Damansara Heights, 50490 Kuala Lumpur; owner accepted HIGH identity 2026-12-03",
+      "ownerDecision": "OWNER_REVIEW_REQUIRED",
+      "pathScope": {
+        "allowedPathPrefixes": [
+          "/",
+          "/starters",
+          "/primi",
+          "/secondi",
+          "/pizza",
+          "/dessert",
+          "/set-lunch"
+        ],
+        "hostname": "neronerokl.com",
+        "restaurantId": "R01871"
+      },
+      "restaurantId": "R01871",
+      "rowCount": 13,
+      "sourceUrl": "https://www.neronerokl.com/pizza"
+    },
+    {
+      "charges": {
+        "chargeNote": "",
+        "serviceChargeMode": "UNKNOWN",
+        "serviceChargePct": "",
+        "taxMode": "UNKNOWN",
+        "taxPct": ""
+      },
+      "contentSha256": "88506ffb283a6083365c69c7fc764aca74e96570f60127f015aaaf38d9747bd5",
+      "evidenceDate": "UNDATED",
+      "evidenceDateBasis": "No menu date on page",
+      "extractedTextSha256": "97be9698eaf809767d626a1a329c6b40224f22738db6ff26713f8f4bcccbb090",
+      "fetchedUtc": "2026-12-03T06:38:39+00:00",
+      "freshnessFlag": "UNDATED",
+      "hostPermissionEvidence": "2026-12-03 no terms page found (/terms returns an error; homepage header and footer have no terms, privacy or copyright link; checked 2026-12-03); robots https://www.neronerokl.com/robots.txt blocks only /config, /search, /static, /account, /api and query variants; assistant-checked; OWNER-APPROVED 2026-12-03 by Jian Cheng (collective review)",
+      "outletIdentityEvidence": "Official site footer lists L3-02, DC Mall, Damansara City, 6 Jalan Damanlela, Damansara Heights, 50490 Kuala Lumpur; owner accepted HIGH identity 2026-12-03",
+      "ownerDecision": "OWNER_REVIEW_REQUIRED",
+      "pathScope": {
+        "allowedPathPrefixes": [
+          "/",
+          "/starters",
+          "/primi",
+          "/secondi",
+          "/pizza",
+          "/dessert",
+          "/set-lunch"
+        ],
+        "hostname": "neronerokl.com",
+        "restaurantId": "R01871"
+      },
+      "restaurantId": "R01871",
+      "rowCount": 5,
+      "sourceUrl": "https://www.neronerokl.com/dessert"
+    },
+    {
+      "charges": {
+        "chargeNote": "Prices quoted in Ringgit Malaysia (RM) and subject to 10% service charge and prevailing government taxes.",
+        "serviceChargeMode": "EXCLUDED",
+        "serviceChargePct": "10",
+        "taxMode": "UNKNOWN",
+        "taxPct": ""
+      },
+      "contentSha256": "29190afa5944a7d3ddda27f863797d14e4c9749ed778c642408ca42a219a6664",
+      "evidenceDate": "2026-08-26",
+      "evidenceDateBasis": "PDF ModDate; printed issue date not established",
+      "extractedTextSha256": "c1259fef0a9dde81575645f9b7acd4526b1abaebe517e16e8c10871668b267b9",
+      "fetchedUtc": "2026-12-03T07:49:33+00:00",
+      "freshnessFlag": "CURRENT_BY_FILE_METADATA",
+      "hostPermissionEvidence": "2026-12-03 no terms page found (footer links only https://seraigroup.com.my/privacy-policy/ which is silent on automated access and copying; footer (c) 2026 Serai Group Sdn Bhd All Rights Reserved; checked 2026-12-03); robots https://seraigroup.com.my/robots.txt blocks only /wp-admin/; assistant-checked; OWNER-APPROVED 2026-12-03 by Jian Cheng (collective review)",
+      "outletIdentityEvidence": "Official Serai Group outlet page https://seraigroup.com.my/outlet/makamakan/ lists Makamakan; independent article gives 171 Jalan Tun H S Lee, City Centre = our address",
+      "ownerDecision": "OWNER_REVIEW_REQUIRED",
+      "pathScope": {
+        "allowedPathPrefixes": [
+          "/outlet/makamakan",
+          "/wp-content/uploads/2025/07/Makamakan.pdf"
+        ],
+        "hostname": "seraigroup.com.my",
+        "restaurantId": "R00222"
+      },
+      "restaurantId": "R00222",
+      "rowCount": 78,
+      "sourceUrl": "https://seraigroup.com.my/wp-content/uploads/2025/07/Makamakan.pdf"
+    }
+  ],
+  "limits": "No source documents retained. Capture digests identify retrieved bytes recorded by the capture tool. They do not independently verify the accuracy of the extracted facts.",
+  "promotionReceipt": {
+    "receipt": {
+      "appliedAtUtc": "2026-12-03T16:09:01+00:00",
+      "head": "0c2221c94ac64af7c539bf1bf6b04238830de676",
+      "method": "OWNER_PROMOTION_CONFIRMATION",
+      "reviewed": {
+        "after": {
+          "data/README.md": "742383eabb1fdbb941e72f3d0fb274ee43907f49a70046f5283a55cc75b4de99",
+          "data/boundary_review_decisions.txt": "0edfcaad3f65dc257157ea23d8ce50d5438b8205f6f2b558c9abfd6562c29047",
+          "data/campus_boundary.txt": "5bf52ebfe9a9bce3324647d57dc4d9d5d994cd59e2ced2128120fdbc0f6c04b4",
+          "data/candidates_accepted.txt": "eb3cee219975f0388f04aec3c4e78b3daa960d0e9787f0cea36127d5a4b5e888",
+          "data/candidates_accepted.txt.bak": "eb3cee219975f0388f04aec3c4e78b3daa960d0e9787f0cea36127d5a4b5e888",
+          "data/candidates_identified.txt": "10bf4dcfade27474a9f10ebc292c6f10b44a47e43d5f91d2f89b1a7cd2be38cc",
+          "data/candidates_identified.txt.bak": "10bf4dcfade27474a9f10ebc292c6f10b44a47e43d5f91d2f89b1a7cd2be38cc",
+          "data/carpool_groups.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/carpool_requests.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/cluster_assignments.txt": "d5a4270ab7ae646e1a606d040631c02ecdff3d23f459c16cb9d8f5a65f3f9a9c",
+          "data/cuisine_mapping.txt": "68dbe40f5c69fbee635d99caf765161a257c63cd848ff4fedbcc09cadec6d9ce",
+          "data/data_quality_report.txt": "635fc08a550d6337f484e6e02a812b0d4d9a58a51d69c64769af7ced69b08916",
+          "data/data_quality_report.txt.bak": "cc4dd9fbd4585d3fcfb02837c73b609e181145be14209050cd7f25b476aa09ee",
+          "data/dataset_metadata.txt": "7a289bc85684a4cde69b051df36f6e7f28bf743e5fe367162a510a70c2e1f1d9",
+          "data/dataset_metadata.txt.bak": "66003920fb902ff9ff43ffe8e353a0e0b19b712dffa27bef215888dcd9d60f07",
+          "data/dedup_settings.txt": "9497962299b0abe99cb9709fd7c405214515cc41173270696dfcd39db762e3c3",
+          "data/destination_zones.txt": "eb3416ab53a9d5b7447a2fdc08df4675809fb9065894c5c8977895c7d6809a9b",
+          "data/dietary_evidence.txt": "9c3bf911994f9624bf296568851784f149020aaac622a1a7f3b4b4ab666bf46b",
+          "data/dryrun/phase3c_dryrun_classified.txt": "09443934e08a0e6ceed2b84f8fceefa3088065a64270ae09f8ef626fe75166d5",
+          "data/dryrun/phase3c_dryrun_report.txt": "e84b53b92b68105a80a488156bb7f594b70fb90aa87f51e20ce4ac6b8a37c217",
+          "data/dryrun/run1/phase3c_dryrun_classified.txt": "9652129bc661344568e03114546059fd99fcae10cd06447f7a4ff35aeefcb9e8",
+          "data/dryrun/run1/phase3c_dryrun_report.txt": "31af6626222e62ec4cc1ac39521b98a39be8d505955d7a61b428ab92eaeb4a63",
+          "data/dryrun/run2/phase3c_dryrun_classified.txt": "77b7980f880fd7a5f086ac84ee150abc988f17d15f6a348ca606fade7b6ca98e",
+          "data/dryrun/run2/phase3c_dryrun_report.txt": "2b5e3adf26de51c0cc94500939103f32581fe6abde49d73271cf9a802f0139fd",
+          "data/duplicate_decisions.txt": "ed2bbdd656fb555f9b69cf52d0d684a0f82c7b04480ad2d8084425007d86f4dc",
+          "data/duplicate_review_queue.txt": "23cafe85599303a0727522054ea48388c87fa3026192718da193dbad47b6ccc2",
+          "data/duplicate_review_queue.txt.bak": "23cafe85599303a0727522054ea48388c87fa3026192718da193dbad47b6ccc2",
+          "data/favourites.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/food_categories.txt": "b3a38866e773c948dcfaecd7e37e44b8066d52b8a6cd50389424bb96ea826f98",
+          "data/geo_settings.txt": "98a14acb6754fc2032f1b6d68705a1e71b523a5f043b7bccfa558bf225f74da8",
+          "data/group_messages.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/history.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/manual_review_queue.txt": "9910c06408fce3d6df6b2db9e489440d7d8e47de8fe83b6b23f130660c33dcf1",
+          "data/manual_review_queue.txt.bak": "9910c06408fce3d6df6b2db9e489440d7d8e47de8fe83b6b23f130660c33dcf1",
+          "data/menu_assets.txt": "80b74b5069e874479faf15ac0a611ef390d51363340032d8ac3dd8c4afcdad9b",
+          "data/menus.txt": "e4567bd3a5d8878fb73dff52914ef5d3d4e5c00c9a2367797f43ad6d02c0ef09",
+          "data/name_keyword_mapping.txt": "0e67d43a1731f2229b15237788ab4a7a03fa8adcabc12a72feaa90bd3651c53b",
+          "data/price_items.txt": "e99f6b3359179fccea2789ca074279e377a63432e30addb95c0197fc14db337d",
+          "data/price_profile.txt": "0443718ed757ad5d7cf075b3305c0459fcdf6adc2aad042a71664dfb6c5926ec",
+          "data/raw/overpass_20261129_2303_meta.txt": "2d5d70b0a8d9b141bb7c67dd1497899081fb46265b0701c3824319a4c7cb6245",
+          "data/raw/overpass_20261129_2349_meta.txt": "3bae440841f2d61567567ac0690941ea6189cb758556ce754162148cd132c13a",
+          "data/raw/overpass_20261130_0000.txt": "73fbe66c8bdf42a4bef8fc7fae10abcc9caa9023bd78f0335f3fa8db12b5eaf7",
+          "data/raw/overpass_20261130_0000_meta.txt": "04d46ce2ed0edef4660f9a1ae44d816728977a04f923b838c1aa502653fa6bf9",
+          "data/raw/overpass_20261130_0000_query.txt": "232be6e6840d5e42002617b5d5c4ea905e523dc7a9989fdba58a7c3fe4bb8e52",
+          "data/raw/um_compounds.geojson": "06bc0107f4efdb01891f122e19efe2953f17200bd3dfa923281fbbe6c18de31f",
+          "data/reference_points.txt": "b9430fdcb46194e997090d4779c6daadade5f86be4310adb9bcb89e0acefc467",
+          "data/rejected_restaurants.txt": "193a363807bf9b399a345dc0e28118c9c11b8fe4dbe27c3cb63efec56c0d9947",
+          "data/rejected_restaurants.txt.bak": "6a3ba0d0e8b3552c9251f72df2fb4c3451f7f3d87897568e07e125a63dc268c4",
+          "data/restaurant_contacts.txt": "8cc1e235de9f9293868983bf9de585c9c6470c0d92efb42fe4042b502e5556cb",
+          "data/restaurant_id_registry.txt": "4821b4ba3f924da5cfcf34a100e05f9244089dabbce162eb2b6246a9db522ec8",
+          "data/restaurant_id_registry.txt.bak": "4821b4ba3f924da5cfcf34a100e05f9244089dabbce162eb2b6246a9db522ec8",
+          "data/restaurants.txt": "d747363349720d0288ba9572d05070d8e4208230a2a100f793503c63c00ea2b0",
+          "data/restaurants.txt.bak": "b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00",
+          "data/restaurants_osm_sample.csv": "70b8c9f477c3adf52d61ba3b017900ea3f54e0f19b86c0d5fe8c0f3aedcc5116",
+          "data/reviews.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/storefront_photos.txt": "0b9c5a9f55bd3726854f9f10016e8c7a22daa83972baedd23136ca80aaf342a0"
+        },
+        "approvalSha256": "7a0049beda510ab98d573563576ac169fec53348735b3633388bae0a9f5f0520",
+        "backendSha256": "9e19192d5a25111beafc2bb552c021ee1df4ee463b2315cb093a39761b4e6f93",
+        "batch": 6,
+        "before": {
+          "data/README.md": "742383eabb1fdbb941e72f3d0fb274ee43907f49a70046f5283a55cc75b4de99",
+          "data/boundary_review_decisions.txt": "0edfcaad3f65dc257157ea23d8ce50d5438b8205f6f2b558c9abfd6562c29047",
+          "data/campus_boundary.txt": "5bf52ebfe9a9bce3324647d57dc4d9d5d994cd59e2ced2128120fdbc0f6c04b4",
+          "data/candidates_accepted.txt": "eb3cee219975f0388f04aec3c4e78b3daa960d0e9787f0cea36127d5a4b5e888",
+          "data/candidates_accepted.txt.bak": "eb3cee219975f0388f04aec3c4e78b3daa960d0e9787f0cea36127d5a4b5e888",
+          "data/candidates_identified.txt": "10bf4dcfade27474a9f10ebc292c6f10b44a47e43d5f91d2f89b1a7cd2be38cc",
+          "data/candidates_identified.txt.bak": "10bf4dcfade27474a9f10ebc292c6f10b44a47e43d5f91d2f89b1a7cd2be38cc",
+          "data/carpool_groups.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/carpool_requests.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/cluster_assignments.txt": "d5a4270ab7ae646e1a606d040631c02ecdff3d23f459c16cb9d8f5a65f3f9a9c",
+          "data/cuisine_mapping.txt": "68dbe40f5c69fbee635d99caf765161a257c63cd848ff4fedbcc09cadec6d9ce",
+          "data/data_quality_report.txt": "635fc08a550d6337f484e6e02a812b0d4d9a58a51d69c64769af7ced69b08916",
+          "data/data_quality_report.txt.bak": "cc4dd9fbd4585d3fcfb02837c73b609e181145be14209050cd7f25b476aa09ee",
+          "data/dataset_metadata.txt": "7a289bc85684a4cde69b051df36f6e7f28bf743e5fe367162a510a70c2e1f1d9",
+          "data/dataset_metadata.txt.bak": "66003920fb902ff9ff43ffe8e353a0e0b19b712dffa27bef215888dcd9d60f07",
+          "data/dedup_settings.txt": "9497962299b0abe99cb9709fd7c405214515cc41173270696dfcd39db762e3c3",
+          "data/destination_zones.txt": "eb3416ab53a9d5b7447a2fdc08df4675809fb9065894c5c8977895c7d6809a9b",
+          "data/dietary_evidence.txt": "9c3bf911994f9624bf296568851784f149020aaac622a1a7f3b4b4ab666bf46b",
+          "data/dryrun/phase3c_dryrun_classified.txt": "09443934e08a0e6ceed2b84f8fceefa3088065a64270ae09f8ef626fe75166d5",
+          "data/dryrun/phase3c_dryrun_report.txt": "e84b53b92b68105a80a488156bb7f594b70fb90aa87f51e20ce4ac6b8a37c217",
+          "data/dryrun/run1/phase3c_dryrun_classified.txt": "9652129bc661344568e03114546059fd99fcae10cd06447f7a4ff35aeefcb9e8",
+          "data/dryrun/run1/phase3c_dryrun_report.txt": "31af6626222e62ec4cc1ac39521b98a39be8d505955d7a61b428ab92eaeb4a63",
+          "data/dryrun/run2/phase3c_dryrun_classified.txt": "77b7980f880fd7a5f086ac84ee150abc988f17d15f6a348ca606fade7b6ca98e",
+          "data/dryrun/run2/phase3c_dryrun_report.txt": "2b5e3adf26de51c0cc94500939103f32581fe6abde49d73271cf9a802f0139fd",
+          "data/duplicate_decisions.txt": "ed2bbdd656fb555f9b69cf52d0d684a0f82c7b04480ad2d8084425007d86f4dc",
+          "data/duplicate_review_queue.txt": "23cafe85599303a0727522054ea48388c87fa3026192718da193dbad47b6ccc2",
+          "data/duplicate_review_queue.txt.bak": "23cafe85599303a0727522054ea48388c87fa3026192718da193dbad47b6ccc2",
+          "data/favourites.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/food_categories.txt": "b3a38866e773c948dcfaecd7e37e44b8066d52b8a6cd50389424bb96ea826f98",
+          "data/geo_settings.txt": "98a14acb6754fc2032f1b6d68705a1e71b523a5f043b7bccfa558bf225f74da8",
+          "data/group_messages.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/history.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/manual_review_queue.txt": "9910c06408fce3d6df6b2db9e489440d7d8e47de8fe83b6b23f130660c33dcf1",
+          "data/manual_review_queue.txt.bak": "9910c06408fce3d6df6b2db9e489440d7d8e47de8fe83b6b23f130660c33dcf1",
+          "data/menu_assets.txt": "80b74b5069e874479faf15ac0a611ef390d51363340032d8ac3dd8c4afcdad9b",
+          "data/menus.txt": "e4567bd3a5d8878fb73dff52914ef5d3d4e5c00c9a2367797f43ad6d02c0ef09",
+          "data/name_keyword_mapping.txt": "0e67d43a1731f2229b15237788ab4a7a03fa8adcabc12a72feaa90bd3651c53b",
+          "data/price_items.txt": "e8c2b269688d0bfe2d0f97fddde15c719796c6946bd871b014a267eec737ce1b",
+          "data/price_profile.txt": "7ead717dae481f36e684b65ab041fbf3c4dd7e45153c3ec9631ecd538d207d31",
+          "data/raw/overpass_20261129_2303_meta.txt": "2d5d70b0a8d9b141bb7c67dd1497899081fb46265b0701c3824319a4c7cb6245",
+          "data/raw/overpass_20261129_2349_meta.txt": "3bae440841f2d61567567ac0690941ea6189cb758556ce754162148cd132c13a",
+          "data/raw/overpass_20261130_0000.txt": "73fbe66c8bdf42a4bef8fc7fae10abcc9caa9023bd78f0335f3fa8db12b5eaf7",
+          "data/raw/overpass_20261130_0000_meta.txt": "04d46ce2ed0edef4660f9a1ae44d816728977a04f923b838c1aa502653fa6bf9",
+          "data/raw/overpass_20261130_0000_query.txt": "232be6e6840d5e42002617b5d5c4ea905e523dc7a9989fdba58a7c3fe4bb8e52",
+          "data/raw/um_compounds.geojson": "06bc0107f4efdb01891f122e19efe2953f17200bd3dfa923281fbbe6c18de31f",
+          "data/reference_points.txt": "b9430fdcb46194e997090d4779c6daadade5f86be4310adb9bcb89e0acefc467",
+          "data/rejected_restaurants.txt": "193a363807bf9b399a345dc0e28118c9c11b8fe4dbe27c3cb63efec56c0d9947",
+          "data/rejected_restaurants.txt.bak": "6a3ba0d0e8b3552c9251f72df2fb4c3451f7f3d87897568e07e125a63dc268c4",
+          "data/restaurant_contacts.txt": "8cc1e235de9f9293868983bf9de585c9c6470c0d92efb42fe4042b502e5556cb",
+          "data/restaurant_id_registry.txt": "4821b4ba3f924da5cfcf34a100e05f9244089dabbce162eb2b6246a9db522ec8",
+          "data/restaurant_id_registry.txt.bak": "4821b4ba3f924da5cfcf34a100e05f9244089dabbce162eb2b6246a9db522ec8",
+          "data/restaurants.txt": "d747363349720d0288ba9572d05070d8e4208230a2a100f793503c63c00ea2b0",
+          "data/restaurants.txt.bak": "b8938fcb0e2d97798300094ce875c40faf2f97b62f91424f8e4368d08ea9de00",
+          "data/restaurants_osm_sample.csv": "70b8c9f477c3adf52d61ba3b017900ea3f54e0f19b86c0d5fe8c0f3aedcc5116",
+          "data/reviews.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "data/storefront_photos.txt": "0b9c5a9f55bd3726854f9f10016e8c7a22daa83972baedd23136ca80aaf342a0"
+        },
+        "evidence": {
+          "webPriceManifestSha256": "bacae918e04707bc33abddfab2eff3d126fa528f12680e78081fd11f81d3ad9e"
+        },
+        "java": {
+          "code": 0,
+          "test": "WaveSupplementCompatibilityTest"
+        }
+      },
+      "reviewer": "Jian Cheng",
+      "rollbackTag": "pre-wave1-promotion-6",
+      "token": "351a76e76fea"
+    },
+    "sha256": "6b6fc6e46df181f385051dae610ef796a347c23eb0d2fe9ef8f8d4ebafe80e62"
+  },
+  "proposedIndividualRows": [
+    "R01871-I010",
+    "R01871-I011",
+    "R01871-I012",
+    "R01871-I013",
+    "R01871-I014",
+    "R01871-I015",
+    "R01871-I016",
+    "R01871-I017",
+    "R01871-I018",
+    "R01871-I019",
+    "R01871-I020",
+    "R01871-I021",
+    "R01871-I026",
+    "R00222-I021",
+    "R00222-I022",
+    "R00222-I023",
+    "R00222-I024",
+    "R00222-I025",
+    "R00222-I026",
+    "R00222-I027",
+    "R00222-I028",
+    "R00222-I029",
+    "R00222-I030",
+    "R00222-I031",
+    "R00222-I032",
+    "R00222-I033",
+    "R00222-I034",
+    "R00222-I035",
+    "R00222-I036",
+    "R00222-I037",
+    "R00222-I038",
+    "R00222-I039",
+    "R00222-I041",
+    "R00222-I044"
+  ],
+  "proposedTableHashes": {
+    "price_items.txt": "424e38daedffb0ff14fabd5271e82c782eb4fa3301c34583b517c9f604b91fb7",
+    "price_profile.txt": "613f66029dd5ded3e3755299f15ce1fb3256d35493c04f3db4db9b29d6fc2aee"
+  },
+  "restaurantsSha256": "d747363349720d0288ba9572d05070d8e4208230a2a100f793503c63c00ea2b0",
+  "reviewManifestSha256": "bacae918e04707bc33abddfab2eff3d126fa528f12680e78081fd11f81d3ad9e",
+  "reviewToken": "bacae918e047",
+  "simulatedTableHashes": {
+    "price_items.txt": "3009807f42d52b84682c4d8b62c5199ffd92394fcd7405a43e1ac3cf7c3421b8",
+    "price_profile.txt": "613f66029dd5ded3e3755299f15ce1fb3256d35493c04f3db4db9b29d6fc2aee"
+  },
+  "spotChecks": [
+    {
+      "itemName": "Soft Drinks",
+      "pdfPageOrSection": "p. 14 / Drinks",
+      "price": "5.00",
+      "restaurantId": "R00222",
+      "variant": ""
+    },
+    {
+      "itemName": "Makamakan Signature Kopi",
+      "pdfPageOrSection": "p. 14 / Drinks",
+      "price": "5.00",
+      "restaurantId": "R00222",
+      "variant": "Hot"
+    },
+    {
+      "itemName": "Roti Bakar Pandan Kaya & Mentega",
+      "pdfPageOrSection": "p. 7 / Bread",
+      "price": "6.90",
+      "restaurantId": "R00222",
+      "variant": ""
+    },
+    {
+      "itemName": "Makamakan Signature Kopi",
+      "pdfPageOrSection": "p. 14 / Drinks",
+      "price": "8.00",
+      "restaurantId": "R00222",
+      "variant": "Ping (iced)"
+    },
+    {
+      "itemName": "Kaya Kok Crispy Puff",
+      "pdfPageOrSection": "p. 5 / Traditional Snack",
+      "price": "8.90",
+      "restaurantId": "R00222",
+      "variant": "2 pcs"
+    },
+    {
+      "itemName": "Pisang Goreng with Sambal Kicap",
+      "pdfPageOrSection": "p. 6 / For Sharing",
+      "price": "10.90",
+      "restaurantId": "R00222",
+      "variant": ""
+    },
+    {
+      "itemName": "Shaved Ice Jagung",
+      "pdfPageOrSection": "p. 13 / Desserts",
+      "price": "12.90",
+      "restaurantId": "R00222",
+      "variant": ""
+    },
+    {
+      "itemName": "Nasi Lemak",
+      "pdfPageOrSection": "p. 8 / Nasi Lemak",
+      "price": "14.90",
+      "restaurantId": "R00222",
+      "variant": ""
+    },
+    {
+      "itemName": "Char Kuey Teow",
+      "pdfPageOrSection": "p. 9 / Noodles",
+      "price": "21.90",
+      "restaurantId": "R00222",
+      "variant": "Ayam"
+    },
+    {
+      "itemName": "Lontong Muar",
+      "pdfPageOrSection": "p. 6 / For Sharing",
+      "price": "22.90",
+      "restaurantId": "R00222",
+      "variant": "Spicy Sambal Sotong"
+    },
+    {
+      "itemName": "Nasi Goreng Cina with Sweet & Sour Chicken",
+      "pdfPageOrSection": "p. 11 / Rice",
+      "price": "23.90",
+      "restaurantId": "R00222",
+      "variant": ""
+    },
+    {
+      "itemName": "Mixed Grilled Platter",
+      "pdfPageOrSection": "p. 12 / Western",
+      "price": "58.90",
+      "restaurantId": "R00222",
+      "variant": ""
+    },
+    {
+      "itemName": "Gelato Artigianale",
+      "pdfPageOrSection": "dessert",
+      "price": "15.00",
+      "restaurantId": "R01871",
+      "variant": ""
+    },
+    {
+      "itemName": "Margherita",
+      "pdfPageOrSection": "pizza",
+      "price": "39.00",
+      "restaurantId": "R01871",
+      "variant": ""
+    },
+    {
+      "itemName": "Parmigiana di Zucchine",
+      "pdfPageOrSection": "starters",
+      "price": "44.00",
+      "restaurantId": "R01871",
+      "variant": ""
+    },
+    {
+      "itemName": "Linguine Al Pesto",
+      "pdfPageOrSection": "primi",
+      "price": "58.00",
+      "restaurantId": "R01871",
+      "variant": ""
+    },
+    {
+      "itemName": "Pollo Alla Milanese",
+      "pdfPageOrSection": "secondi",
+      "price": "75.00",
+      "restaurantId": "R01871",
+      "variant": ""
+    },
+    {
+      "itemName": "Filetto Di Black Angus (200gm)",
+      "pdfPageOrSection": "STEAK SECTION",
+      "price": "168.00",
+      "restaurantId": "R01871",
+      "variant": ""
+    }
+  ]
+}

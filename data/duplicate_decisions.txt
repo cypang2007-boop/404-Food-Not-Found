@@ -1,0 +1,2 @@
+#schema=duplicate_decisions.v1|source=Member 2 Phase 3b
+osmKeyA|osmKeyB|decision|evidence|checkedAt|checkedBy

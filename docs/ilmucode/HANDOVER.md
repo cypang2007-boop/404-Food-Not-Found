@@ -4,6 +4,19 @@
 **Last updated:** 30 Nov 2026, after the 17:39 MYT owner instruction (Stage 2 accepted; Phase 4 authorised). **Update after every run.** Status words: *Reported* = stated by ILMUCode, not re-run by Claude; *Read* = Claude opened the file.
 **Branch:** `feature/restaurant`. Commits so far (oldest first): `039a529` docs v1.7 · `488d21e` docs v1.8 / V6.1 / R3 proposal / this file · `8363280` Phase 3c R2 · `4bee1d5` Phase 3c Stage 2 (HEAD when this was written). Nothing in this file is committed until the owner commits it. None of these commits is pushed yet.
 
+## Mall outing and photo checkpoint — 6 Dec 2026
+
+- Mall results use the restaurant card grid. All 33 cards have venue photos with linked credits in `frontend/data/malls.json`. The browser loaded all 33 photos.
+- Plan a trip submits the mall ID to the existing outing endpoint. Maven packages the same mall catalog used by the browser, and the backend resolves the verified coordinates and exact carpool destination. The standard planner supplies the map, travel options and a checked AI narrative when available, with a summary from the verified data as fallback.
+- The targeted backend suite passed 52 tests. Desktop and mobile Chrome checks verified the new card layout and the mall outing flow, including a rendered Leaflet map with loaded tiles. The local backend returned the verified data summary during the smoke test.
+
+## Mall search checkpoint — 6 Dec 2026
+
+- The `menu-integration` worktree adds Mall mode on the Food view. The local mall catalog in `frontend/data/malls.json` includes 33 public malls and retail complexes. Locations came from an OpenStreetMap mall search supplemented by local retail directories and developer sources. Distances use the Haversine formula from UM KL Gate (G01), with a 5.1 km cutoff for the approximate 5 km search.
+- The catalog records location and dining sources. Dining picks are curated from named outlets at the specific location. Thirty malls have five picks. Bangsar Village III has one, Kompleks Kota Raya has four, and Digital Mall PJ has no verified named dining outlet. The packaged and browser restaurant datasets are identical to the preceding integration.
+- Public transport sends the mall coordinates through the existing directions endpoint and uses the same point for the Google Maps link. Mall carpool searches pass the exact mall as the existing board destination. The explicit `(Mall)` suffix preserves the destination when a mall name would otherwise resolve to a district alias.
+- Nineteen targeted Maven tests passed. The full Maven suite ran 745 tests with seven skipped and the previously reproduced `ChipLocalisationTest` failure. The Chrome mobile smoke check passed mall browsing, search, dining lists, public transport, mall carpool filtering and switching back to restaurant search.
+
 ## Menu integration checkpoint — 5 Dec 2026
 
 - `menu-integration` starts at `aa0d5e7`. The merge of `origin/feature/restaurant` at `580cf0c` is staged for owner review.

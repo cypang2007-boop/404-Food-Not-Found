@@ -16,6 +16,27 @@ function fillPlanWhen() {
 fillPlanWhen();
 document.addEventListener("fnf:view", e => { if (e.detail && e.detail.view === "plan") fillPlanWhen(); });
 
+let planMall = null;
+function setPlanMall(mall) {
+ planMall = mall;
+ $("plan-destination-label").textContent = mall ? "Mall" : "Destination area";
+ $("plan-restaurant-field").hidden = Boolean(mall);
+}
+$("plan-destination").addEventListener("input", () => {
+ if (planMall && $("plan-destination").value !== planMall.name) setPlanMall(null);
+});
+
+function prefillPlanFromMall(mall) {
+ if (planMall?.id !== mall.id) $("plan-result").replaceChildren();
+ setPlanMall(mall);
+ $("plan-destination").value = mall.name;
+ $("plan-restaurant").value = "";
+ $("plan-restaurant-id").value = "";
+ say($("plan-status"), "");
+ showView("plan");
+ $("plan-day").focus({ preventScroll: true });
+}
+
 // a hand-typed restaurant name is no longer the restaurant picked in Discover
 $("plan-restaurant").addEventListener("input", () => { $("plan-restaurant-id").value = ""; });
 // the same suggestions as Rides: picking one keeps its id (exact drop-off, real walk) and fills the area if empty
@@ -36,6 +57,7 @@ function planToRestaurant(r) {
 
 /** "Plan a trip to this restaurant" from the Discover detail panel. */
 function prefillPlanFromRestaurant(r) {
+ setPlanMall(null);
  const st = $("plan-status");
  $("plan-restaurant").value = r.name || "";
  $("plan-restaurant-id").value = r.id || "";
@@ -62,6 +84,7 @@ async function planTrip() {
  if (dp) { showProblem(st, ["plan-clock", dp]); return; }
  const flexMinutes = Number($("plan-flex").value) || 0;
  const body = { destinationArea, departureDateTime, flexMinutes, origin: $("plan-origin").value.trim() || "Universiti Malaya" };
+ if (planMall) body.mallId = planMall.id;
  const restaurantName = $("plan-restaurant").value.trim();
  if (restaurantName) body.restaurantName = restaurantName;
  if ($("plan-restaurant-id").value) body.restaurantId = $("plan-restaurant-id").value;
@@ -72,7 +95,10 @@ async function planTrip() {
   const box = $("plan-result");
   box.replaceChildren(el("p", "muted", "Planning from verified data…"));
   try {
-   renderPlan(await api("/ai/outing-plan", { method: "POST", body }) || {}, body);
+   const result = await api("/ai/outing-plan", { method: "POST", body }) || {};
+   if ((body.mallId || null) !== (planMall?.id || null)) return;
+   if (body.mallId) body.destinationArea = result.destinationArea;
+   renderPlan(result, body);
    // one column (phones, small windows): the result is below the form, so bring it into view
    if (window.matchMedia("(max-width: 1100px)").matches) box.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
   }
@@ -98,7 +124,7 @@ function renderPlan(r, req) {
  }
  if (req.returnNote) story.append(el("p", "plan-todo", `Getting back: ${req.returnNote}`));
  box.append(story);
- if (!req.restaurantId) box.append(placesToEat(r.destinationArea || req.destinationArea, req.restaurantName));
+ if (!req.restaurantId && !req.mallId) box.append(placesToEat(r.destinationArea || req.destinationArea, req.restaurantName));
  // 2. map + the three ways there (travel.js). Rides you're already in never appear as options to join.
  const options = Array.isArray(r.carpoolOptions) ? r.carpoolOptions.filter(g => g && g.groupId) : [];
  const mine = myRideNear(req.destinationArea, req.departureDateTime);

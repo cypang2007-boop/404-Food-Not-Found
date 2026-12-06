@@ -26,9 +26,17 @@ public class PlanSpecialist {
 
  /** #71 Google Maps transit directions from the given origin (default Universiti Malaya). */
  public static String mapsLink(String origin, String destination) {
+  return transitMapsLink(origin, destination + ", Malaysia");
+ }
+
+ public static String mapsLink(String origin, double latitude, double longitude) {
+  return transitMapsLink(origin, latitude + "," + longitude);
+ }
+
+ private static String transitMapsLink(String origin, String destination) {
   String o = origin==null || origin.isBlank() ? DEFAULT_ORIGIN : origin.trim();
   return "https://www.google.com/maps/dir/?api=1&origin="+URLEncoder.encode(o+", Kuala Lumpur", StandardCharsets.UTF_8)
-   +"&destination="+URLEncoder.encode(destination+", Malaysia", StandardCharsets.UTF_8)+"&travelmode=transit";
+   +"&destination="+URLEncoder.encode(destination, StandardCharsets.UTF_8)+"&travelmode=transit";
  }
 
  /** The estimate lines exactly as the AI may quote them. */

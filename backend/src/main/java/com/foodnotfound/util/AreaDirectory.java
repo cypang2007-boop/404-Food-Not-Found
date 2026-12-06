@@ -117,6 +117,10 @@ public final class AreaDirectory {
  public static String canonicalName(String raw) {
   String t = tidy(raw);
   if(t.isEmpty()) return t;
+  // A ride selected from Mall search keeps the named destination instead of resolving to a district alias.
+  if(t.length() > 7 && t.regionMatches(true, t.length() - 7, " (Mall)", 0, 7)) {
+   return t.substring(0, t.length() - 7) + " (Mall)";
+  }
   String k = key(t);
   for(String[] row:AREAS) for(String a:row) if(key(a).equals(k)) return row[0];
   Matcher ss = SS_KEY.matcher(k);

@@ -45,10 +45,28 @@ function collectFoodFilters() {
 }
 
 let foodSearchSeq = 0;
+function setFoodSearchType(type) {
+ const isMall = type === "mall";
+ $("food-search-type").value = type;
+ $("search-form").hidden = isMall;
+ $("food-filters-title").textContent = isMall ? "Malls within about 5 km of UM" : "Filter off-campus spots within 10 km";
+ $("name-search-label").textContent = isMall ? "Search malls by name" : "Search restaurants by name";
+ $("name-search").placeholder = isMall ? "Search malls by name or area" : "Search restaurants by name, e.g. Nasi Kandar";
+}
+setFoodSearchType($("food-search-type").value);
+$("food-search-type").addEventListener("change", e => {
+ setFoodSearchType(e.target.value);
+ $("restaurant-results").replaceChildren();
+ runRestaurantSearch();
+});
 async function runRestaurantSearch(extraQuery) {
  const seq = ++foodSearchSeq; // typing fires several searches: only the newest one may draw
+ if ($("food-search-type").value === "mall") {
+  await showMallResults($("name-search").value, () => seq === foodSearchSeq);
+  return;
+ }
  const btn = $("search-form")?.querySelector('button[type="submit"]');
- await withBusy(btn, "Searching…", async () => {
+ await withBusy(btn?.disabled ? null : btn, "Searching…", async () => {
   say($("search-status"), "Searching off-campus spots within 10 km of UM…");
   const body = collectFoodFilters();
   if (extraQuery) body.query = extraQuery;
@@ -674,15 +692,32 @@ async function loadReviewSummary(r, card) {
 }
 
 // ---------- public transport directions ----------
-$("transport-form").addEventListener("submit", async e => {
+let transportRequest = 0;
+let transportMall;
+$("transport-destination").addEventListener("input", () => { transportMall = undefined; });
+$("transport-form").addEventListener("submit", e => {
  e.preventDefault();
- const btn = e.target.querySelector("button");
+ showTransportDirections(transportMall);
+});
+
+async function showTransportDirections(mall, btn = $("transport-form").querySelector("button")) {
+ if (btn.disabled) return;
+ transportMall = mall;
+ const request = ++transportRequest;
  const q = new URLSearchParams({ origin: $("transport-origin").value, destination: $("transport-destination").value });
  const box = $("transport-result");
+ if (mall) {
+  q.set("destinationLat", mall.latitude);
+  q.set("destinationLon", mall.longitude);
+ }
+ const mapsTarget = mall && new URLSearchParams({ api: "1", origin: q.get("origin") || "Universiti Malaya",
+  destination: [mall.latitude, mall.longitude].join(","), travelmode: "transit" });
+ const mapsHref = mall && "https://www.google.com/maps/dir/?" + mapsTarget;
  await withBusy(btn, "Loading…", async () => {
   box.replaceChildren(el("p", "muted", "Checking UM transit routes…"));
   try {
    const r = await api(`/transport/directions?${q}`) || {};
+   if (request !== transportRequest) return;
    box.replaceChildren();
    if (r.summary) box.append(el("p", "transport-summary", r.summary));
    if (Array.isArray(r.steps) && r.steps.length) {
@@ -690,17 +725,15 @@ $("transport-form").addEventListener("submit", async e => {
     r.steps.forEach(step => ol.append(el("li", null, String(step))));
     box.append(ol);
    }
-   const url = safeUrl(r.directionsUrl);
-   if (url) {
-    const a = el("a", "button small outline transport-maps-btn", "Open live transit in Google Maps");
-    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
-    box.append(a);
-   }
+   const url = safeUrl(mapsHref || r.directionsUrl);
+   if (url) box.append(mallExternalLink(url, "Open live transit in Google Maps"));
   } catch (err) {
+   if (request !== transportRequest) return;
    box.replaceChildren(el("p", "status status-error", err.message));
+   if (mapsHref) box.append(mallExternalLink(mapsHref, "Open live transit in Google Maps"));
   }
  });
-});
+}
 
 // ---------- spec v3: Home craving hero (filters Food directly + optional Ask AI) ----------
 $("craving-form").addEventListener("submit", e => {
@@ -723,6 +756,7 @@ document.querySelectorAll(".craving-chips [data-craving]").forEach(b => b.addEve
 }));
 
 function applyCravingLocally(text) {
+ setFoodSearchType("restaurant");
  foodAutoLoaded = true;
  if (!text) { resetFoodFilters(); return; }
  $("cuisine").value = "";

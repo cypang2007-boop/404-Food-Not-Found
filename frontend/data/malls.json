@@ -1,0 +1,918 @@
+{
+  "checkedAt": "2026-12-06",
+  "origin": {
+    "name": "UM KL Gate",
+    "latitude": 3.118731,
+    "longitude": 101.662779
+  },
+  "radiusKm": 5.1,
+  "attribution": "Mall locations include OpenStreetMap data © OpenStreetMap contributors (ODbL).",
+  "malls": [
+    {
+      "id": "kl-gateway",
+      "name": "KL Gateway Mall",
+      "address": "2 Jalan Kerinchi, Kuala Lumpur",
+      "latitude": 3.1136378,
+      "longitude": 101.6632437,
+      "distanceKm": 0.57,
+      "coordinatesSource": "https://www.openstreetmap.org/way/479429086",
+      "aliases": [
+        "Kerinchi",
+        "Bangsar South"
+      ],
+      "website": "https://www.klgatewaymall.com/",
+      "diningSource": "https://www.klgatewaymall.com/stores/food-and-beverage?per_page=24",
+      "dining": [
+        "Aroii Thai",
+        "KungFu Soup",
+        "Suria Nasi Kandar",
+        "Ayam Penyet Best",
+        "Burger King"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/KL_Gateway_Mall_A1.jpg/500px-KL_Gateway_Mall_A1.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:KL_Gateway_Mall_A1.jpg",
+        "credit": "PulauKakatua19 · CC BY-SA 3.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0"
+      }
+    },
+    {
+      "id": "south-link",
+      "name": "South Link Retail",
+      "address": "2A Jalan Kerinchi Kiri 2, Bangsar South, Kuala Lumpur",
+      "latitude": 3.113276,
+      "longitude": 101.665456,
+      "distanceKm": 0.68,
+      "coordinatesSource": "https://malaysiaproperty4u.com/projects/south-link-bangsar-south/",
+      "aliases": [
+        "South Link",
+        "Bangsar South",
+        "Kerinchi"
+      ],
+      "website": "https://bangsarsouth.com/explore/retail/",
+      "diningSource": "https://bangsarsouth.com/directory/",
+      "dining": [
+        "Shishido Express",
+        "Oh My Nasi Lemak",
+        "De Yuan Mee Tarik",
+        "BabSang",
+        "Fukuniku"
+      ],
+      "photo": {
+        "url": "https://propcafe.net/wp-content/uploads/2021/12/WhatsApp-Image-2021-12-04-at-3.56.36-PM-300x225.jpeg",
+        "source": "https://propcafe.net/propcafe-360-degree-view-south-link-lifestyle-apartment-by-uoa/",
+        "credit": "PROPCAFE"
+      }
+    },
+    {
+      "id": "vertical-podium",
+      "name": "The Vertical Podium",
+      "address": "8 Jalan Kerinchi, Bangsar South, Kuala Lumpur",
+      "latitude": 3.11066,
+      "longitude": 101.66574,
+      "distanceKm": 0.96,
+      "coordinatesSource": "https://www.openstreetmap.org/way/307305639",
+      "aliases": [
+        "The Vertical",
+        "Bangsar South",
+        "Kerinchi"
+      ],
+      "website": "https://uoa.com.my/property/details/bangsar-south-the-vertical-podium/",
+      "diningSource": "https://bangsarsouth.com/directory/",
+      "dining": [
+        "Botanica + Co",
+        "Botanica Deli",
+        "Makan Makan by Hock Kee",
+        "The Basic",
+        "Sushi Plus"
+      ],
+      "photo": {
+        "url": "https://bangsarsouth.com/wp-content/themes/bangsarsouth2018/img/experience-page/lifestyle/the-vertical-podium.jpg",
+        "source": "https://bangsarsouth.com/explore/retail/",
+        "credit": "Bangsar South"
+      }
+    },
+    {
+      "id": "nexus",
+      "name": "Nexus Bangsar South",
+      "address": "7 Jalan Kerinchi, Bangsar South, Kuala Lumpur",
+      "latitude": 3.1096868,
+      "longitude": 101.6653929,
+      "distanceKm": 1.05,
+      "coordinatesSource": "https://www.openstreetmap.org/way/307296552",
+      "aliases": [
+        "Nexus",
+        "Kerinchi"
+      ],
+      "website": "https://nexus.bangsarsouth.com/",
+      "diningSource": "https://bangsarsouth.com/directory/",
+      "dining": [
+        "Dao Xiang Chinese Cuisine",
+        "Edo Ichi",
+        "SOULed OUT",
+        "Streat Thai",
+        "Dolce Vita Ristorante Pizzeria"
+      ],
+      "photo": {
+        "url": "https://bangsarsouth.com/wp-content/themes/bangsarsouth2018/img/experience-page/lifestyle/nexus.jpg",
+        "source": "https://bangsarsouth.com/explore/retail/",
+        "credit": "Bangsar South"
+      }
+    },
+    {
+      "id": "the-sphere",
+      "name": "The Sphere",
+      "address": "No. 1 Avenue 1, Bangsar South, Kuala Lumpur",
+      "latitude": 3.1105092,
+      "longitude": 101.6675603,
+      "distanceKm": 1.06,
+      "coordinatesSource": "https://www.openstreetmap.org/way/307296591",
+      "aliases": [
+        "Kerinchi"
+      ],
+      "website": "https://thesphere.com.my/",
+      "diningSource": "https://bangsarsouth.com/directory/",
+      "dining": [
+        "The Farm",
+        "Oriental Treasure",
+        "Portofino",
+        "Rasa Viet",
+        "Ali, Muthu & Ah Hock"
+      ],
+      "photo": {
+        "url": "https://thesphere.com.my/wp-content/uploads/2019/06/the_sphere_foyer_G_home_3.jpg",
+        "source": "https://thesphere.com.my/",
+        "credit": "The Sphere"
+      }
+    },
+    {
+      "id": "kl-eco-city",
+      "name": "KL Eco City Mall",
+      "address": "3 Jalan Bangsar, Kuala Lumpur",
+      "latitude": 3.1191391,
+      "longitude": 101.6741869,
+      "distanceKm": 1.27,
+      "coordinatesSource": "https://www.openstreetmap.org/node/10701993366",
+      "aliases": [
+        "INC KL Eco City",
+        "Abdullah Hukum"
+      ],
+      "website": "https://spsetia.com/retails/inc-klec/",
+      "diningSource": "https://spsetia.com/retails/inc-klec/level-2-the-hub/ecoring-malaysia/",
+      "dining": [
+        "Superluna",
+        "Oiso Korean Restaurant",
+        "Salad Atelier",
+        "Perfect Cuisine",
+        "ZUS Coffee"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/KLEC_Mall_interior_%28220522%29_01.jpg/500px-KLEC_Mall_interior_%28220522%29_01.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:KLEC_Mall_interior_(220522)_01.jpg",
+        "credit": "*angys* · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "the-gardens",
+      "name": "The Gardens Mall",
+      "address": "Lingkaran Syed Putra, Mid Valley City, Kuala Lumpur",
+      "latitude": 3.118543,
+      "longitude": 101.6760207,
+      "distanceKm": 1.47,
+      "coordinatesSource": "https://www.openstreetmap.org/way/1447921006",
+      "aliases": [
+        "Mid Valley",
+        "Abdullah Hukum"
+      ],
+      "website": "https://www.thegardensmall.com.my/",
+      "diningSource": "https://www.thegardensmall.com.my/stores?search_category=24",
+      "dining": [
+        "Din Tai Fung",
+        "IPPUDO & MAiSEN",
+        "Alexis",
+        "Fong Lye Coffee & Tea House",
+        "Absolute Thai"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/The_Gardens_Mall_%28220709%29_01.jpg/500px-The_Gardens_Mall_%28220709%29_01.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:The_Gardens_Mall_(220709)_01.jpg",
+        "credit": "*angys* · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "bangsar-village",
+      "name": "Bangsar Village",
+      "address": "1 Jalan Telawi 1, Bangsar Baru, Kuala Lumpur",
+      "latitude": 3.1295852,
+      "longitude": 101.670792,
+      "distanceKm": 1.5,
+      "coordinatesSource": "https://www.openstreetmap.org/way/25385811",
+      "aliases": [
+        "Bangsar Village I",
+        "BV1"
+      ],
+      "website": "https://www.bangsarvillage.com/",
+      "diningSource": "https://www.bangsarvillage.com/blank-1",
+      "dining": [
+        "Village Roast Duck",
+        "Kayra",
+        "Chatterbox HK",
+        "Ben's",
+        "Basil Thai Noodle Bar"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4f/Bangsar_Village_%28211211%29_01.jpg/500px-Bangsar_Village_%28211211%29_01.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Bangsar_Village_(211211)_01.jpg",
+        "credit": "*angys* · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "mid-valley",
+      "name": "Mid Valley Megamall",
+      "address": "Lingkaran Syed Putra, Mid Valley City, Kuala Lumpur",
+      "latitude": 3.117656,
+      "longitude": 101.677294,
+      "distanceKm": 1.62,
+      "coordinatesSource": "https://www.openstreetmap.org/way/922804567",
+      "aliases": [
+        "MVM",
+        "Mid Valley City"
+      ],
+      "website": "https://www.midvalley.com.my/",
+      "hours": "10 am–10 pm",
+      "diningSource": "https://www.midvalley.com.my/food/directory/",
+      "dining": [
+        "Sushi Zanmai",
+        "Amarin Heavenly Thai",
+        "Hong Kong Kim Gary Restaurant",
+        "RA-MEN BANKARA",
+        "DubuYo"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Mid_Valley_Megamall_2020_1.jpg/500px-Mid_Valley_Megamall_2020_1.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Mid_Valley_Megamall_2020_1.jpg",
+        "credit": "Brownc · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "bangsar-village-ii",
+      "name": "Bangsar Village II",
+      "address": "2 Jalan Telawi 1, Bangsar Baru, Kuala Lumpur",
+      "latitude": 3.1306741,
+      "longitude": 101.6714056,
+      "distanceKm": 1.64,
+      "coordinatesSource": "https://www.openstreetmap.org/way/278144673",
+      "aliases": [
+        "Bangsar Village 2",
+        "BV2"
+      ],
+      "website": "https://www.bangsarvillage.com/",
+      "diningSource": "https://www.bangsarvillage.com/blank-1",
+      "dining": [
+        "Marmalade Cafe",
+        "Bunga Kantan by Little Penang Café",
+        "Citrus Cafe",
+        "Mantra",
+        "The Coffee Bean & Tea Leaf"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Bangsar_Village_2_%28211211%29_02.jpg/500px-Bangsar_Village_2_%28211211%29_02.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Bangsar_Village_2_(211211)_02.jpg",
+        "credit": "*angys* · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "bangsar-village-iii",
+      "name": "Bangsar Village III",
+      "address": "Jalan Telawi 2, Bangsar Baru, Kuala Lumpur",
+      "latitude": 3.131196,
+      "longitude": 101.6709833,
+      "distanceKm": 1.66,
+      "coordinatesSource": "https://www.openstreetmap.org/node/4634938164",
+      "aliases": [
+        "Bangsar Village 3",
+        "BV3",
+        "Telawi Square"
+      ],
+      "diningSource": "https://theedgemalaysia.com/node/811816",
+      "dining": [
+        "Haidilao Hot Pot"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Sports_Direct_Bangsar_Village_3_%28211211%29.jpg/500px-Sports_Direct_Bangsar_Village_3_%28211211%29.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Sports_Direct_Bangsar_Village_3_(211211).jpg",
+        "credit": "*angys* · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "amcorp",
+      "name": "Amcorp Mall",
+      "address": "18 Persiaran Barat, Petaling Jaya",
+      "latitude": 3.10492,
+      "longitude": 101.64714,
+      "distanceKm": 2.32,
+      "coordinatesSource": "https://www.openstreetmap.org/way/323762857",
+      "aliases": [
+        "Taman Jaya",
+        "Seksyen 52"
+      ],
+      "diningSource": "https://visitpetalingjaya.com/amcorp-mall/shops/food",
+      "dining": [
+        "Rak Thai",
+        "Restoran Kapitan",
+        "Kafe Che'",
+        "Famous Amos",
+        "Subway"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Amcorp_Mall_%28211104%29.jpg/500px-Amcorp_Mall_%28211104%29.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Amcorp_Mall_(211104).jpg",
+        "credit": "*angys* · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "klgcc-mall",
+      "name": "KLGCC Mall",
+      "address": "Jalan Bukit Kiara 1, Kuala Lumpur",
+      "latitude": 3.138312,
+      "longitude": 101.6491515,
+      "distanceKm": 2.65,
+      "coordinatesSource": "https://www.openstreetmap.org/way/871926597",
+      "aliases": [
+        "Bukit Kiara",
+        "Kuala Lumpur Golf & Country Club"
+      ],
+      "website": "https://www.simedarbyproperty.com/malls/klgcc-mall/",
+      "diningSource": "https://www.simedarbyproperty.com/malls/klgcc-mall/",
+      "dining": [
+        "Serai",
+        "Siti Li Dining & Foodhall",
+        "Sushi Zanmai",
+        "Coast & Roast by Fish & Co.",
+        "Fiel Charcoal Grillhouse"
+      ],
+      "photo": {
+        "url": "https://www.simedarbyproperty.com/malls/klgcc-mall/share.jpg?v3",
+        "source": "https://www.simedarbyproperty.com/malls/klgcc-mall/",
+        "credit": "Sime Darby Property"
+      }
+    },
+    {
+      "id": "bangsar-shopping-centre",
+      "name": "Bangsar Shopping Centre",
+      "address": "285 Jalan Maarof, Bukit Bandaraya, Kuala Lumpur",
+      "latitude": 3.1431937,
+      "longitude": 101.6673269,
+      "distanceKm": 2.77,
+      "coordinatesSource": "https://www.openstreetmap.org/way/157187855",
+      "aliases": [
+        "BSC",
+        "Bangsar Shopping Center"
+      ],
+      "website": "https://www.bsc.com.my/",
+      "hours": "10 am–10 pm",
+      "diningSource": "https://www.bsc.com.my/directory",
+      "dining": [
+        "Dancing Fish",
+        "Grand Imperial Restaurant",
+        "COCA Restaurant",
+        "WIP",
+        "T42"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e1/Official_Venue%2C_Bangsar_Shopping_Centre_-BSCBFW17_%2834420162616%29.jpg/500px-Official_Venue%2C_Bangsar_Shopping_Centre_-BSCBFW17_%2834420162616%29.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Official_Venue,_Bangsar_Shopping_Centre_-BSCBFW17_(34420162616).jpg",
+        "credit": "gointernationalgroup.com photo gallery from Kuala Lumpur, Malaysia · CC BY 2.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/2.0"
+      }
+    },
+    {
+      "id": "scott-garden",
+      "name": "The Scott Garden",
+      "address": "289 Jalan Klang Lama, Kuala Lumpur",
+      "latitude": 3.0949836,
+      "longitude": 101.6739647,
+      "distanceKm": 2.92,
+      "coordinatesSource": "https://www.openstreetmap.org/way/145080960",
+      "aliases": [
+        "Old Klang Road",
+        "Jalan Klang Lama"
+      ],
+      "website": "https://www.thescottgarden.co/",
+      "diningSource": "https://alpha.edgeprop.my/listing/rental/3897999/kuala_lumpur/jalan_klang_lama_%28old_klang_road%29/commercial/shop/the-scott-garden-retail-space-for-rent",
+      "dining": [
+        "Coco Steamboat",
+        "Uncle Don's",
+        "Thai Mookata",
+        "Chohk Dee Thai Chicken Rice",
+        "Asian Corner"
+      ],
+      "photo": {
+        "url": "https://s3.ap-southeast-1.amazonaws.com/parkit-backend/parking-areas/601a5515851f180cc2be961d/6c2ba65b-582d-4e01-b612-a081a56329ca.webp",
+        "source": "https://www.parkitmy.com/parking-area/the-scott-garden",
+        "credit": "ParkIt"
+      }
+    },
+    {
+      "id": "pj33",
+      "name": "PJ33",
+      "address": "3 Jalan Profesor Khoo Kay Kim, Seksyen 13, Petaling Jaya",
+      "latitude": 3.11067,
+      "longitude": 101.63722,
+      "distanceKm": 2.98,
+      "coordinatesSource": "https://www.openstreetmap.org/way/881960596",
+      "aliases": [
+        "Jaya 33",
+        "PJ 33",
+        "Seksyen 13"
+      ],
+      "website": "https://pj33.com.my/",
+      "diningSource": "https://pj33.com.my/",
+      "dining": [
+        "Ali, Muthu & Ah Hock Kopitiam",
+        "Oiso Korean Restaurant",
+        "Secret Recipe",
+        "The Coffee Bean & Tea Leaf",
+        "Burger King"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/PJ33_%28240114%29_01.jpg/500px-PJ33_%28240114%29_01.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:PJ33_(240114)_01.jpg",
+        "credit": "*angys* · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "dc-mall",
+      "name": "Damansara City Mall",
+      "address": "6 Jalan Damanlela, Bukit Damansara, Kuala Lumpur",
+      "latitude": 3.1459833,
+      "longitude": 101.6616786,
+      "distanceKm": 3.03,
+      "coordinatesSource": "https://www.openstreetmap.org/way/463417580",
+      "aliases": [
+        "DC Mall",
+        "Pusat Bandar Damansara"
+      ],
+      "website": "https://damansaracity.com.my/retail/",
+      "diningSource": "https://damansaracity.com.my/retail/",
+      "dining": [
+        "Soleil Restaurant & Wine Bar",
+        "G Private Dining",
+        "Hometown Hainam Coffee",
+        "WHISK Coffee & Pantry",
+        "The Hub Coffee Roaster"
+      ],
+      "photo": {
+        "url": "https://web.p-t-group.com/uploaded_files/projects_image/275/1861/Damansara%20City_Malaysia%20%284%29.jpg",
+        "source": "https://web.p-t-group.com/sc/project-detail.php?projects_id=275",
+        "credit": "P&T Group"
+      }
+    },
+    {
+      "id": "pavilion-dh",
+      "name": "Pavilion Damansara Heights",
+      "address": "3 Jalan Damanlela, Bukit Damansara, Kuala Lumpur",
+      "latitude": 3.1459924,
+      "longitude": 101.6627607,
+      "distanceKm": 3.03,
+      "coordinatesSource": "https://www.openstreetmap.org/way/1158913675",
+      "aliases": [
+        "Pavilion DH",
+        "Pusat Bandar Damansara"
+      ],
+      "website": "https://pavilion-dh.com/",
+      "diningSource": "https://pavilion-dh.com/dine/",
+      "dining": [
+        "Oriental Kopi",
+        "Dragon-i Peking Duck",
+        "Fei Fan Hot Pot",
+        "PAUL Restaurant and Bakery",
+        "Para Thai"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/38/Pavilion_Damansara_Heights_main_entrance_%2823.12.09%29.jpg/500px-Pavilion_Damansara_Heights_main_entrance_%2823.12.09%29.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Pavilion_Damansara_Heights_main_entrance_(23.12.09).jpg",
+        "credit": "LegendaryLim · CC0",
+        "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+      }
+    },
+    {
+      "id": "jaya-shopping-centre",
+      "name": "Jaya Shopping Centre",
+      "address": "Jalan Profesor Khoo Kay Kim, Seksyen 14, Petaling Jaya",
+      "latitude": 3.1089401,
+      "longitude": 101.637008,
+      "distanceKm": 3.06,
+      "coordinatesSource": "https://www.openstreetmap.org/way/142490240",
+      "aliases": [
+        "Jaya SC",
+        "Jaya Shopping Center"
+      ],
+      "diningSource": "https://visitpetalingjaya.com/jaya-shopping-centre/shops/food",
+      "dining": [
+        "Texas Chicken",
+        "Kenny Rogers Roasters",
+        "The Fish Bowl",
+        "Bungkus Kaw Kaw",
+        "ZUS Coffee"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Jaya_Shopping_Centre.jpg/500px-Jaya_Shopping_Centre.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Jaya_Shopping_Centre.jpg",
+        "credit": "Chongkian · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "faber-towers",
+      "name": "Faber Towers",
+      "address": "Jalan Desa Bahagia, Taman Desa, Kuala Lumpur",
+      "latitude": 3.102156,
+      "longitude": 101.6848532,
+      "distanceKm": 3.07,
+      "coordinatesSource": "https://www.openstreetmap.org/way/1396066830",
+      "aliases": [
+        "Taman Desa"
+      ],
+      "dining": [
+        "The Butcher's Table",
+        "Koyaku Japanese Dining & Grill",
+        "Teppan Sakaba",
+        "LDG Brasserie",
+        "Wu Taiwan Restaurant"
+      ],
+      "diningSource": "https://newswav.com/article/food-guide-where-to-eat-in-taman-desa-kl-s-cosy-neighbourhood-A2603_xHTVHQ",
+      "photo": {
+        "url": "https://media.edgeprop.my/s3fs-public/4143_1603880453_5EdgPro5_fabertower_0.jpg",
+        "source": "https://www.edgeprop.my/listing/rental/1302956/kuala_lumpur/taman_desa_/commercial/office/faber-tower-nice-fitted-office-5840sf",
+        "credit": "EdgeProp listing"
+      }
+    },
+    {
+      "id": "jaya-one",
+      "name": "Jaya One",
+      "address": "72A Jalan Profesor Diraja Ungku Aziz, Seksyen 13, Petaling Jaya",
+      "latitude": 3.1175682,
+      "longitude": 101.6349969,
+      "distanceKm": 3.09,
+      "coordinatesSource": "https://www.openstreetmap.org/node/8768954942",
+      "aliases": [
+        "The School",
+        "The Square",
+        "Jaya 1"
+      ],
+      "website": "https://www.jayaone.com.my/",
+      "hours": "10 am–10 pm",
+      "diningSource": "https://www.jayaone.com.my/theschool",
+      "dining": [
+        "Streat Thai",
+        "Kim Lian Kee",
+        "Sushi Plus",
+        "Shanghai Da Da Huntun",
+        "Ah Ma Kitchen"
+      ],
+      "photo": {
+        "url": "https://static.wixstatic.com/media/689366_fc60135af9bc46d2bed2a5dd86578099~mv2.jpg/v1/fill/w_692,h_438,al_c,q_80/updated%20the%20school%20facade_JPG.jpg",
+        "source": "https://www.jayaone.com.my/leasing",
+        "credit": "Jaya One"
+      }
+    },
+    {
+      "id": "digital-mall",
+      "name": "Digital Mall PJ",
+      "address": "2 Jalan 14/20, Seksyen 14, Petaling Jaya",
+      "latitude": 3.1091628,
+      "longitude": 101.63635,
+      "distanceKm": 3.12,
+      "coordinatesSource": "https://maps.me/maps/country-malaysia/city-petaling-jaya-254073469/",
+      "aliases": [
+        "Digital Mall",
+        "Section 14"
+      ],
+      "website": "https://digitalmall.com.my/portalcms/about_us.html",
+      "dining": [],
+      "hours": "10 am–10 pm",
+      "diningSource": "https://www.digitalmall.com.my/portalcms/about_us.html",
+      "photo": {
+        "url": "https://digitalmall.com.my/portalcms/assets/www/images/1.jpg",
+        "source": "https://digitalmall.com.my/portalcms/about_us.html",
+        "credit": "Digital Mall"
+      }
+    },
+    {
+      "id": "nu-sentral",
+      "name": "NU Sentral",
+      "address": "201 Jalan Tun Sambanthan, Brickfields, Kuala Lumpur",
+      "latitude": 3.1332744,
+      "longitude": 101.6870844,
+      "distanceKm": 3.15,
+      "coordinatesSource": "https://www.openstreetmap.org/way/670478935",
+      "aliases": [
+        "KL Sentral",
+        "Brickfields"
+      ],
+      "website": "https://www.nusentral.com/",
+      "diningSource": "https://www.nusentral.com/floor-map/",
+      "dining": [
+        "Havana Dining",
+        "Dodo Korea",
+        "Sushi Zanmai",
+        "B.Bap Korean Food",
+        "Boat Noodle"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/NU_Sentral_%28230715-1629%29.jpg/500px-NU_Sentral_%28230715-1629%29.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:NU_Sentral_(230715-1629).jpg",
+        "credit": "Wee Hong · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "the-five",
+      "name": "The Five",
+      "address": "49 Jalan Dungun, Bukit Damansara, Kuala Lumpur",
+      "latitude": 3.15173,
+      "longitude": 101.66541,
+      "distanceKm": 3.68,
+      "coordinatesSource": "https://www.openstreetmap.org/way/354089707",
+      "aliases": [
+        "5th Place",
+        "Damansara Heights",
+        "Semantan"
+      ],
+      "website": "https://thefive.com.my/",
+      "diningSource": "https://thefive.com.my/tenants",
+      "dining": [
+        "Yellow Brick Road",
+        "BAKED by Kenny Hills Bakers",
+        "Pizza Mansion",
+        "rākh",
+        "Tina's Taqueria"
+      ],
+      "photo": {
+        "url": "https://thefive.com.my/img/site/about-us-1-small.webp",
+        "source": "https://thefive.com.my/about",
+        "credit": "The Five"
+      }
+    },
+    {
+      "id": "pearl-shopping-gallery",
+      "name": "Pearl Shopping Gallery",
+      "address": "Jalan Klang Lama, Kuala Lumpur",
+      "latitude": 3.0854962,
+      "longitude": 101.6740161,
+      "distanceKm": 3.9,
+      "coordinatesSource": "https://www.openstreetmap.org/way/464843888",
+      "aliases": [
+        "Pearl Malls",
+        "Old Klang Road"
+      ],
+      "website": "https://pearlmalls.com/",
+      "diningSource": "https://pearlmalls.com/store/",
+      "dining": [
+        "Tsuen Wan Restaurant",
+        "Pho Vietz & TKC Roast",
+        "Edelweiss Flagship Oyster Bar",
+        "Nikugaiya",
+        "Richeese Factory Malaysia"
+      ],
+      "photo": {
+        "url": "https://cdn1.npcdn.net/userfiles/18859/image/Pearl_Shopping_Gallery_2.jpg",
+        "source": "https://www.ballun.com.my/index.php?pages_id=12773&ws=pages",
+        "credit": "Ballun Distribution"
+      }
+    },
+    {
+      "id": "pearl-point",
+      "name": "Pearl Point Shopping Mall",
+      "address": "Batu 5 Jalan Klang Lama, Kuala Lumpur",
+      "latitude": 3.0845687,
+      "longitude": 101.6734386,
+      "distanceKm": 3.98,
+      "coordinatesSource": "https://www.openstreetmap.org/way/464843891",
+      "aliases": [
+        "Pearl Point",
+        "Pearl Malls",
+        "Old Klang Road"
+      ],
+      "website": "https://pearlmalls.com/",
+      "diningSource": "https://pearlmalls.com/store/",
+      "dining": [
+        "A&W",
+        "BiaoDi Kopitiam",
+        "Bungkus Kaw Kaw",
+        "Authentic Bakery",
+        "Baskin-Robbins"
+      ],
+      "photo": {
+        "url": "https://media.edgeprop.my/s3fs-public/96777_1645279818_5EdgPro5_pic01_0.jpg",
+        "source": "https://myshoppingmalls.com/selangor-shopping-malls/",
+        "credit": "EdgeProp listing"
+      }
+    },
+    {
+      "id": "3-damansara",
+      "name": "3 Damansara",
+      "address": "3 Jalan SS 20/27, Petaling Jaya",
+      "latitude": 3.1304682,
+      "longitude": 101.6270827,
+      "distanceKm": 4.17,
+      "coordinatesSource": "https://www.openstreetmap.org/way/154980806",
+      "aliases": [
+        "Tropicana City Mall",
+        "SS20"
+      ],
+      "website": "https://www.threedamansara.com/",
+      "diningSource": "https://www.capitaland.com/content/dam/capitaland-newsroom/International/2025/april/international-entertainment-and-live-performance-venue-makes-malaysian-debut-at-3-damansara/International%20entertainment%20and%20live%20performance%20venue%20makes%20Malaysian%20debut%20at%203%20Damansara.pdf#page=2",
+      "dining": [
+        "Kingdom Palace Restaurant",
+        "The Brew House",
+        "Oiso Korean Traditional Cuisine",
+        "Sushi Han",
+        "Rise & Sip"
+      ],
+      "photo": {
+        "url": "https://www.clmt.com.my/img/3damansara-banner2.jpg",
+        "source": "https://www.clmt.com.my/3damansara.html",
+        "credit": "CapitaLand Malaysia Trust"
+      }
+    },
+    {
+      "id": "central-market",
+      "name": "Central Market KL",
+      "address": "Jalan Hang Kasturi, Kuala Lumpur",
+      "latitude": 3.1457163,
+      "longitude": 101.6954609,
+      "distanceKm": 4.71,
+      "coordinatesSource": "https://www.openstreetmap.org/way/23768012",
+      "aliases": [
+        "Pasar Seni",
+        "Chinatown"
+      ],
+      "website": "https://centralmarket.com.my/",
+      "hours": "10 am–10 pm",
+      "diningSource": "https://centralmarket.com.my/store-category/food-and-beverages/",
+      "dining": [
+        "Precious Old China",
+        "Authentic Borneo Heritage",
+        "Mango Spice Restaurant",
+        "Masy Chicken Tenders",
+        "Kee Nguyen"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Central_Market_1.jpg/500px-Central_Market_1.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Central_Market_1.jpg",
+        "credit": "Slleong · CC0",
+        "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+      }
+    },
+    {
+      "id": "bloomsvale",
+      "name": "Bloomsvale Shopping Gallery",
+      "address": "137 Jalan Puchong, Kuala Lumpur",
+      "latitude": 3.0758591,
+      "longitude": 101.6607895,
+      "distanceKm": 4.77,
+      "coordinatesSource": "https://www.openstreetmap.org/way/1056150013",
+      "aliases": [
+        "Old Klang Road",
+        "Taman OUG"
+      ],
+      "website": "https://www.bloomsvale.shopping/",
+      "diningSource": "https://www.metproperty.com/news/kerjaya-prospek-property-open-bloomsvale-shopping-gallery-on-old-klang-road-kl",
+      "dining": [
+        "Nam Heong",
+        "Sushi Go",
+        "Subway",
+        "Gigi Coffee",
+        "Inside Scoop"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/Bloomsvale_Shopping_Gallery_%28240801%29_01.jpg/500px-Bloomsvale_Shopping_Gallery_%28240801%29_01.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Bloomsvale_Shopping_Gallery_(240801)_01.jpg",
+        "credit": "*angys* · CC BY-SA 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0"
+      }
+    },
+    {
+      "id": "the-starling",
+      "name": "The Starling",
+      "address": "6 Jalan SS 21/37, Damansara Utama, Petaling Jaya",
+      "latitude": 3.1352561,
+      "longitude": 101.6229642,
+      "distanceKm": 4.79,
+      "coordinatesSource": "https://www.openstreetmap.org/way/463362698",
+      "aliases": [
+        "Starling Mall",
+        "Damansara Uptown",
+        "SS21"
+      ],
+      "website": "https://www.thestarling.com.my/",
+      "diningSource": "https://upwards.com.my/outlet",
+      "dining": [
+        "Rakuzen",
+        "Nando's",
+        "Dim Dou Duck",
+        "Tang Room",
+        "Pho Vietz"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Starling_Mall_Entrance_1.jpg/500px-Starling_Mall_Entrance_1.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:Starling_Mall_Entrance_1.jpg",
+        "credit": "Slleong · CC0",
+        "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+      }
+    },
+    {
+      "id": "kota-raya",
+      "name": "Kompleks Kota Raya",
+      "address": "Jalan Tun Tan Cheng Lock, Kuala Lumpur",
+      "latitude": 3.1458281,
+      "longitude": 101.6980518,
+      "distanceKm": 4.94,
+      "coordinatesSource": "https://www.openstreetmap.org/way/23768620",
+      "aliases": [
+        "Kota Raya Complex",
+        "Chinatown",
+        "Little Manila"
+      ],
+      "diningSource": "https://www.malaymail.com/amp/news/life/2025/11/01/kota-raya-kls-little-manila-where-filipinos-gather-for-food-friends-and-a-taste-of-home/195508",
+      "dining": [
+        "Casa Pinoy Restaurant & Cafe",
+        "EatSAPinoy Restaurant & Cafe",
+        "Pusong Pinoy Cafe",
+        "Bliss 21 Cafe"
+      ],
+      "photo": {
+        "url": "https://sg1-cdn.pgimgs.com/projectnet-project/102869/ZPPHO.110152737.R800X800.jpg",
+        "source": "https://www.propertyguru.com.my/condo/kota-raya-complex-10300",
+        "credit": "PropertyGuru"
+      }
+    },
+    {
+      "id": "118-mall",
+      "name": "118 Mall",
+      "address": "Jalan Hang Jebat, Kuala Lumpur",
+      "latitude": 3.1412831,
+      "longitude": 101.7016064,
+      "distanceKm": 4.99,
+      "coordinatesSource": "https://www.openstreetmap.org/way/1415585083",
+      "aliases": [
+        "Merdeka 118",
+        "Merdeka",
+        "SOGO118"
+      ],
+      "website": "https://118mall-kl.com/",
+      "diningSource": "https://kualalumpurcity.my/what-to-eat-at-118-mall/",
+      "dining": [
+        "Cili Kampung",
+        "Nando's",
+        "Secret Recipe",
+        "Donkai",
+        "Makanism Foodhall"
+      ],
+      "photo": {
+        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/118_Mall_from_Jalan_Hang_Jebat.jpg/500px-118_Mall_from_Jalan_Hang_Jebat.jpg",
+        "source": "https://commons.wikimedia.org/wiki/File:118_Mall_from_Jalan_Hang_Jebat.jpg",
+        "credit": "Wlsrudals · CC0",
+        "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en"
+      }
+    },
+    {
+      "id": "hartamas",
+      "name": "Hartamas Shopping Centre",
+      "address": "60 Jalan Sri Hartamas 1, Kuala Lumpur",
+      "latitude": 3.1635801,
+      "longitude": 101.6568973,
+      "distanceKm": 5.03,
+      "coordinatesSource": "https://www.openstreetmap.org/way/315157767",
+      "aliases": [
+        "Plaza Damas",
+        "Sri Hartamas"
+      ],
+      "website": "https://www.mayland.com.my/hartamas-shopping-centre/",
+      "hours": "10 am–10 pm",
+      "diningSource": "https://www.globuya.com/MY/Kuala-Lumpur/453794101399616/Hartamas-Shopping-Centre",
+      "dining": [
+        "Malabar Palace",
+        "Hong Kong Kim Gary Restaurant",
+        "Subway",
+        "Tepuk Tepung Pâtisserie",
+        "illy Coffee"
+      ],
+      "photo": {
+        "url": "https://www.mayland.com.my/wp-content/uploads/Hartamas-Shopping-Mall-Header_01.jpg",
+        "source": "https://www.mayland.com.my/hartamas-shopping-centre/",
+        "credit": "Mayland"
+      }
+    }
+  ]
+}

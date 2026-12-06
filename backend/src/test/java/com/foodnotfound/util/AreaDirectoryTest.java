@@ -22,6 +22,13 @@ class AreaDirectoryTest {
   assertTrue(AreaDirectory.sameArea("SS2 ", "ss2"));
   assertFalse(AreaDirectory.sameArea("", ""));
  }
+ @Test void mallRidesKeepTheirExactDestination() {
+  assertEquals("Bangsar", AreaDirectory.canonicalName("Bangsar Village"));
+  assertEquals("Bangsar Village (Mall)", AreaDirectory.canonicalName("Bangsar Village (mall)"));
+  assertTrue(AreaDirectory.sameArea("Bangsar Village (Mall)", "bangsar village (mall)"));
+  assertFalse(AreaDirectory.sameArea("Bangsar Village (Mall)", "Bangsar Village II (Mall)"));
+  assertFalse(AreaDirectory.sameArea("Bangsar Village (Mall)", "Bangsar"));
+ }
  @Test void neighbours() {
   assertTrue(AreaDirectory.areNeighbours("Bangsar", "Bangsar South"));
   assertTrue(AreaDirectory.areNeighbours("ss3", "SS2"));

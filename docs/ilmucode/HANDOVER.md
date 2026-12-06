@@ -4,6 +4,17 @@
 **Last updated:** 30 Nov 2026, after the 17:39 MYT owner instruction (Stage 2 accepted; Phase 4 authorised). **Update after every run.** Status words: *Reported* = stated by ILMUCode, not re-run by Claude; *Read* = Claude opened the file.
 **Branch:** `feature/restaurant`. Commits so far (oldest first): `039a529` docs v1.7 · `488d21e` docs v1.8 / V6.1 / R3 proposal / this file · `8363280` Phase 3c R2 · `4bee1d5` Phase 3c Stage 2 (HEAD when this was written). Nothing in this file is committed until the owner commits it. None of these commits is pushed yet.
 
+## Mall integration with the latest restaurant-integration
+
+- Updated the local branch to GitHub commit `5e6975d` and reapplied the mall catalog, cards and outing planner. Mall searches and mall plans now restore after a page reload alongside the upstream restaurant Details and activity features. Direct mall transit directions are displayed inside the mall card.
+- Maven ran 805 tests with seven skipped and no failures. Chrome verified the new restaurant Details flow and mall search, photos, dining, transit, rides, the map and the Update action after a reload. The rebuilt local app serves the new code at port 5500.
+
+## Mall features on restaurant-integration
+
+- Ported the mall changes from the `menu-integration` worktree. The Food view has the same 33 malls, photos and dining picks. Public transport and carpool actions use the selected mall, and the outing planner resolves it from the shared mall catalog.
+- All 64 targeted backend tests passed. Chrome smoke testing exercised a mall photo, dining picks, direct public transport, the mall-filtered rides board and the outing planner with a map. The local outing used the verified data summary. The restaurant endpoint still listed 1,034 restaurants.
+- The port is in the local `restaurant-integration` worktree.
+
 ## 1. Execution status
 
 | Phase | Approval | Status | Evidence |

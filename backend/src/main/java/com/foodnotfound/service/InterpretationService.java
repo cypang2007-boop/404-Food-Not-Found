@@ -177,7 +177,7 @@ public class InterpretationService {
                                            String[][] carpoolOptions, String transportUrl, String returnNote, String[] travelFacts) {
   if(!isEnabled()) return new OutingPlanResult(false, null, null, true, "AI is not configured. See the structured plan sections below.");
   StringBuilder sb = new StringBuilder();
-  sb.append("Restaurant: ").append(restaurantName).append(" (").append(restaurantAddress).append(")\n");
+  sb.append("Destination: ").append(restaurantName).append(" (").append(restaurantAddress).append(")\n");
   sb.append("Intended departure: ").append(departure).append("\n");
   sb.append("Verified compatible carpool groups (Java-validated):\n");
   if(carpoolOptions==null || carpoolOptions.length==0) sb.append("- none currently open\n");

@@ -29,14 +29,15 @@ public class AiController {
  private final AuthManager auth;
  private final CarpoolInterpreter interpreter;
  private final TravelPlanner travelPlanner;
+ private final MallDirectory malls;
 
  public AiController(InterpretationService ai, PreferenceManager preferences, ReviewManager reviewManager,
                      RestaurantManager restaurantManager, CarpoolManager carpoolManager, AuthManager auth,
-                     CarpoolInterpreter interpreter, TravelPlanner travelPlanner) {
+                     CarpoolInterpreter interpreter, TravelPlanner travelPlanner, MallDirectory malls) {
   this.ai = ai; this.preferences = preferences; this.reviewManager = reviewManager;
   this.restaurantManager = restaurantManager; this.carpoolManager = carpoolManager; this.auth = auth;
   this.interpreter = interpreter;
-  this.travelPlanner = travelPlanner;
+  this.travelPlanner = travelPlanner; this.malls = malls;
  }
 
  // === #78 carpool interpretation: prefill only, never creates anything ===
@@ -83,7 +84,7 @@ public class AiController {
  // === Module 4: Outing Planning — framework doc §3.4 ===
  record OutingPlanRequest(String restaurantId, String restaurantName, String destinationArea,
                           String departureDateTime, String origin, String returnNote, String userId,
-                          Integer flexMinutes) {}
+                          Integer flexMinutes, String mallId) {}
  /** travel and summary are additive: the three ways there (estimates) and a Java-written summary that is always present. */
  record PlanData(InterpretationService.OutingPlanResult aiResult, MatchResult[] carpoolOptions, String transportUrl,
                  String departureDateTime, String departureLabel, String destinationArea, String origin,
@@ -95,19 +96,16 @@ public class AiController {
   if(body==null) throw new IllegalArgumentException("Request body is required");
   String user = auth.optionalUser(authorization);
   if(user!=null) AuthManager.requireSameUser(user, body.userId());
-  Restaurant restaurant = findRestaurant(body.restaurantId());
+  MallDirectory.Mall mall = body.mallId() == null || body.mallId().isBlank() ? null : malls.find(body.mallId());
+  if(mall == null && body.mallId() != null && !body.mallId().isBlank())
+   throw new IllegalArgumentException("Choose a mall from the Food view");
+  Restaurant restaurant = mall == null ? findRestaurant(body.restaurantId()) : null;
   String name = body.restaurantName()!=null && !body.restaurantName().isBlank() ? body.restaurantName().trim()
    : restaurant!=null ? restaurant.getName() : null;
   // #69 destination required; #70 the area comes from the destination text, then the restaurant's name/address
   String typed = body.destinationArea()==null ? "" : body.destinationArea().trim();
-  if(typed.isEmpty() && name==null) throw new IllegalArgumentException("Destination is required — type the area, e.g. SS2 or Bangsar");
-  String area = AreaDirectory.findInText(typed);
-  if(area==null && name!=null) area = AreaDirectory.findInText(name);
-  if(area==null && restaurant!=null) area = AreaDirectory.findInText(restaurant.getAddress());
-  if(area==null) {
-   if(typed.isEmpty()) throw new IllegalArgumentException("Couldn't tell the area from \""+name+"\" — type the destination area, e.g. SS2");
-   area = CarpoolManager.cleanArea(typed); // validated free text (charset, 2–80 chars)
-  }
+  if(mall==null && typed.isEmpty() && name==null) throw new IllegalArgumentException("Destination is required — type the area, e.g. SS2 or Bangsar");
+  String area = mall != null ? CarpoolManager.cleanArea(mall.name() + " (Mall)") : outingArea(typed, name, restaurant);
   // #10 not in the past, ≥ 15 min ahead, ≤ 14 days (same rule as carpools)
   LocalDateTime dep = carpoolManager.validateDeparture(body.departureDateTime());
   String iso = TimeUtil.minutes(dep);
@@ -126,14 +124,26 @@ public class AiController {
    verified[i] = new String[]{m.getGroupId()+" to "+m.getDestinationArea()+" ("+m.getMemberCount()+"/"+m.getCapacity()+" members, "+m.getSeatsLeft()+" seats left)",
     "departs "+WhenParser.label(CarpoolManager.parseDeparture(m.getDepartureDateTime()))+", "+m.getTimeExplanation()+", "+m.getWhyMatched()};
   }
-  String transportUrl = PlanSpecialist.mapsLink(origin, area);
+  String transportUrl = mall == null ? PlanSpecialist.mapsLink(origin, area)
+   : PlanSpecialist.mapsLink(origin, mall.latitude(), mall.longitude());
   String label = WhenParser.label(dep);
-  String place = name!=null ? name : area;
-  String address = restaurant!=null && restaurant.getAddress()!=null ? restaurant.getAddress() : area+" (area)";
-  TravelPlanner.TravelOptions travel = travelPlanner.plan(restaurant, area, place, dep);
+  String place = mall != null ? mall.name() : name != null ? name : area;
+  String address = mall != null ? mall.address()
+   : restaurant != null && restaurant.getAddress() != null ? restaurant.getAddress() : area + " (area)";
+  TravelPlanner.TravelOptions travel = mall != null ? travelPlanner.planMall(mall, area, dep)
+   : travelPlanner.plan(restaurant, area, place, dep);
   InterpretationService.OutingPlanResult narrated = ai.narrateOutingPlan(place, address, label+" from "+origin, verified, transportUrl,
    returnNote, travel.facts());
   return new PlanData(narrated, options, transportUrl, iso, label, area, origin, travel, TravelPlanner.summary(travel, options));
+ }
+
+ private String outingArea(String typed, String name, Restaurant restaurant) {
+  String area = AreaDirectory.findInText(typed);
+  if(area==null && name!=null) area = AreaDirectory.findInText(name);
+  if(area==null && restaurant!=null) area = AreaDirectory.findInText(restaurant.getAddress());
+  if(area!=null) return area;
+  if(typed.isEmpty()) throw new IllegalArgumentException("Couldn't tell the area from \""+name+"\" — type the destination area, e.g. SS2");
+  return CarpoolManager.cleanArea(typed);
  }
 
  // === Module 5: Personal Preference Memory — taste notes live in PreferenceController (/api/ai/preferences) ===

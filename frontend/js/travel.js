@@ -701,7 +701,9 @@ function carpoolPanel(options, mine, req, travel) {
 }
 
 /** The whole result: summary · map · tabs. options = rides the server matched; mine = my ride there, if any. */
+let wayCards = 0; // each trip card gets its own ids (Plan and restaurant Details can both show one)
 function renderTravel(box, r, req, options, mine) {
+ const uid = "way" + (++wayCards);
  const travel = r.travel || null;
  const target = travelTarget(travel, req);
  const card = el("section", "way-card");
@@ -734,12 +736,14 @@ function renderTravel(box, r, req, options, mine) {
   { id: "bike", label: "Bike", meta: travel && travel.cycle ? `~${travel.cycle.minutes} min` : "Cycle · motor", panel: () => bikePanel(travel, target) }
  ];
  const body = el("div", "way-body");
+ let shown = null; // the tab on show, so the map can be redrawn the same way
  const buttons = defs.map(def => {
   const b = el("button", "way-tab");
-  b.type = "button"; b.id = "way-tab-" + def.id;
+  b.type = "button"; b.id = `${uid}-tab-${def.id}`;
   b.setAttribute("role", "tab");
-  b.setAttribute("aria-controls", "way-panel");
+  b.setAttribute("aria-controls", `${uid}-panel`);
   b.append(el("span", "way-tab-label", def.label), el("span", "way-tab-meta", def.meta));
+  if (def.id === "carpool" && options.length) b.classList.add("has-rides"); // rides are going: a dot on the tab
   b.addEventListener("click", () => select(def.id, true));
   return b;
  });
@@ -750,10 +754,11 @@ function renderTravel(box, r, req, options, mine) {
    buttons[i].tabIndex = on ? 0 : -1;
    if (on) {
     const panel = def.panel();
-    panel.id = "way-panel";
+    panel.id = `${uid}-panel`;
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", buttons[i].id);
     body.replaceChildren(panel);
+    shown = def.id;
     showRoute(def.id, 0);
     if (focus) buttons[i].focus();
    }
@@ -779,4 +784,7 @@ function renderTravel(box, r, req, options, mine) {
  drawTripMap(mapBox, travel);
  if (mapBox.hidden) mapWrap.hidden = true;
  select(options.length || mine ? "carpool" : "transit", false);
+ // One live map at a time (restaurant Details is a modal over Plan): this puts this card's map back afterwards.
+ card._redrawMap = () => { if (!card.isConnected) return; drawTripMap(mapBox, travel); if (!mapBox.hidden) showRoute(shown, 0); };
+ return card;
 }

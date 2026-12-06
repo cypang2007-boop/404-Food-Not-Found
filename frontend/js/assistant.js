@@ -47,7 +47,7 @@ function emptyState() {
  box.append(el("h3", null, "What are you after?"),
   el("p", null, "I can find food that fits your tastes, show who's heading out, and plan the trip. Try one of these:"));
  const starters = el("div", "a-starters");
- STARTERS.forEach(t => {
+ ((typeof contextStarters === "function" && contextStarters()) || STARTERS).forEach(t => {
   const b = el("button", "chip", t); b.type = "button";
   b.addEventListener("click", () => sendToAssistant(t));
   starters.append(b);
@@ -396,6 +396,8 @@ async function sendToAssistant(preset) {
   try {
    const body = { text, origin: assistantOrigin() };
    if (assistant.data.sessionId) body.sessionId = assistant.data.sessionId;
+   const seenId = typeof assistantRestaurantId === "function" ? assistantRestaurantId() : null;
+   if (seenId) body.restaurantId = seenId; // "how do I get there?" = the restaurant you just looked at
    const r = await api("/assistant/chat", { method: "POST", body }) || {};
    typing.remove();
    if (assistant.key !== key) return; // signed in/out while waiting: don't mix histories
@@ -445,6 +447,8 @@ function assistantToggle(open, opts) {
  if (isWideScreen()) store.set("fnf_assistant_open", show); // #95 only remembered on wide screens
  if (show) {
   setAssistantDot(false);
+  if (!assistant.data.entries.length) renderAssistantLog(); // starters for the screen you're on
+  if (typeof renderAssistantContext === "function") renderAssistantContext();
   $("assistant-log").scrollTop = $("assistant-log").scrollHeight;
   if (!(opts && opts.noFocus)) $("assistant-input").focus();
  } else if (hadFocus) {

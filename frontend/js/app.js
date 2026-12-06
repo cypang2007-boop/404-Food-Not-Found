@@ -238,6 +238,7 @@ function saveRestaurant(r, btn, status) {
   try {
    const result = await saveFavourite({ ...r, id: rid });
    say(status, result && result.duplicate ? `${r.name || rid} is already a favourite.` : `Saved ${r.name || rid} to My tastes.`, "ok");
+   if (!(result && result.duplicate) && typeof trackActivity === "function") trackActivity("save", rid);
   } catch (err) { say(status, err.message, "error"); }
  });
 }
@@ -351,7 +352,10 @@ function restaurantSheet() {
  detailsSheet.className = "sheet restaurant-sheet";
  detailsSheet.setAttribute("aria-labelledby", "rs-title");
  detailsSheet.addEventListener("click", e => { if (e.target === detailsSheet) detailsSheet.close(); }); // tap outside
- detailsSheet.addEventListener("close", () => detailsSheet.replaceChildren()); // drops Google's card and any video
+ detailsSheet.addEventListener("close", () => {
+  detailsSheet.replaceChildren(); // drops Google's card, the trip map and any video
+  document.querySelector("#plan-result .way-card")?._redrawMap?.(); // the Plan page's map comes back
+ });
  document.body.append(detailsSheet);
  return detailsSheet;
 }
@@ -388,6 +392,7 @@ function openRestaurantDetails(r) {
  close.addEventListener("click", () => sheet.close());
  head.append(titles, close);
  inner.append(el("span", "rs-grip"), head);
+ inner.append(el("div", "rs-nudge")); // smart.js: at most one suggestion, e.g. "Want to go? 2 rides go there"
 
  // our own facts
  const glance = el("div", "rs-glance");
@@ -400,6 +405,8 @@ function openRestaurantDetails(r) {
  const halal = halalBadge(r);
  if (halal) glance.append(halal);
  if (glance.childNodes.length) inner.append(glance);
+ const suits = el("div", "rs-suits"); suits.hidden = true; // smart.js: your own reasons for and against
+ inner.append(suits);
 
  // menu (Member 2's menu items, when the restaurant has them)
  const menu = Array.isArray(r.menuItems) ? r.menuItems.filter(m => m && m.dishName) : [];
@@ -442,17 +449,28 @@ function openRestaurantDetails(r) {
   inner.append(s);
  }
 
- // getting there
- const go = rsSection("Getting there");
+ // getting there: the Plan page's map and four ways (carpool, bus and train, drive, bike), leaving now
+ const go = rsSection(null, "rs-go");
+ const goHead = el("div", "rs-go-head");
+ goHead.append(el("h3", null, "Getting there"), el("span", "rs-go-when", "leaving now"));
+ go.append(goHead);
  if (r.address) go.append(el("p", "rs-address rs-if-no-google", r.address));
+ if (!isDemo && rid && typeof renderTravel === "function") {
+  const trip = el("div", "rs-trip");
+  trip.append(el("p", "muted", "Finding the ways there…"));
+  go.append(trip);
+  fillTrip(r, trip, sheet);
+ }
  const acts = el("div", "rs-actions");
- if (!isDemo && Number.isFinite(Number(r.latitude)) && Number.isFinite(Number(r.longitude)) && $("transport"))
-  acts.append(rsButton("By bus or train", "outline", leaveTo(() => transportToRestaurant(r))));
+ acts.append(rsButton("Plan with friends or another time", "", leaveTo(() => prefillPlanFromRestaurant(r))));
  if (!isDemo && rid && r.clusterId && typeof findRidesToRestaurant === "function")
   acts.append(rsButton("Rides here", "outline", leaveTo(() => findRidesToRestaurant({ ...r, id: rid }))));
- acts.append(rsButton("Plan a trip", "outline", leaveTo(() => prefillPlanFromRestaurant(r))), mapsLink);
+ acts.append(mapsLink);
  go.append(acts);
  inner.append(go);
+
+ const also = el("section", "rs-sec rs-also"); also.hidden = true; // smart.js: places like this one nearby
+ inner.append(also);
 
  // save and report
  const foot = el("footer", "rs-foot");
@@ -463,6 +481,10 @@ function openRestaurantDetails(r) {
  const save = rsButton("Save", "outline", () => saveRestaurant(r, save, status));
  save.disabled = !rid;
  row.append(save);
+ if (rid && typeof assistantToggle === "function") row.append(rsButton("Ask the assistant", "quiet", () => {
+  sheet.close();
+  assistantToggle(true);
+ }));
  if (!isDemo && rid) row.append(rsButton("Report a problem", "quiet", () => {
   if (requireSignIn(status, "report a problem")) toggleReportForm(r, foot, status);
  }));
@@ -472,6 +494,7 @@ function openRestaurantDetails(r) {
  sheet.replaceChildren(inner);
  if (!sheet.open) { if (typeof sheet.showModal === "function") sheet.showModal(); else sheet.setAttribute("open", ""); }
  sheet.scrollTop = 0;
+ if (typeof decorateDetails === "function") decorateDetails(r, sheet);
 }
 
 // ---------- "Report a problem" (Member 3's POST /api/feedback; an admin reads the inbox) ----------
@@ -644,6 +667,26 @@ function loadGoogleMaps() {
 function googleMapsUrl(r, placeId) {
  const q = [r.name, r.address || r.location].filter(Boolean).join(", ") || `${r.latitude},${r.longitude}`;
  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q) + (placeId ? "&query_place_id=" + encodeURIComponent(placeId) : "");
+}
+
+/**
+ * "Getting there" in Details: GET /travel/restaurant/{id} runs the Plan page's engine for leaving now, without the
+ * AI, and travel.js draws it the same way as on Plan. If it can't answer, the section shows only its buttons.
+ */
+async function fillTrip(r, box, sheet) {
+ const rid = r.id || r.restaurantId;
+ try {
+  const q = await api(`/travel/restaurant/${encodeURIComponent(rid)}`) || {};
+  if (!box.isConnected) return; // Details was closed meanwhile
+  box.replaceChildren();
+  const req = { departureDateTime: q.departureDateTime, flexMinutes: 0, origin: "Universiti Malaya",
+   destinationArea: q.area || r.zoneName || r.name, restaurantName: r.name, restaurantId: rid };
+  const options = (Array.isArray(q.carpoolOptions) ? q.carpoolOptions : []).filter(g => g && g.groupId);
+  const mine = q.area && typeof myRideNear === "function" ? myRideNear(q.area, q.departureDateTime) : null;
+  renderTravel(box, { travel: q.travel, departureDateTime: q.departureDateTime }, req, options, mine);
+  // "Start a ride" and "See all rides there" go to the Rides page: close Details so it's in view
+  box.addEventListener("click", e => { if (e.target.closest(".way-go-row button")) sheet.close(); });
+ } catch { box.remove(); }
 }
 
 /**
@@ -967,54 +1010,6 @@ async function loadReviewSummary(r, card) {
  } catch (err) {
   box.replaceChildren(el("p", "ai-note", `Summary unavailable (${err.message}).`));
  }
-}
-
-// ---------- public transport directions ----------
-// With the restaurant's lat/lon, Member 3's planner names the exact bus number or the nearest rail station.
-$("transport-form").addEventListener("submit", e => {
- e.preventDefault();
- const dest = $("transport-destination");
- const keep = dest.dataset.lat && dest.value === dest.dataset.name; // still the place a card filled in
- showTransport(keep ? { lat: dest.dataset.lat, lon: dest.dataset.lon } : null);
-});
-
-/** "By bus or train" on a restaurant card: fills the form, sends the coordinates, scrolls to the answer. */
-function transportToRestaurant(r) {
- const dest = $("transport-destination");
- dest.value = r.name || "Restaurant";
- dest.dataset.name = dest.value;
- dest.dataset.lat = String(r.latitude);
- dest.dataset.lon = String(r.longitude);
- $("transport").scrollIntoView({ behavior: "smooth", block: "start" });
- showTransport({ lat: r.latitude, lon: r.longitude });
-}
-
-async function showTransport(coords) {
- const btn = $("transport-form").querySelector("button");
- const q = new URLSearchParams({ origin: $("transport-origin").value, destination: $("transport-destination").value });
- if (coords) { q.set("destinationLat", String(coords.lat)); q.set("destinationLon", String(coords.lon)); }
- const box = $("transport-result");
- await withBusy(btn, "Loading…", async () => {
-  box.replaceChildren(el("p", "muted", "Checking UM transit routes…"));
-  try {
-   const r = await api(`/transport/directions?${q}`) || {};
-   box.replaceChildren();
-   if (r.summary) box.append(el("p", "transport-summary", r.summary));
-   if (Array.isArray(r.steps) && r.steps.length) {
-    const ol = el("ol", "transport-steps");
-    r.steps.forEach(step => ol.append(el("li", null, String(step))));
-    box.append(ol);
-   }
-   const url = safeUrl(r.directionsUrl);
-   if (url) {
-    const a = el("a", "button small outline transport-maps-btn", "Open live transit in Google Maps");
-    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
-    box.append(a);
-   }
-  } catch (err) {
-   box.replaceChildren(el("p", "status status-error", err.message));
-  }
- });
 }
 
 // ---------- spec v3: Home craving hero (filters Food directly + optional Ask AI) ----------

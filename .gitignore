@@ -38,6 +38,9 @@ __pycache__/
 /data/profiles.txt
 /data/reviews.txt
 /data/user_pins.txt
+/data/ai_log.txt
+/data/google_place_links.txt
+/data/google_usage.txt
 /data/friend*.txt
 /data/nearby*.txt
 
@@ -45,3 +48,4 @@ __pycache__/
 .taste-skill/
 backend/*.err
 test-*.log
+/data/activity.txt

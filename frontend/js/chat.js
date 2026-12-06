@@ -26,6 +26,7 @@ function openChat(g) {
  renderMyGroups(); // drop this trip's unread badge right away
  if (window.matchMedia("(min-width: 861px)").matches) $("chat-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
  if (!chat.closed) { $("chat-text").focus({ preventScroll: true }); chatPoller.start(); }
+ if (typeof loadGroupPicks === "function") loadGroupPicks(g); // places near the drop-off that fit everyone
 }
 function renderChatHead(g) {
  $("chat-title").textContent = g.restaurantName || g.destinationArea || "Group chat";
@@ -36,6 +37,7 @@ function renderChatHead(g) {
 
 function closeChat() {
  chatPoller.stop();
+ $("chat-picks")?.remove();
  const gid = chat && chat.groupId;
  if (chat && chat.ids.size) markGroupSeen(chat.groupId, chat.ids.size);
  chat = null;

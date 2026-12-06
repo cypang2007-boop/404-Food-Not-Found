@@ -7,7 +7,7 @@
  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261205-3">
+ <link rel="stylesheet" href="css/studio.css?v=20261206-2">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -55,6 +55,7 @@
   <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6v12M6 12h12"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4 10 14"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></symbol>
+ <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
  </svg>
 
  <div id="app-shell" class="app-shell">
@@ -74,6 +75,7 @@
     <a class="tab" href="#saved" data-view="saved"><svg aria-hidden="true"><use href="#i-saved"/></svg><span class="tab-label">Saved</span></a>
    </nav>
    <div class="side-bottom">
+    <button id="inbox-btn" class="button outline inbox-btn" type="button" aria-haspopup="dialog" hidden><svg aria-hidden="true"><use href="#i-bell"/></svg><span class="inbox-label">Inbox</span><span id="inbox-count" class="inbox-count" hidden></span></button>
     <button id="assistant-toggle" class="ask-btn" type="button" aria-label="Ask the assistant" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg><span class="ask-label">Ask</span><span id="assistant-dot" class="assistant-dot" hidden></span></button>
     <div class="side-account">
      <button id="auth-open" class="button outline auth-open" type="button" aria-expanded="false" aria-controls="auth-pop">Sign in</button>
@@ -231,20 +233,12 @@
       <label for="name-search" class="sr-only">Search restaurants by name</label>
       <input id="name-search" type="search" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Search restaurants by name, e.g. Nasi Kandar">
      </div>
+     <div id="food-nudge" class="food-nudge"></div>
+     <section id="for-you" class="for-you" aria-label="Picked for you" hidden></section>
      <p id="search-status" class="status" role="status" aria-live="polite">Loading off-campus restaurants around UM…</p>
      <div id="restaurant-results" class="cards">
       <p class="list-empty">Loading off-campus restaurants within 10 km of UM…</p>
      </div>
-    </div>
-    <div id="transport" class="panel transport-panel">
-     <h3>No ride? Go by train or bus</h3>
-     <p>Public transport directions from campus.</p>
-     <form id="transport-form" class="transport-form">
-      <label>From<input id="transport-origin" value="University of Malaya"></label>
-      <label>To<input id="transport-destination" required placeholder="Restaurant or area"></label>
-      <button class="button" type="submit">Get directions</button>
-     </form>
-     <div id="transport-result" role="status" aria-live="polite"></div>
     </div>
    </div>
   </section>
@@ -275,6 +269,7 @@
      <label for="plan-return">Getting back (optional)
       <input id="plan-return" maxlength="120" placeholder="e.g. need to be back by 10pm">
      </label>
+     <p id="plan-hint" class="plan-hint" role="status" hidden></p>
      <div class="form-actions"><button id="plan-btn" class="button" type="submit">Plan my outing</button></div>
      <p id="plan-status" class="status" role="status" aria-live="polite"></p>
     </form>
@@ -590,6 +585,7 @@
    </div>
    <p id="assistant-who" class="assistant-who" hidden></p>
    <div id="assistant-log" class="assistant-log" role="log" aria-live="polite" aria-labelledby="assistant-heading"></div>
+   <div id="a-context" class="a-context" hidden></div>
    <form id="assistant-form" class="assistant-form">
     <label for="assistant-input" class="sr-only">Message to the assistant</label>
     <textarea id="assistant-input" rows="1" wrap="soft" enterkeyhint="enter" maxlength="500" aria-describedby="assistant-input-hint" placeholder="Ask about food or rides…"></textarea>
@@ -601,12 +597,21 @@
  </aside>
 
  <!-- phones: bottom tab bar -->
+ <dialog id="inbox-sheet" class="sheet inbox-sheet" aria-labelledby="inbox-title">
+  <div class="inbox-inner">
+   <header class="inbox-head">
+    <h2 id="inbox-title">Inbox</h2>
+    <button id="inbox-close" class="icon-btn" type="button" aria-label="Close inbox"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+   </header>
+   <ul id="inbox-list" class="inbox-list"></ul>
+  </div>
+ </dialog>
  <nav class="tabbar" aria-label="Sections">
   <a href="#food" data-view="food"><svg aria-hidden="true"><use href="#i-food"/></svg>Food</a>
   <a href="#rides" data-view="rides"><svg aria-hidden="true"><use href="#i-ride"/></svg>Rides</a>
   <a href="#plan" data-view="plan"><svg aria-hidden="true"><use href="#i-plan"/></svg>Plan</a>
   <a href="#tastes" data-view="tastes"><svg aria-hidden="true"><use href="#i-taste"/></svg>Tastes</a>
-  <button id="tabbar-menu" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Open navigation"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Menu</button>
+  <button id="tabbar-menu" type="button" aria-expanded="false" aria-controls="sidebar" aria-label="Open navigation"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Menu<span id="tabbar-inbox-dot" class="assistant-dot" hidden></span></button>
   <button id="tabbar-ask" type="button" aria-expanded="false" aria-controls="assistant-panel"><svg aria-hidden="true"><use href="#i-ask"/></svg>Ask<span id="tabbar-dot" class="assistant-dot" hidden></span></button>
  </nav>
 
@@ -668,7 +673,11 @@
       <select id="st-theme"><option value="light">Light</option><option value="dark">Dark</option></select>
      </label>
      <label class="check-label"><input id="st-dynamic" type="checkbox"> Personalised greetings and suggestions on Home and in the assistant (off = plain fixed headings)</label>
-     <label class="check-label"><input id="st-personalise" type="checkbox"> Use my history to personalise: the assistant may use my ride history and saved places (off = only what I type)</label>
+     <label class="check-label"><input id="st-personalise" type="checkbox"> Use my history to personalise: “For you”, suggestions, reminders and the assistant may use what I open, save, plan and search, my rides and my saved places (off = only what I type)</label>
+     <div id="st-activity-row" class="st-activity-row">
+      <button id="st-clear-activity" class="button small outline" type="button">Clear my activity</button>
+      <p id="st-activity-status" class="status" role="status" aria-live="polite"></p>
+     </div>
     </fieldset>
     <p id="settings-status" class="status" role="status" aria-live="polite"></p>
     <div class="sheet-actions">
@@ -747,14 +756,15 @@
  <script src="js/shell.js?v=20261204-1" defer></script>
  <script src="js/auth.js?v=20261204-6" defer></script>
  <script src="js/carpool.js?v=20261204-19" defer></script>
- <script src="js/chat.js?v=20261204-3" defer></script>
+ <script src="js/chat.js?v=20261206-1" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
- <script src="js/travel.js?v=20261204-13" defer></script>
- <script src="js/plan.js?v=20261204-7" defer></script>
+ <script src="js/travel.js?v=20261206-2" defer></script>
+ <script src="js/plan.js?v=20261206-1" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
- <script src="js/assistant.js?v=20261203-7" defer></script>
+ <script src="js/assistant.js?v=20261206-1" defer></script>
  <script src="js/social.js?v=20261204-3" defer></script>
  <script src="js/settings.js?v=20261204-9" defer></script>
- <script src="js/app.js?v=20261205-6" defer></script>
+ <script src="js/app.js?v=20261206-2" defer></script>
+ <script src="js/smart.js?v=20261206-1" defer></script>
  <script src="js/studio-fx.js?v=20261203-1" defer></script>
 </body></html>

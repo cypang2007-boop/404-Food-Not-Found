@@ -23,14 +23,36 @@ public class AssistantController {
   this.orchestrator = orchestrator; this.auth = auth; this.conversations = conversations;
  }
 
- public record ChatRequest(String sessionId, String text, String userId, String origin) {}
+ /** restaurantId (optional): the restaurant the student was just looking at, so "how do I get there?" means it. */
+ public record ChatRequest(String sessionId, String text, String userId, String origin, String restaurantId) {}
+
+ private com.foodnotfound.service.RestaurantManager restaurants;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setRestaurants(com.foodnotfound.service.RestaurantManager r) { this.restaurants = r; }
+
+ /** "there", "this place", "here"… become the restaurant's name, unless the message already names it. */
+ static String withScreenContext(String text, String restaurantName) {
+  if(text==null || restaurantName==null || restaurantName.isBlank()) return text;
+  String low = text.toLowerCase(java.util.Locale.ROOT);
+  if(low.contains(restaurantName.toLowerCase(java.util.Locale.ROOT))) return text;
+  String name = java.util.regex.Matcher.quoteReplacement(restaurantName.trim());
+  String out = text.replaceAll("(?i)\\b(this|that) (place|restaurant|shop|spot|one)\\b", name)
+   .replaceAll("(?i)\\b(go|get|going|getting|went|reach|travel) there\\b", "$1 to "+name)
+   .replaceAll("(?i)\\b(go|get|going|getting) here\\b", "$1 to "+name);
+  return out;
+ }
  public record ResetRequest(String sessionId, String userId) {}
 
  @PostMapping("/chat")
  public TurnResult chat(@RequestBody ChatRequest body, @RequestHeader(value="Authorization", required=false) String authorization) {
   if(body==null || body.text()==null || body.text().isBlank()) throw new IllegalArgumentException("Text is required");
   String user = actingUser(authorization, body.userId());
-  TurnResult r = orchestrator.chat(user, body.sessionId(), body.text());
+  String text = body.text();
+  if(restaurants!=null && body.restaurantId()!=null && !body.restaurantId().isBlank()) {
+   com.foodnotfound.model.Restaurant seen = restaurants.getById(body.restaurantId().strip());
+   if(seen!=null) text = withScreenContext(text, seen.getName());
+  }
+  TurnResult r = orchestrator.chat(user, body.sessionId(), text);
   // record both sides of the turn (title = first user message; history forever accessible).
   // privacy: guest conversations are namespaced "guest:<id>" — an unverified userId can
   // never read or write a real student's history (signed-in users are the token's studentId).

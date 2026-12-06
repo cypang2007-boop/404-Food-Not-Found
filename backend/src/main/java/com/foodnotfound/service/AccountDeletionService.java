@@ -20,6 +20,9 @@ public class AccountDeletionService {
  private RideWatches rideWatches;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setRideWatches(RideWatches w) { this.rideWatches = w; }
+ private ActivityLog activity;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setActivityLog(ActivityLog a) { this.activity = a; }
  private final Path avatarDir;
 
  public AccountDeletionService(AuthManager auth, CarpoolManager carpools, PreferenceManager preferences,
@@ -49,6 +52,7 @@ public class AccountDeletionService {
   preferences.deleteForUser(user);
   rideHistory.deleteForUser(user);
   if(rideWatches!=null) rideWatches.deleteForUser(user);
+  if(activity!=null) activity.deleteForUser(user);
   friends.deleteForUser(user);
   nearby.clear(user);
   profiles.deleteForUser(user);

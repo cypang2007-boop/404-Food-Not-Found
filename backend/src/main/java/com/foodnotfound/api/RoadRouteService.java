@@ -62,14 +62,30 @@ public class RoadRouteService {
   return r.length == 0 ? null : r[0];
  }
 
+ /** After the server fails to answer, plans use estimates for this long instead of waiting on it again. */
+ static final long PAUSE_AFTER_FAILURE_MS = 5 * 60 * 1000;
+ private long pausedUntil = 0;
+
+ /** True while the routing server is being left alone after a failure. */
+ public synchronized boolean isPaused() { return System.currentTimeMillis() < pausedUntil; }
+
+ /** The network call; tests replace it. Null on any problem (offline, slow, refused). */
+ String get(String url) { return fetch(url); }
+
  private synchronized Route[] routes(String profile, double aLat, double aLon, double bLat, double bLon, boolean alternatives) {
   String key = profile + "|" + fmt(aLat) + "," + fmt(aLon) + "|" + fmt(bLat) + "," + fmt(bLon);
   for(int i = 0; i < CACHE_SIZE; i++) if(key.equals(cacheKeys[i])) return cacheValues[i];
-  if(!enabled) return new Route[0];
+  if(!enabled || isPaused()) return new Route[0];
   String url = BASE + profile + "/" + fmt(aLon) + "," + fmt(aLat) + ";" + fmt(bLon) + "," + fmt(bLat)
    + "?overview=full&geometries=geojson&steps=true" + (alternatives ? "&alternatives=3" : "");
-  Route[] found = parse(fetch(url));
-  if(found == null) return new Route[0]; // not cached: the next plan may try again
+  String body = get(url);
+  if(body == null) { // no answer: every later request would wait its full timeout too, so stop asking for a while
+   pausedUntil = System.currentTimeMillis() + PAUSE_AFTER_FAILURE_MS;
+   System.out.println("Road routing: no answer from the routing server; using estimates for " + PAUSE_AFTER_FAILURE_MS / 60000 + " min");
+   return new Route[0];
+  }
+  Route[] found = parse(body);
+  if(found == null) return new Route[0]; // answered but no route: not cached, the next plan may try again
   cacheKeys[cacheNext] = key; cacheValues[cacheNext] = found;
   cacheNext = (cacheNext + 1) % CACHE_SIZE;
   return found;

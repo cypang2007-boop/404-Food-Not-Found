@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from capture_menu import capture, register_local
+from capture_menu import CaptureIssue, PageSession, capture, checked_get, register_local
 from PIL import Image
 
 
@@ -19,6 +19,61 @@ class FakeFetch:
             return 200, 'text/plain', (b'User-agent: *\nDisallow: /menu' if self.disallow
                                        else b'User-agent: *\nAllow: /')
         return 200, 'text/html', b'<html><body>Sample dine in menu</body></html>'
+
+
+class OriginRobotsTest(unittest.TestCase):
+    url = 'https://example.com/menu'
+
+    class Fetch(FakeFetch):
+        def __init__(self, response):
+            super().__init__()
+            self.robots_response = response
+
+        def get(self, url):
+            if url.endswith('/robots.txt'):
+                self.calls.append(url)
+                if isinstance(self.robots_response, OSError):
+                    raise self.robots_response
+                return self.robots_response
+            return super().get(url)
+
+    def check_absent_robots(self, code, mime, body):
+        fetch = self.Fetch((code, mime, body))
+        session = PageSession({('T90001', 'example.com'): {'reason': ''}}, client=fetch)
+        self.assertEqual('NO_ROBOTS', session.read('T90001', self.url)['robotsStatus'])
+        self.assertEqual(200, checked_get(fetch, self.url+'/another', session.robots)[0])
+        self.assertEqual(['https://example.com/robots.txt', self.url, self.url+'/another'], fetch.calls)
+
+    def test_404_allows_even_an_html_body(self):
+        self.check_absent_robots(404, 'text/html', b'<html>Missing</html>')
+
+    def test_410_allows_even_a_non_text_body(self):
+        self.check_absent_robots(410, 'application/octet-stream', b'\x00\xff')
+
+    def assert_robots_denied(self, response):
+        fetch = self.Fetch(response)
+        with self.assertRaisesRegex(CaptureIssue, 'robots.txt unavailable'):
+            checked_get(fetch, self.url, {})
+        self.assertEqual(['https://example.com/robots.txt'], fetch.calls)
+
+    def test_403_blocks_even_with_an_empty_body(self):
+        self.assert_robots_denied((403, 'text/plain', b''))
+
+    def test_500_blocks_even_with_allow_rules(self):
+        self.assert_robots_denied((500, 'text/plain', b'User-agent: *\nAllow: /'))
+
+    def test_200_html_is_blocked(self):
+        self.assert_robots_denied((200, 'text/html', b'<html>Unavailable</html>'))
+        self.assert_robots_denied((200, 'text/plain', b' <html>Unavailable</html>'))
+
+    def test_200_empty_text_rules_are_allowed(self):
+        self.assertEqual(200, checked_get(self.Fetch((200, 'text/plain', b'')), self.url, {})[0])
+
+    def test_network_error_blocks_before_fetching_the_page(self):
+        fetch = self.Fetch(TimeoutError('robots.txt timed out'))
+        with self.assertRaises(TimeoutError):
+            checked_get(fetch, self.url, {})
+        self.assertEqual(['https://example.com/robots.txt'], fetch.calls)
 
 
 class CaptureTest(unittest.TestCase):

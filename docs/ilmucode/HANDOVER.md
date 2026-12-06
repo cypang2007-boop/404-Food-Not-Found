@@ -4,6 +4,13 @@
 **Last updated:** 30 Nov 2026, after the 17:39 MYT owner instruction (Stage 2 accepted; Phase 4 authorised). **Update after every run.** Status words: *Reported* = stated by ILMUCode, not re-run by Claude; *Read* = Claude opened the file.
 **Branch:** `feature/restaurant`. Commits so far (oldest first): `039a529` docs v1.7 · `488d21e` docs v1.8 / V6.1 / R3 proposal / this file · `8363280` Phase 3c R2 · `4bee1d5` Phase 3c Stage 2 (HEAD when this was written). Nothing in this file is committed until the owner commits it. None of these commits is pushed yet.
 
+## Menu integration checkpoint — 5 Dec 2026
+
+- `menu-integration` starts at `aa0d5e7`. The merge of `origin/feature/restaurant` at `580cf0c` is staged for owner review.
+- The master and packaged datasets retain the same 2,248 IDs. All imported enrichment records reference IDs present in both branches. The browser discovery export retains the same 1,034 IDs.
+- The packaged snapshot gains 17 opening-hours records and six websites by matching the permanent ID and OSM identity. Existing cuisine data matches the feature branch. The browser export includes website values, and both interfaces display links for usable HTTP(S) URLs. The feature branch has zero published menu assets.
+- The collection suite ran 210 tests with eight skipped and no failures. Maven ran 744 tests with seven skipped and one failure in `ChipLocalisationTest`, reproduced on the original branch. All 21 restaurant integration and enrichment endpoint tests passed. Local Chrome smoke checks passed live discovery and live and offline restaurant details.
+
 ## 1. Execution status
 
 | Phase | Approval | Status | Evidence |

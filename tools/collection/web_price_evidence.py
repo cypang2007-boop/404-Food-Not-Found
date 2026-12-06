@@ -14,6 +14,7 @@ from discover_sources import access_reason, approval_host, load_approvals, path_
 from import_working_sheet import escape, HEADERS
 from portion_proposals import project_portions
 from web_menu_portions import review_portions
+from vishal_web_evidence import SELECTION, vishal_capture_sources, vishal_portions
 
 MANIFEST = 'web_price_manifest.json'
 RECEIPT = 'web_price_approval.json'
@@ -103,6 +104,12 @@ def capture_sources(root):
                           freshnessFlag=head['freshnessFlag'], hostApproval=approvals[key],
                           pathScope=dict(restaurantId=rid, hostname=key[1], allowedPathPrefixes=list(scopes[key])),
                           charges={field: head.get(field, '') for field in metadata[5:]}, items=facts)
+            rendering = head.get('renderMethod','')
+            if rendering or record.get('renderMethod'):
+                require(rendering == record.get('renderMethod') == 'BROWSER_RENDERED'
+                        and all(row.get('renderMethod') == rendering for row in group),
+                        f'Rendered evidence must match the capture log: {url}')
+                source['renderMethod'] = rendering
             verify_source(source)
             result.append(source)
     return result, hashes
@@ -154,7 +161,7 @@ def output_rows(sources, reviewer, review, *, apply_proposals=False):
         item['mealType'] = classification['mealType']
         if apply_proposals and classification['status'] == 'SHARING':
             item.update(portionClass='SHARING', portionEvidence='LABELLED_ON_MENU')
-    if apply_proposals:
+    if apply_proposals or review.get('ownerConfirmedBeforeBatch'):
         items = project_portions(items, {'portions': review})
     return {'price_items.txt': table('price_items', items), 'price_profile.txt': table('price_profile', profiles)}
 
@@ -163,14 +170,21 @@ def table_hashes(tables):
     return {name: hashlib.sha256(blob).hexdigest() for name, blob in tables.items()}
 
 
-def manifest_body(root):
-    sources, hashes = capture_sources(root)
+def manifest_body(root, *, vishal_exclusions=None):
+    selection = {}
+    if vishal_exclusions is None:
+        sources, hashes = capture_sources(root)
+        portion_review = review_portions
+    else:
+        sources, hashes = vishal_capture_sources(root,vishal_exclusions)
+        portion_review = vishal_portions
+        selection = dict(vishalExclusions=vishal_exclusions,workState=PENDING)
     item_rows, _ = menu_records(sources, 'WEB_EVIDENCE_SIMULATION')
-    portions = review_portions(sources, item_rows)
+    portions = portion_review(sources, item_rows)
     unknown = output_rows(sources, 'WEB_EVIDENCE_SIMULATION', portions)
     proposed = output_rows(sources, 'WEB_EVIDENCE_SIMULATION', portions, apply_proposals=True)
     return dict(method='WAVE1_WEB_MENU_EVIDENCE', sources=sources, captureInputs=hashes, portions=portions,
-                restaurantsSha256=digest(root/'data/restaurants.txt'),
+                restaurantsSha256=digest(root/'data/restaurants.txt'), **selection,
                 simulatedTableHashes=table_hashes(unknown), proposedTableHashes=table_hashes(proposed),
                 extractedTextDefinition='Canonical UTF-8 JSON of retained factual item rows, including section and page.')
 
@@ -181,7 +195,14 @@ def checked_manifest(root, stage):
     manifest = json.loads(raw)
     for source in manifest['sources']:
         verify_source(source)
-    require(raw == json_bytes(manifest_body(root)), 'Web evidence or capture inputs changed')
+    selection_file = stage/SELECTION
+    if selection_file.exists():
+        require(selection_file.resolve().parent == stage.resolve(),'Unsafe Vishal selection file')
+        selection = json.loads(selection_file.read_bytes())
+        expected = manifest_body(root,vishal_exclusions=selection)
+    else:
+        expected = manifest_body(root)
+    require(raw == json_bytes(expected), 'Web evidence or capture inputs changed')
     simulated = output_rows(manifest['sources'], 'WEB_EVIDENCE_SIMULATION', manifest['portions'])
     for name, expected in simulated.items():
         path = stage/name

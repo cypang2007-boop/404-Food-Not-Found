@@ -268,6 +268,16 @@ function restaurantCard(r, isAlternative) {
   location.querySelector("dd").append(address ? " " : "", mapLink);
  }
  if (location) facts.append(location);
+ const website = /^https?:\/\/\S+$/i.test(r.website || "") ? safeUrl(r.website) : null;
+ if (website) {
+  const websiteFact = restaurantFact("Website");
+  const websiteLink = el("a", null, "Visit website");
+  websiteLink.href = website;
+  websiteLink.target = "_blank";
+  websiteLink.rel = "noopener noreferrer";
+  websiteFact.querySelector("dd").append(websiteLink);
+  facts.append(websiteFact);
+ }
  if (facts.childNodes.length) info.append(facts);
  if (unknown.length) info.append(el("p", "restaurant-unknown", `Not known yet: ${unknown.join(", ")}`));
 

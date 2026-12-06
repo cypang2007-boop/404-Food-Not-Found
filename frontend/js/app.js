@@ -18,6 +18,7 @@ document.addEventListener("fnf:view", e => {
 function ensureFoodLoaded() {
  if (foodAutoLoaded) return;
  foodAutoLoaded = true;
+ if (typeof restoreFoodFilters === "function") restoreFoodFilters(); // after a reload: the same search as before
  runRestaurantSearch();
 }
 
@@ -52,6 +53,7 @@ async function runRestaurantSearch(extraQuery) {
   say($("search-status"), "Searching off-campus spots within 10 km of UM…");
   const body = collectFoodFilters();
   if (extraQuery) body.query = extraQuery;
+  if (typeof rememberFoodFilters === "function") rememberFoodFilters();
   try {
    const res = await api("/restaurants/search", { method: "POST", body }) || {};
    if (seq !== foodSearchSeq) return;
@@ -353,6 +355,7 @@ function restaurantSheet() {
  detailsSheet.setAttribute("aria-labelledby", "rs-title");
  detailsSheet.addEventListener("click", e => { if (e.target === detailsSheet) detailsSheet.close(); }); // tap outside
  detailsSheet.addEventListener("close", () => {
+  if (typeof forgetOpenRestaurant === "function") forgetOpenRestaurant();
   detailsSheet.replaceChildren(); // drops Google's card, the trip map and any video
   document.querySelector("#plan-result .way-card")?._redrawMap?.(); // the Plan page's map comes back
  });
@@ -494,6 +497,7 @@ function openRestaurantDetails(r) {
  sheet.replaceChildren(inner);
  if (!sheet.open) { if (typeof sheet.showModal === "function") sheet.showModal(); else sheet.setAttribute("open", ""); }
  sheet.scrollTop = 0;
+ if (typeof rememberOpenRestaurant === "function") rememberOpenRestaurant(rid);
  if (typeof decorateDetails === "function") decorateDetails(r, sheet);
 }
 

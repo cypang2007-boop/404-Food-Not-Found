@@ -104,7 +104,6 @@ function drawTripMap(box, travel) {
  box.hidden = false;
  const from = [travel.from.lat, travel.from.lon], to = [travel.to.lat, travel.to.lon];
  tripMap = L.map(box, { zoomControl: false, attributionControl: true, scrollWheelZoom: false, tap: false });
- L.control.zoom({ position: "bottomright" }).addTo(tripMap);
  const roadData = travel.drive && travel.drive.roadData;
  L.tileLayer(TILE_URL, {
   maxZoom: 19,
@@ -119,6 +118,12 @@ function drawTripMap(box, travel) {
  L.marker(from, { icon: pin("from", "UM"), keyboard: false, zIndexOffset: 500 }).bindTooltip(tipText(travel.from.name), { direction: "top", offset: [0, -30] }).addTo(tripMap);
  L.marker(to, { icon: pin("to", "🍽"), keyboard: false, zIndexOffset: 500 }).bindTooltip(tipText(travel.to.name), { direction: "top", offset: [0, -30] }).addTo(tripMap);
  setTimeout(() => tripMap && tripMap.invalidateSize(), 60); // the panel may have just been laid out
+ // whenever the box changes size (full screen, the side panel opening or closing) the map re-measures,
+ // otherwise only the old area gets sharp tiles and the rest stays stretched
+ if (typeof ResizeObserver === "function" && !box._sizeWatch) {
+  box._sizeWatch = new ResizeObserver(() => { if (tripMap && tripMap.getContainer() === box) tripMap.invalidateSize(); });
+  box._sizeWatch.observe(box);
+ }
 }
 
 /** Tooltip content as text, never HTML: names come from OSM, GTFS and the routing server. */
@@ -229,7 +234,11 @@ function mapTools(wrap) {
   () => { if (tripMap && lastBounds) tripMap.fitBounds(lastBounds, { padding: [34, 34], maxZoom: 16 }); });
  const me = tool("Show my location", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>',
   () => showMe(me));
- bar.append(full, fit, me);
+ const zoomIn = tool("Zoom in", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>', () => tripMap && tripMap.zoomIn());
+ const zoomOut = tool("Zoom out", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>', () => tripMap && tripMap.zoomOut());
+ const zoom = el("div", "way-map-zoom");
+ zoom.append(zoomIn, zoomOut);
+ bar.append(full, fit, me, zoom);
  return bar;
 }
 
@@ -237,23 +246,71 @@ function toggleFull(wrap, btn) {
  const on = !wrap.classList.contains("is-full");
  // An animated parent keeps a transform, which would trap position:fixed; so full screen lives on <body>
  if (on) {
+  openJourneySide(wrap);
   wrap._home = document.createComment("map");
   wrap.replaceWith(wrap._home);
   document.body.append(wrap);
  } else if (wrap._home && wrap._home.parentNode) {
   wrap._home.replaceWith(wrap);
   wrap._home = null;
+  closeJourneySide(wrap);
  }
  wrap.classList.toggle("is-full", on);
  document.body.classList.toggle("way-map-open", on);
  btn.setAttribute("aria-label", on ? "Close full screen map" : "Full screen map");
  btn.title = btn.getAttribute("aria-label");
  btn.setAttribute("aria-pressed", on ? "true" : "false");
- setTimeout(() => { if (tripMap) { tripMap.invalidateSize(); if (lastBounds) tripMap.fitBounds(lastBounds, { padding: [34, 34], maxZoom: 16 }); } }, 80);
+ setTimeout(() => { if (tripMap) { tripMap.invalidateSize(); if (lastBounds) tripMap.fitBounds(lastBounds, { padding: [34, 34], maxZoom: 16 }); } }, 320);
  if (on) {
   const esc = e => { if (e.key === "Escape") { document.removeEventListener("keydown", esc); if (wrap.classList.contains("is-full")) toggleFull(wrap, btn); } };
   document.addEventListener("keydown", esc);
  }
+}
+
+/**
+ * Full screen: the journey plan in a collapsible panel on the left. The card's own tabs and steps are moved in
+ * (not copied, so every button still works and picking a tab still redraws the route) and moved back on exit.
+ * The plan's words ("Your plan") are copied in as text.
+ */
+function openJourneySide(wrap) {
+ const card = wrap.closest(".way-card");
+ const tabs = card && card.querySelector(":scope > .way-tabs"), body = card && card.querySelector(":scope > .way-body");
+ if (!tabs || !body) return;
+ const side = el("aside", "way-side");
+ side.id = "way-side-" + Math.random().toString(36).slice(2, 8);
+ side.setAttribute("aria-label", "Journey plan");
+ const head = el("header", "way-side-head");
+ const h = card.querySelector(".way-title h3"), sub = card.querySelector(".way-sub");
+ const titles = el("div");
+ titles.append(el("h2", null, h ? h.textContent : "Your journey"));
+ if (sub) titles.append(el("p", null, sub.textContent));
+ head.append(titles);
+ side.append(head);
+ const story = card.closest("#plan-result") && card.closest("#plan-result").querySelector(".plan-narrative");
+ if (story) { const copy = story.cloneNode(true); copy.classList.add("way-side-story"); copy.querySelectorAll("[id]").forEach(n => n.removeAttribute("id")); side.append(copy); }
+ wrap._moved = [tabs, body].map(n => { const mark = document.createComment("way"); n.replaceWith(mark); return { n, mark }; });
+ side.append(tabs, body);
+ const toggle = el("button", "way-side-toggle");
+ toggle.type = "button";
+ toggle.setAttribute("aria-controls", side.id);
+ const setOpen = open => {
+  wrap.classList.toggle("side-closed", !open);
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.setAttribute("aria-label", open ? "Hide the journey plan" : "Show the journey plan");
+  toggle.title = toggle.getAttribute("aria-label");
+  toggle.innerHTML = open ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>'
+   : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>Plan</span>'; // constant markup only
+ };
+ toggle.addEventListener("click", () => setOpen(wrap.classList.contains("side-closed")));
+ setOpen(!window.matchMedia("(max-width: 700px)").matches); // phones: the map first, the plan one tap away
+ wrap.classList.add("has-side");
+ wrap.prepend(side, toggle);
+}
+function closeJourneySide(wrap) {
+ (wrap._moved || []).forEach(({ n, mark }) => { if (mark.parentNode) mark.replaceWith(n); });
+ wrap._moved = null;
+ wrap.querySelectorAll(":scope > .way-side, :scope > .way-side-toggle").forEach(n => n.remove());
+ wrap.classList.remove("has-side", "side-closed");
 }
 
 /** Asks for the location once, shows it with its accuracy; nothing is stored or sent to the server. */

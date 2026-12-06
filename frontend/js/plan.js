@@ -72,7 +72,9 @@ async function planTrip() {
   const box = $("plan-result");
   box.replaceChildren(el("p", "muted", "Planning from verified data…"));
   try {
-   renderPlan(await api("/ai/outing-plan", { method: "POST", body }) || {}, body);
+   const answer = await api("/ai/outing-plan", { method: "POST", body }) || {};
+   renderPlan(answer, body);
+   if (typeof rememberPlan === "function") rememberPlan(body, answer); // a reload brings it back
    if (typeof afterPlan === "function") afterPlan(body); // remembers the trip; offers the ride going there
    // one column (phones, small windows): the result is below the form, so bring it into view
    if (window.matchMedia("(max-width: 1100px)").matches) box.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });

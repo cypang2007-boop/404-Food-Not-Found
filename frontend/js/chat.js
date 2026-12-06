@@ -27,6 +27,7 @@ function openChat(g) {
  if (window.matchMedia("(min-width: 861px)").matches) $("chat-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
  if (!chat.closed) { $("chat-text").focus({ preventScroll: true }); chatPoller.start(); }
  if (typeof loadGroupPicks === "function") loadGroupPicks(g); // places near the drop-off that fit everyone
+ if (typeof rememberOpenChat === "function") rememberOpenChat(g.groupId);
 }
 function renderChatHead(g) {
  $("chat-title").textContent = g.restaurantName || g.destinationArea || "Group chat";
@@ -37,6 +38,7 @@ function renderChatHead(g) {
 
 function closeChat() {
  chatPoller.stop();
+ if (typeof forgetOpenChat === "function") forgetOpenChat();
  $("chat-picks")?.remove();
  const gid = chat && chat.groupId;
  if (chat && chat.ids.size) markGroupSeen(chat.groupId, chat.ids.size);

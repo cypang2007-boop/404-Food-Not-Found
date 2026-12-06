@@ -174,7 +174,7 @@ async function decorateDetails(r, sheet) {
  const alsoBox = sheet.querySelector(".rs-also");
  const nudgeBox = sheet.querySelector(".rs-nudge");
  if (currentUser()) {
-  await trackActivity("view", rid);
+  if (!(typeof resuming !== "undefined" && resuming)) await trackActivity("view", rid); // a reload reopening it is not a new look
   if (!inner.isConnected) return;
   showNudge(`details:${rid}`, nudgeBox, { restaurant: r, sheet });
   api(`/me/suits/${encodeURIComponent(rid)}`).then(s => {

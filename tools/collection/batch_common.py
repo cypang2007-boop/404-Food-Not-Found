@@ -154,6 +154,8 @@ SUPPLEMENT_FILES = ('field_supplements.csv', 'restaurant_contacts.txt')
 SUPPLEMENT_FIELDS = ('restaurantId', 'field', 'currentValue', 'proposedValue', 'sourceUrl', 'sourceType',
                      'evidenceSnippet', 'capturedAt', 'action', 'sourceRef', 'qc')
 WEB_FACT_TYPES = {'OFFICIAL_SITE','INDEPENDENT_WEBSITE','INDEPENDENT_MENU'}
+OVERTURE_SOURCE = 'OVERTURE_PLACES'
+OVERTURE_FIELDS = {'address', 'phone', 'website'}
 
 
 def clean_facts(records):
@@ -209,13 +211,17 @@ def supplement_body(stage, baseline):
     stage = safe_path(stage)
     files = {name: digest(local_file(stage, name)) for name in SUPPLEMENT_FILES}
     rows = csv_rows(local_file(stage, SUPPLEMENT_FILES[0]), SUPPLEMENT_FIELDS)
-    if not rows or any(row['qc'] != 'PASS' or row['sourceType'] not in {'OSM',*WEB_FACT_TYPES}
+    if not rows or any(row['qc'] != 'PASS' or row['sourceType'] not in {'OSM', OVERTURE_SOURCE, *WEB_FACT_TYPES}
                        or row['action'] not in {'FILL_EMPTY', 'UPGRADE'}
                        or row['field'] not in {'address', 'website', 'openingHoursRaw', 'phone'}
                        or not row['proposedValue'] or not row['capturedAt']
                        or (row['sourceType']=='OSM' and not re.fullmatch(r'(node|way|relation)/[1-9]\d*/[1-9]\d*', row['sourceRef']))
                        for row in rows):
-        raise ValueError('Expected nonempty, versioned OSM candidates that passed field QC')
+        raise ValueError('Expected nonempty candidates from an allowed source that passed field QC')
+    overture = [row for row in rows if row['sourceType'] == OVERTURE_SOURCE]
+    if any(row['action'] != 'FILL_EMPTY' or row['currentValue']
+           or row['field'] not in OVERTURE_FIELDS for row in overture):
+        raise ValueError('Overture accepts fill-empty address, phone and website only')
     keys = [(row['restaurantId'], row['field']) for row in rows]
     if len(keys) != len(set(keys)) or any(not re.fullmatch(r'R\d{5}', rid) for rid, _ in keys):
         raise ValueError('Duplicate or invalid supplement restaurant/field pair')
@@ -230,9 +236,14 @@ def supplement_body(stage, baseline):
     phone_candidates = {row['restaurantId']: row for row in rows if row['field'] == 'phone'}
     web = [row for row in rows if row['sourceType'] in WEB_FACT_TYPES]
     web_hashes = reviewed_evidence(stage,web) if web else {}
+    baseline_hash = digest(baseline)
+    overture_hashes = {}
+    if overture:
+        from overture_facts import validate_overture
+        overture_hashes = validate_overture(stage, overture, phone_candidates, baseline_hash, live)
     contact_lines = local_file(stage, SUPPLEMENT_FILES[1]).read_text(encoding='utf-8').splitlines()
     header = 'contactId|restaurantId|contactType|valueRaw|valueNormalized|scope|sourceType|sourceRef|checkedAt|checkedBy'
-    provenance = 'reviewed source facts' if web else 'OpenStreetMap contributors (ODbL)'
+    provenance = 'reviewed source facts' if web or overture else 'OpenStreetMap contributors (ODbL)'
     if contact_lines[:2] != ['#schema=restaurant_contacts.v1|source='+provenance, header]:
         raise ValueError('Bad OSM contact table headers')
     seen_ids, seen_outlets = set(), set()
@@ -249,12 +260,17 @@ def supplement_body(stage, baseline):
         raise ValueError('Passing phone candidates are missing from the contact table')
     if any(digest(local_file(stage, name)) != value for name, value in files.items()):
         raise ValueError('Supplement files changed during validation')
-    body = dict(format='osm-field-candidates.v1', baselineSha256=digest(baseline), staged=files,
+    body = dict(format='osm-field-candidates.v1', baselineSha256=baseline_hash, staged=files,
                 counts=dict(Counter(row['field'] for row in rows)), attribution='OpenStreetMap contributors (ODbL)')
     if web:
         body.update(format='reviewed-field-candidates.v1',reviewedEvidence=web_hashes)
         if all(row['sourceType']!='OSM' for row in rows):
             body['attribution']='Reviewed official or independent sources; see individual source URLs'
+    if overture:
+        attribution = 'Overture Maps Foundation; licences and upstream records are bound per field'
+        if len(overture) != len(rows):
+            attribution = body['attribution'] + '; ' + attribution
+        body.update(format='open-field-candidates.v1', overtureEvidence=overture_hashes, attribution=attribution)
     return body
 
 

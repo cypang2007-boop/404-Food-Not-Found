@@ -46,14 +46,32 @@ function collectFoodFilters() {
 }
 
 let foodSearchSeq = 0;
+function setFoodSearchType(type) {
+ const isMall = type === "mall";
+ $("food-search-type").value = type;
+ $("search-form").hidden = isMall;
+ $("food-filters-title").textContent = isMall ? "Malls within about 5 km of UM" : "Filter off-campus spots within 10 km";
+ $("name-search-label").textContent = isMall ? "Search malls by name" : "Search restaurants by name";
+ $("name-search").placeholder = isMall ? "Search malls by name or area" : "Search restaurants by name, e.g. Nasi Kandar";
+}
+setFoodSearchType($("food-search-type").value);
+$("food-search-type").addEventListener("change", e => {
+ setFoodSearchType(e.target.value);
+ $("restaurant-results").replaceChildren();
+ runRestaurantSearch();
+});
 async function runRestaurantSearch(extraQuery) {
  const seq = ++foodSearchSeq; // typing fires several searches: only the newest one may draw
+ if (typeof rememberFoodFilters === "function") rememberFoodFilters();
+ if ($("food-search-type").value === "mall") {
+  await showMallResults($("name-search").value, () => seq === foodSearchSeq);
+  return;
+ }
  const btn = $("search-form")?.querySelector('button[type="submit"]');
- await withBusy(btn, "Searching…", async () => {
+ await withBusy(btn?.disabled ? null : btn, "Searching…", async () => {
   say($("search-status"), "Searching off-campus spots within 10 km of UM…");
   const body = collectFoodFilters();
   if (extraQuery) body.query = extraQuery;
-  if (typeof rememberFoodFilters === "function") rememberFoodFilters();
   try {
    const res = await api("/restaurants/search", { method: "POST", body }) || {};
    if (seq !== foodSearchSeq) return;
@@ -1087,6 +1105,7 @@ document.querySelectorAll(".craving-chips [data-craving]").forEach(b => b.addEve
 }));
 
 function applyCravingLocally(text) {
+ setFoodSearchType("restaurant");
  foodAutoLoaded = true;
  if (!text) { resetFoodFilters(); return; }
  $("cuisine").value = "";

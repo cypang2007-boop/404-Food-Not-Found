@@ -170,6 +170,20 @@ class AssistantApiTest {
    .andExpect(jsonPath("$.aiResult.manualFallback").value(true));
  }
 
+ @Test void mallOutingUsesCatalogPointAndExactRideDestination() throws Exception {
+  String request = "{\"mallId\":\"mid-valley\",\"destinationArea\":\"Bangsar\",\"departureDateTime\":\""+at(2,19)+"\"}";
+  mvc.perform(json(post("/api/ai/outing-plan"), null, request))
+   .andExpect(status().isOk())
+   .andExpect(jsonPath("$.destinationArea").value("Mid Valley Megamall (Mall)"))
+   .andExpect(jsonPath("$.travel.to.name").value("Mid Valley Megamall"))
+   .andExpect(jsonPath("$.travel.to.lat").value(3.117656))
+   .andExpect(jsonPath("$.travel.to.lon").value(101.677294))
+   .andExpect(jsonPath("$.transportUrl", containsString("destination=3.117656%2C101.677294&")))
+   .andExpect(jsonPath("$.summary").isNotEmpty());
+  mvc.perform(json(post("/api/ai/outing-plan"), null, request.replace("mid-valley", "unknown")))
+   .andExpect(status().isBadRequest());
+ }
+
  @Test void p78_interpretCarpoolExistsAndNeverCreates() throws Exception {
   mvc.perform(json(post("/api/ai/interpret-carpool"), null, "{\"text\":\"from KK8 to SS2 next friday 7pm, can leave 15 minutes later, 3 of us\"}"))
    .andExpect(status().isOk())

@@ -15,8 +15,10 @@ public class FeedbackManager {
  private final Path dataFile = Paths.get("..", "data", "feedback.txt").normalize();
 
  // Each admin receives every notification; fixed list per team decision.
- private final String[] adminIds = {"admin1", "admin2", "admin3", "admin4"};
- private final int adminCount = 4;
+ // Real team student IDs — ADMINS ONLY (3): 24223988, 26005359, 26005281.
+ // 25122177 is a normal user and must NOT appear here (privilege separation tested).
+ private final String[] adminIds = {"24223988", "26005359", "26005281"};
+ private final int adminCount = 3;
 
  private final Feedback[] feedbacks = new Feedback[500];
  private int feedbackCount = 0;

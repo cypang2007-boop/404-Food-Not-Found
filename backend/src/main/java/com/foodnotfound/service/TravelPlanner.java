@@ -162,13 +162,24 @@ public class TravelPlanner {
   * Postcondition: never null; unknown parts stay null (no coordinates → no map points, no station).
   */
  public TravelOptions plan(Restaurant restaurant, String area, String placeName, LocalDateTime departure) {
+  Point target = restaurant != null && !(restaurant.getLatitude() == 0 && restaurant.getLongitude() == 0)
+   ? new Point(placeName, restaurant.getLatitude(), restaurant.getLongitude()) : null;
+  return plan(target, restaurant == null ? null : restaurant.getId(), area, placeName, departure, true);
+ }
+
+ /** Build the standard travel options to the mall itself. */
+ public TravelOptions planMall(MallDirectory.Mall mall, String area, LocalDateTime departure) {
+  Point target = new Point(mall.name(), mall.latitude(), mall.longitude());
+  return plan(target, null, area, mall.name(), departure, false);
+ }
+
+ private TravelOptions plan(Point to, String restaurantId, String area, String placeName,
+                            LocalDateTime departure, boolean useDropoff) {
   Point from = new Point("UM KL Gate", DropoffDirectory.GATE_LAT, DropoffDirectory.GATE_LON);
-  Point to = null, dropoff = null;
+  Point dropoff = null;
   String clusterId = null;
-  if(restaurant != null && !(restaurant.getLatitude() == 0 && restaurant.getLongitude() == 0))
-   to = new Point(placeName, restaurant.getLatitude(), restaurant.getLongitude());
-  if(dropoffs != null) {
-   DropoffDirectory.Place p = dropoffs.resolve(restaurant == null ? null : restaurant.getId(), area);
+  if(useDropoff && dropoffs != null) {
+   DropoffDirectory.Place p = dropoffs.resolve(restaurantId, area);
    if(p == null) p = dropoffs.forAreaName(area); // "SS2" typed, zone "SS 2": still a point, so real routes
    if(p != null) {
     if(p.clusterId() != null) { clusterId = p.clusterId(); dropoff = new Point("Drop-off", p.latitude(), p.longitude()); }

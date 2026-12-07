@@ -7,7 +7,7 @@
  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261207-1">
+ <link rel="stylesheet" href="css/studio.css?v=20261207-2">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -212,6 +212,9 @@
    </div>
    <div class="food-grid">
     <div id="discover">
+     <label class="food-search-type" for="food-search-type">Find
+      <select id="food-search-type"><option value="restaurant">Restaurants</option><option value="mall">Malls</option></select>
+     </label>
      <form id="search-form" class="search-form panel">
       <label>Cuisine<input id="cuisine" placeholder="e.g. Japanese, Thai" list="cuisine-list"></label>
       <label>Area<input id="area-filter" placeholder="e.g. SS2, Bangsar" list="area-list"></label>
@@ -230,7 +233,7 @@
      </form>
      <div class="name-search" role="search">
       <svg class="name-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-      <label for="name-search" class="sr-only">Search restaurants by name</label>
+      <label id="name-search-label" for="name-search" class="sr-only">Search restaurants by name</label>
       <input id="name-search" type="search" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Search restaurants by name, e.g. Nasi Kandar">
      </div>
      <div id="food-nudge" class="food-nudge"></div>
@@ -250,10 +253,10 @@
    </div>
    <div class="plan-layout">
     <form id="plan-form" class="plan-form panel" novalidate>
-     <label for="plan-destination">Destination area
+     <label for="plan-destination"><span id="plan-destination-label">Destination area</span>
       <input id="plan-destination" list="area-list" required minlength="2" maxlength="80" autocomplete="off" placeholder="e.g. SS2">
      </label>
-     <label for="plan-restaurant">Restaurant (optional)
+     <label id="plan-restaurant-field" for="plan-restaurant">Restaurant (optional)
       <input id="plan-restaurant" list="plan-restaurant-list" maxlength="120" autocomplete="off" placeholder="e.g. JMT: pick it for the exact drop-off">
       <datalist id="plan-restaurant-list"></datalist>
      </label>
@@ -759,13 +762,14 @@
  <script src="js/chat.js?v=20261206-2" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
  <script src="js/travel.js?v=20261206-4" defer></script>
- <script src="js/plan.js?v=20261206-2" defer></script>
+ <script src="js/plan.js?v=20261207-1" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261206-1" defer></script>
  <script src="js/social.js?v=20261204-3" defer></script>
  <script src="js/settings.js?v=20261204-9" defer></script>
- <script src="js/app.js?v=20261207-5" defer></script>
- <script src="js/smart.js?v=20261207-1" defer></script>
- <script src="js/resume.js?v=20261206-1" defer></script>
+ <script src="js/malls.js?v=20261206-3" defer></script>
+ <script src="js/app.js?v=20261207-6" defer></script>
+ <script src="js/smart.js?v=20261207-2" defer></script>
+ <script src="js/resume.js?v=20261207-1" defer></script>
  <script src="js/studio-fx.js?v=20261203-1" defer></script>
 </body></html>

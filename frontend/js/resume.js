@@ -28,15 +28,20 @@ function planFormValues() {
 }
 /** After a plan is drawn (plan.js): keep the form, the request and the answer. */
 function rememberPlan(body, response) {
- resumeSet(RESUME_KEYS.plan, { form: planFormValues(), body, response, at: Date.now() });
+ resumeSet(RESUME_KEYS.plan, { form: planFormValues(), mallId: body.mallId || null, body, response, at: Date.now() });
 }
 // a half-typed plan is kept too (until it's planned, which replaces it)
-$("plan-form")?.addEventListener("input", () => {
+function rememberPlanDraft() {
  const old = resumeGet(RESUME_KEYS.plan);
- resumeSet(RESUME_KEYS.plan, { form: planFormValues(), body: old ? old.body : null, response: old ? old.response : null, at: old ? old.at : Date.now(), draft: true });
-});
+ const mallId = planMall?.id || null;
+ const keepAnswer = old && (old.body?.mallId || null) === mallId;
+ resumeSet(RESUME_KEYS.plan, { form: planFormValues(), mallId,
+  body: keepAnswer ? old.body : null, response: keepAnswer ? old.response : null,
+  at: keepAnswer ? old.at : Date.now(), draft: true });
+}
+$("plan-form")?.addEventListener("input", rememberPlanDraft);
 
-function restorePlan() {
+async function restorePlan() {
  const s = resumeGet(RESUME_KEYS.plan);
  if (!s || !s.form) return;
  Object.entries(s.form).forEach(([id, value]) => {
@@ -45,6 +50,15 @@ function restorePlan() {
   if (f.tagName === "SELECT" && ![...f.options].some(o => o.value === value)) return; // a day that has gone
   f.value = value;
  });
+ const mallId = s.mallId || s.body?.mallId;
+ if (mallId) {
+  try {
+   const { malls } = await loadMallCatalog();
+   const mall = malls.find(place => place.id === mallId && place.name === $("plan-destination").value);
+   if (!mall) return;
+   setPlanMall(mall);
+  } catch { return; }
+ }
  if (!s.body || !s.response) return;
  const st = $("plan-status");
  const dep = parseLocal(s.body.departureDateTime);
@@ -64,7 +78,7 @@ function restorePlan() {
 }
 
 // ---------- Food ----------
-const FOOD_FIELDS = ["name-search", "cuisine", "area-filter", "budget-min", "budget", "rating", "radius"];
+const FOOD_FIELDS = ["food-search-type", "name-search", "cuisine", "area-filter", "budget-min", "budget", "rating", "radius"];
 /** Called by runRestaurantSearch: the filters of the search on screen. */
 function rememberFoodFilters() {
  const v = {};
@@ -77,6 +91,7 @@ function restoreFoodFilters() {
  const s = resumeGet(RESUME_KEYS.food);
  if (!s || !s.fields) return;
  FOOD_FIELDS.forEach(id => { if ($(id) && s.fields[id] != null) $(id).value = s.fields[id]; });
+ setFoodSearchType($("food-search-type").value === "mall" ? "mall" : "restaurant");
  if ($("halal-only")) $("halal-only").checked = !!s.fields.halal;
 }
 
@@ -110,7 +125,7 @@ document.addEventListener("fnf:auth", () => {
 window.addEventListener("load", async () => {
  resuming = true;
  try {
-  restorePlan();
+  await restorePlan();
   await restoreOpenThings();
  } finally { resuming = false; }
 });

@@ -82,7 +82,7 @@ async function runSmartAction(a, extra) {
   case "start_ride": leave(); showView("rides"); openRideSheet({ destinationArea: a.area || "", departureDateTime: a.text || undefined }, true); return true;
   case "join": { const g = await joinGroupById(a.groupId); leave(); openChat(g); toast(`You're in the ride to ${g.destinationArea}.`); return true; }
   case "add_taste": await saveTasteNote(a.text); if (typeof refreshPrefs === "function") refreshPrefs(); toast("Added to My tastes."); return true;
-  case "search": leave(); showView("food"); $("name-search").value = a.text || ""; runRestaurantSearch(); return true;
+  case "search": leave(); setFoodSearchType("restaurant"); showView("food"); $("name-search").value = a.text || ""; runRestaurantSearch(); return true;
   case "review": {
    const r = await restaurant();
    if (!r) return false;
@@ -124,7 +124,7 @@ async function loadForYou() {
   row.append(el("span", "fy-usual-label", "Your usual"));
   usual.forEach(u => {
    const c = el("button", "chip", u); c.type = "button";
-   c.addEventListener("click", () => { $("name-search").value = u; runRestaurantSearch(); });
+   c.addEventListener("click", () => { setFoodSearchType("restaurant"); $("name-search").value = u; runRestaurantSearch(); });
    row.append(c);
   });
   box.append(row);

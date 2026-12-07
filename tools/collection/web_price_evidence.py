@@ -15,6 +15,11 @@ from import_working_sheet import escape, HEADERS
 from portion_proposals import project_portions
 from web_menu_portions import review_portions
 from vishal_web_evidence import SELECTION, vishal_capture_sources, vishal_portions
+from collective_dine_in_evidence import (
+    METHOD as COLLECTIVE_METHOD, VCR_REFINED_METHOD, collective_manifest, collective_tables
+)
+
+COLLECTIVE_METHODS = {COLLECTIVE_METHOD, VCR_REFINED_METHOD}
 
 MANIFEST = 'web_price_manifest.json'
 RECEIPT = 'web_price_approval.json'
@@ -196,14 +201,19 @@ def checked_manifest(root, stage):
     for source in manifest['sources']:
         verify_source(source)
     selection_file = stage/SELECTION
-    if selection_file.exists():
+    if manifest.get('method') in COLLECTIVE_METHODS:
+        require(not selection_file.exists(), 'Collective review cannot contain a Vishal selection')
+        expected = collective_manifest(root, refine_vcr=manifest['method'] == VCR_REFINED_METHOD)
+    elif selection_file.exists():
         require(selection_file.resolve().parent == stage.resolve(),'Unsafe Vishal selection file')
         selection = json.loads(selection_file.read_bytes())
         expected = manifest_body(root,vishal_exclusions=selection)
     else:
         expected = manifest_body(root)
     require(raw == json_bytes(expected), 'Web evidence or capture inputs changed')
-    simulated = output_rows(manifest['sources'], 'WEB_EVIDENCE_SIMULATION', manifest['portions'])
+    simulated = (collective_tables(manifest, 'WEB_EVIDENCE_SIMULATION')
+                 if manifest.get('method') in COLLECTIVE_METHODS else
+                 output_rows(manifest['sources'], 'WEB_EVIDENCE_SIMULATION', manifest['portions']))
     for name, expected in simulated.items():
         path = stage/name
         require(path.resolve().parent == stage.resolve() and path.read_bytes() == expected,
@@ -218,7 +228,9 @@ def receipt_body(manifest, reviewer, accept_undated):
     return dict(method=METHOD, ownerDecision='APPROVED', reviewer=reviewer.strip(),
                 token=token_for(manifest), manifestSha256=hashlib.sha256(json_bytes(manifest)).hexdigest(),
                 acceptedUndated=accept_undated is True, acceptedPortionProposals=manifest['portions']['accepted'],
-                attestation=ATTESTATION)
+                attestation=('Owner reviewed the official outlet dine-in evidence and accepted the undated prices. '
+                             'Unstated serving sizes and charges remain unconfirmed.'
+                             if manifest.get('method') in COLLECTIVE_METHODS else ATTESTATION))
 
 
 def review_web_prices(root, stage, reviewer, token, accept_undated):
@@ -241,5 +253,6 @@ def web_price_inputs(root, stage):
         require(raw == json_bytes(receipt_body(manifest, approved['reviewer'], approved['acceptedUndated'])),
                 'Web price approval is no longer bound to this evidence')
         reviewer, approval = approved['reviewer'], hashlib.sha256(raw).hexdigest()
-    tables = output_rows(manifest['sources'], reviewer, manifest['portions'], apply_proposals=approval is not None)
+    tables = (collective_tables(manifest, reviewer) if manifest.get('method') in COLLECTIVE_METHODS else
+              output_rows(manifest['sources'], reviewer, manifest['portions'], apply_proposals=approval is not None))
     return tables, digest(stage/MANIFEST), approval

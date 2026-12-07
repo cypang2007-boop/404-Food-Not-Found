@@ -2,7 +2,7 @@
 
 **Project:** 404 Food Not Found (WIX1002 FOP Hackathon, UM)
 **Owner:** Member 2 — Restaurant data collection, processing, classification, filtering, sorting, recommendation
-**Plan version:** 1.8 — 30 Nov 2026 (v1.7 + **A20: price evidence source policy (receipts allowed, OSM price tags research-only), Framework V6.1, R3 refinement proposal, `HANDOVER.md` for volatile facts**; v1.7 = v1.6 + **A19: Phase 3c Stage 2 approved, Phase 4 before 3d/3e, zone bridge `carpoolAreaName`, 40 + 15 price sample, Member 4 audit findings, 5 km radius reaffirmed**; v1.6 = A18 phases 3d/3e; v1.5 = Framework V5, A17 taxonomy, revised D3)
+**Plan version:** 1.9 — 6 Dec 2026 (v1.8 + **§0.9 V4 multi-source acquisition**); v1.8 — 30 Nov 2026 (v1.7 + **A20: price evidence source policy (receipts allowed, OSM price tags research-only), Framework V6.1, R3 refinement proposal, `HANDOVER.md` for volatile facts**; v1.7 = v1.6 + **A19: Phase 3c Stage 2 approved, Phase 4 before 3d/3e, zone bridge `carpoolAreaName`, 40 + 15 price sample, Member 4 audit findings, 5 km radius reaffirmed**; v1.6 = A18 phases 3d/3e; v1.5 = Framework V5, A17 taxonomy, revised D3)
 **Put this file in the repo at:** `docs/MEMBER2_IMPLEMENTATION_PLAN.md`. ILMUCode, Claude and Codex should all read it before touching Member 2 code.
 
 > **Status tags used everywhere in this file**
@@ -139,6 +139,131 @@ Read this before trusting any other section. **Implemented** means seen in the r
 | Framework V6.1 | Approved 30 Nov (documentation) | — | `docs/FRAMEWORK_V6_1_AMENDMENT.md`; paste into the framework docx |
 | R3 classification refinement | — | Tag/keyword batches, conflict handling, format-review report | Proposal only: `docs/PHASE3C_R3_REFINEMENT_PROPOSAL.md` |
 | `HANDOVER.md` | Approved; holds test counts, dataset statistics, execution status, known issues | — | Created 30 Nov; updated after Stage 2 (30 Nov); update after every run |
+
+---
+
+## 0.9 V4 multi-source acquisition (5 Dec 2026) — adds sources and execution order; every earlier rule stays
+
+Structured sources first, automated extraction second, targeted AI research third, then batch refinement and controlled promotion. **Nothing here relaxes a rule.** Coverage stays **5 km from the seven origins** (§10, A19). The 2,248 IDs stay the master dataset. If a provider conflicts with a rule, the conflict is reported and the rule is not changed.
+
+**0.9.1 Layers and owners** (one writer per shared file; promotions serialised)
+
+| Layer | Sources | Owner | Lands in |
+|---|---|---|---|
+| A Open data | Overture Places, Foursquare OS Places, OSM (existing), Wikidata (brands only) | Codex | Staging FILL_EMPTY → owner approval → production |
+| B Live APIs | Google Places (New), per §17 | Codex (client), Member 1 (display), Member 3 (ratings, shared `PlacesApiService`) | Live only; only Place IDs stored (`restaurant_links.txt`) |
+| C Automated extraction | Official sites, PDFs, digital menus, rendered pages (existing pipeline) | Codex | Staging → collective approval → production |
+| D Targeted research | Item prices, printed portion wording, charges, licensed photos, halal lookups, Festiv leads | Claude Code (sandbox folders only) | r2 batches, `collection_work/wave2_providers/claude_code/` → Codex |
+
+**0.9.2 Data categories.** Every field is `PRODUCTION`, `LIVE` (never in `data/*.txt`), `CANDIDATE` or `DISCOVERY_ONLY`, and records its provider, upstream source, licence, retrieval date, retention permission and budget-matching eligibility. Extend the existing formats; do not replace them.
+
+**0.9.3 Provider status** (desk-checked 5 Dec; pilot results go in `HANDOVER.md`)
+
+| Provider | Useful fields | Storage / terms | Cost | Status |
+|---|---|---|---|---|
+| Overture Places | websites, phones, addresses, category, confidence, operating status | CDLA-Permissive-2.0 / Apache per source; storable with attribution | Free (S3 + DuckDB, monthly release) | READY_TO_CONNECT, priority 1 |
+| Foursquare OS Places | address, tel, website, date_closed | Apache-2.0 + attribution; gated (HF token); partly inside Overture already | Free | READY_WITH_CONFIGURATION, priority 2 |
+| Google Places (New) | Place-ID match; live phone, website, hours, status, rating, price level/range, photos | Place IDs cacheable; all else live + attribution (§17) | IDs-only SKUs unlimited free; other Essentials SKUs 10k/month free, Pro 5k, Enterprise 1k; billing account needed | READY_WITH_API_KEY, LIVE_ONLY |
+| Festiv MCP | venue search/details, price range, "menu and services" | No auth; bulk copying and dataset redistribution prohibited; prices "guidance only" | Free | DISCOVERY_ONLY (pilot checks for item prices) |
+| Brave Search API | URL discovery | Leads only | No free tier (USD 5/month credit ≈ 1,000 queries) | REQUIRES_PAID_ACCESS, deferred |
+| JAKIM halal directory | certified premises | Public lookup portal, no public API found | Free | UNVERIFIED (terms check first) |
+| Geoapify / HERE / TomTom / Mapbox | POI search | Mostly OSM-derived or storage-restricted | Free tiers | Low priority (redundant) |
+| Wikimedia Commons / Mapillary | licensed / street-level photos | CC licences, attribution | Free | Pilot 30 IDs |
+| TikTok, Xiaohongshu, restricted IG/FB, Grab/Foodpanda private APIs | — | Restricted | — | RESTRICTED, not reopened |
+
+No open source fills **opening hours** beyond OSM, so the hours gap is filled live from Google only. **Item prices and portion evidence** come only from Layers C and D.
+
+**0.9.4 Matching (all providers).** `tools/collection/match_rules.py::classify_match()` returns CONFIRMED / AMBIGUOUS / REJECTED. Never match on name alone. The same brand in another building is a different outlet. Providers that share an upstream (e.g. Overture's Foursquare-sourced records) count as one source. Unmatched provider places go to `new_outlet_review_queue.csv`, and no IDs are created automatically. Provider coordinates never replace OSM coordinates, zones or clusters.
+
+**0.9.5 Execution (parallel).** Codex: P0 read-only Git/PR audit and per-branch coverage table → P1 Overture (+FSQ) extract, match, FILL_EMPTY dry run, facts token → P2 Google pilot (20 IDs, hard cap, IDs-only storage) → P3 menu pipeline continues. Claude Code: Festiv pilot → provider desk checks → gap-targeted menus with printed portion wording → photo pilot → halal. After the pilots: a field-level gap report per restaurant (local / live / candidate / awaiting refinement / awaiting approval / unavailable) feeds the next research queue.
+
+**0.9.6 Owner-only actions.** Google Cloud project with **Places API (New)** only, billing attached, key restricted to that API, per-SKU daily quotas (Photos 0 until approved), budget alert (an alert is not a hard cap), key in env `GOOGLE_PLACES_API_KEY`. Optional `HF_TOKEN` for Foursquare OS. Every approval and promotion stays separate.
+
+**0.9.7 Success measure.** Track useful incremental fields per 100 restaurants and cost per useful field for each provider. Deprioritise any provider below 5 useful fields per 100 after its pilot. The number of connected services is not a goal.
+
+**0.9.8 Tiered provider strategy and shared benchmark (5 Dec, V4.1)** — refines 0.9.1–0.9.7; no rule changes.
+
+Order: primary high-value sources → supplementary gap-filling sources → specialised providers → automated extraction → targeted AI research → batch refinement → controlled promotion. A provider is judged on **field-level incremental contribution**, never on total coverage alone; low coverage is not low quality, and an unavailable provider (no key, no approval) is `HOLD`, not a negative pilot.
+
+- **Benchmark sample:** `collection_work/wave2_providers/pilot_sample_20.csv`, frozen for the first benchmark. All 20 IDs must be unique roster IDs with name and coordinates matching `data/restaurants.txt`. It is a benchmark, not a collection limit. The Overture pilot is reused, not repeated.
+- **Test / configure / integrate / scale / promote are separate steps.** A lightweight pilot comes first. Write a full client only if the pilot shows value. Free accounts and tokens are not a reason to exclude a provider. Paid or approval-only providers are documented as blockers and the other workstreams continue.
+- **Parallel workspaces:** Codex = Google pilot, API clients, open-data ingestion, matching, menu extraction. Claude Code = Festiv, JAKIM, extra provider desk checks, photo and menu source discovery. Claude = assessment, permission checks, benchmark consolidation, credential list, prioritisation. No two agents edit the same shared code or data file.
+- **Field-level source selection:** each field has its own best source (OSM = coordinates, an open dataset = missing phone/website/address, Google = live hours, JAKIM = halal certificate, eligible menu sources = prices, licensed photos = images). Each field keeps its own source metadata. Live-only fields never enter permanent files.
+- **Classification (record whether based on a test or a desk check):** PRIMARY · SUPPLEMENTARY · SPECIALISED · LIVE_ONLY · DISCOVERY_ONLY · HOLD · LOW_VALUE · RESTRICTED_OR_UNSUPPORTED. A provider may have several.
+- **One consolidated matrix** (provider, access, pilot status, tested, correct/ambiguous/incorrect matches, per-field coverage, incremental and duplicate contribution, quality, cost, storage and usage limits, role). No per-provider reports unless a real issue needs one.
+- **Gap-driven expansion:** after primary results, a per-ID missing-data report (address, phone, website, hours, cuisine, status, halal, dietary, photo, storefront photo, menu prices, portion, service charge, tax) with separate flags for permanent / live / candidate / unverified / truly unavailable. Supplementary providers are then queried only for the gaps. Expand a clearly successful, authorised source without waiting for every pilot.
+- **Credentials:** one consolidated list (account, key/token, free registration, billing, free allowance, limits, pilot and expansion cost, owner action). Prepare setups together. Keys stay out of Git, logs, frontend and chat.
+- **Open issue carried forward:** the Jake's R01148 "zero confirmed" discrepancy is answered (tax UNKNOWN keeps it unconfirmed, per the existing reconciliation) and is not reopened.
+- **Coverage note:** the ChatGPT brief of 5 Dec says "10 km". That is wrong. Coverage is **5 km from the seven origins** (§10, A19).
+
+**0.9.9 Benchmark status (5 Dec, updated as pilots report)**
+
+| Provider | Pilot status | Result so far | Class (basis) |
+|---|---|---|---|
+| OSM / Overpass | Existing base | Coordinates stay authoritative | PRIMARY (in production) |
+| Overture Places | Done (full roster) | 863 confirmed 1:1 matches; validator revised; 1,431 fill-empty fields across 760 outlets (486 address, 616 phone, 329 website) staged, facts token `719e81f0f6dc`, dry run SIMULATION only; 293 address and 38 phone conflicts held; shared phones removed; same-brand fields kept only if ≤30 m or same building | PRIMARY (tested) |
+| Foursquare OS Places | Done (20 IDs; token set 5 Dec; 8 Parquet row groups, 52.2 MiB, no full shard) | 14 confirmed, 5 ambiguous, 1 none. 3 new fields beyond permanent data and Overture (phone R01114; address + phone R01605); 12 fields already in Overture excluded. Overlap with Overture counted once | SUPPLEMENTARY candidate (tested); full-roster regional staging run proposed, owner approval needed |
+| Wikidata | Done (4 brand lookups) | 0 new outlet fields | LOW_VALUE, brand-only (tested) |
+| Geoapify Places | Done (20 IDs, 20 calls, key set 5 Dec) | All 20 matched our records by OSM ID; 1 new value of 100 checked (R01148 OSM kitchen hours, a tag our import skips); address 0, phone 0, website 0 new; no status field; storage allowed with OSM + Geoapify attribution | LOW_VALUE (tested): repeats our OSM base. Follow-up: audit OSM tags our import skips (e.g. kitchen hours), needs owner approval |
+| Mapillary | Done (20 IDs, 20 calls, token set 5 Dec) | 19/20 imagery within ~50 m; 4 storefront-confirmed (1 within 3 years); 3 wrong shop; 12 street-level; licence per image unresolved | SPECIALISED (supplementary photo source, reviewer evidence); not automatic display |
+| Google Places (New) | Done (20 IDs, 48 requests: 40 Text Search, 8 Place Details; no quota or billing errors) | 8 branches confirmed (CANDIDATE, place_id only), 5 ambiguous, 7 rejected. Live fields for the 8: phone 8, website 7, hours 8, status 8; hours and status all beyond Overture. Nothing but place_id may be stored | LIVE_ONLY (tested). 8/20 confirmed is a matcher result, not a coverage rate: not-found, ambiguous-branch, wrong-result and matcher-limit cases are still to be separated |
+| KartaView / Panoramax | Done (30 IDs) | KartaView photos within 50 m for 30/30 but 27 newest from 2019–2020; Panoramax 1/30; none viewed or storefront-confirmed; CC BY-SA | LOW_VALUE (tested) |
+| Web Data Commons schema.org | Done (20 domains) | None of our domains in the 2024 Restaurant set; only 15 `.my` domains overall | LOW_VALUE (tested) |
+| AllThePlaces | Desk check + 1 sample (Nando's MY, 82 branches) | Has phone and hours, but built from an internal endpoint and 80/82 coordinates come from Google Maps links; conflicts with A21 and the coordinate rule | HOLD, DISCOVERY_ONLY |
+| Festiv MCP | Done (20 IDs, 35 of 40 calls) | 11/20 at our branch, 0 new menu URLs, 3 new websites; all price ranges are `source: google` so unusable | DISCOVERY_ONLY, LOW_LOCAL_COVERAGE (tested) |
+| JAKIM halal | Done (20 IDs, 39 requests) | 2 CERTIFIED (chain branches with full address), 5 for human review, 13 NOT_FOUND; unknown stays UNKNOWN | SPECIALISED, chains only (tested) |
+| schema.org JSON-LD on official sites | Done (10 A21-approved URLs) | 9 loaded with no restaurant JSON-LD, 1 stopped by the access guard; 0 hours/phone/cuisine | LOW_VALUE (tested); not a main source |
+| Wikimedia Commons | Done (30 IDs) | 0 confirmed storefronts | LOW_VALUE for storefronts (tested) |
+| Mapillary | HOLD (token) | Street-level only | SPECIALISED, pilot if token is free |
+| Geoapify, HERE, TomTom, Mapbox | Desk check; light test where free key exists | Likely OSM-overlapping | SUPPLEMENTARY candidates (unverified) |
+
+**0.9.10 Additional sources not in the ChatGPT list (desk-verified 5 Dec; none tested yet)**
+
+| Source | Why it might add value | Terms / limits | Status |
+|---|---|---|---|
+| **Structured data in restaurant pages (schema.org JSON-LD / microdata)**, read directly from known official websites | Hoped to give hours and cuisine cheaply | Official site per A21 and host/path scope | **Piloted 5 Dec: negative.** 9 of 10 sites had no restaurant JSON-LD. Do not scale |
+| **Web Data Commons schema.org corpus** (Common Crawl-derived, Oct 2024 release) | Bulk shortcut to the same fields | Not an open licence for the facts | **Tested 5 Dec: LOW_VALUE.** 0 of 20 domains present |
+| **AllThePlaces (ATP)** | Brand store-locator data (e.g. a Nando's Malaysia file) with address, phone and `opening_hours`, which are the gaps open datasets leave. Data CC0, code MIT | The data is produced by scraping brand sites, and hours quality and legality are debated in the OSM community. Overlaps A21's scraping rule, so **report the conflict first**; use as a lead and re-check each chain's own store locator | HOLD, owner policy decision |
+| **KartaView / Panoramax** | Open street-level imagery; KartaView is CC BY-SA, no Mapillary-style token needed | Street-level only, never "storefront" without checking; Malaysia coverage unknown | Optional pilot next to Mapillary |
+| **Tripadvisor Content API** | Location search, details, up to 5 photos per place | 5,000 free calls/month, card required; only `location_id` may be cached; attribution; display-only. **A21 excludes it** | NOT_RUN, excluded unless the owner changes A21 |
+| Yelp MCP (in the connector registry) | — | Yelp has little Malaysia coverage | Skip |
+| TomTom / Mapbox MCPs (in the registry) | POI search | Need keys; overlap OSM | Supplementary candidates, no install until a key and a use case exist |
+| Open-source extraction tools (e.g. self-hosted page-to-markdown, OCR for menu images) | Faster Layer C | Run locally; no data leaves the machine | Optional, only if Playwright plus Codex vision falls short |
+| Third-party MCP gateways for these datasets | — | Untrusted wrappers; an MCP does not change underlying licences | Do not install |
+
+**0.9.11 Menu pool status (5 Dec).** The Overture-website pool is closed: all 329 website IDs are registered. Batches 032–033 gave 3 usable priced menus from 139 outlets (144 rows, 29 with printed portion wording, e.g. Concubine KL R00345). Readable text menus near campus are largely used up. Thursdays R01377 is stale (2024 food / 2025 drinks) and is to be re-read when a newer card is posted. Further prices need owner-approved sources or hand-read image menus, not more batches of the same kind.
+
+**0.9.12 Overture package breakdown for the owner decision (token `719e81f0f6dc`, computed 5 Dec from `phase2/overture_review/`).**
+
+| Item | Value |
+|---|---|
+| Outlets receiving new data / fields | 760 outlets / 1,431 FILL_EMPTY fields (486 address, 616 phone, 329 website); no other field types |
+| Production coverage, before → after (`restaurants.txt`, 2,248 outlets) | Address 846 (37.6%) → 1,332 (59.3%); website 215 (9.6%) → 544 (24.2%); phone baseline is not a column in `restaurants.txt` (616 outlets gain a phone) |
+| Match confidence | All 1,431 CONFIRMED: 1,417 close location + strong name, 14 nearby name + phone/website match |
+| Upstream provenance | meta 1,260 · Foursquare 166 (all flagged shares-Foursquare-upstream) · Microsoft 4 · AllThePlaces 1 (website, R01526) |
+| Licences | CDLA-Permissive-2.0 1,264 · Apache-2.0 166 · CC0-1.0 1; attribution rows required |
+| Held back | 384 conflict rows (address 293, website 40, phone 38, category review 13) and 36 owner exclusions (21 phone, 15 address) |
+| AllThePlaces concern | 1 candidate field only. Recommend excluding R01526's website until it is re-checked against the brand's own site (A21) |
+| Existing-value agreements | Not in these files; Codex to add the count of Overture values that already equal ours |
+
+Nothing is promoted. Restaurant IDs, coordinates, zones and carpool clusters are untouched (FILL_EMPTY never overwrites).
+
+> **Status update (6 Dec):** The Overture package was approved and promoted (commit ed4b558: 485 addresses, 616 phones, 328 websites). Sections 0.9.12 to 0.9.14 describe the 5 Dec state before that promotion. Foursquare fills remain staged and unapproved; 67 rows are recommended for hold before approval (leaving 361 fields: 167 address, 117 phone, 77 website). The 372-row menu bundle and the link-first menu_assets rows (12 rows, 11 IDs) are staged only, pending approval.
+
+**0.9.13 Status after the 5 Dec evening runs.**
+- **Overture:** revised package (R01526 website removed) = 1,430 fields, 759 outlets, review token `80b32a6fff37`; 200 existing values agree. Original token `719e81f0f6dc` is superseded. Owner decision pending. Nothing promoted.
+- **Foursquare full roster (staging only):** 430 incremental fields across 307 outlets (222 address, 129 phone, 79 website); 0 overlap with the Overture package; 737 fields already in Overture excluded; Apache-2.0, release 2026-11-17; distance median 15.7 m, max 87 m, 71 rows over 30 m. Owner approval waits for a name-and-address spot check.
+- **Google:** 8 confirmed place_ids kept; 7 unresolved cannot be classified from the saved trace; a ~14-request re-run needs owner approval.
+- **Menus:** image-menu reading works (batch 034: 153 rows; Super Saigon R02222 128 menu + 8 promo rows, R/S size key; Luck Bros R00184 +17 rows). Batch 032's "no charges printed" was wrong: Luck Bros prints 10% service charge and 6% SST. 12 corrections to batch 032 go to Codex. Super Saigon's prices already include 6% tax and add 10% service charge.
+- **Halal:** JAKIM-listed certificates staged for R00854, R02082 and R02222 (R02222: entry COMP-20221227-192105, expiry 15/04/2027). Restaurant self-claims never count.
+- **Still UNTESTED (blocker, not zero coverage):** HERE, TomTom, Mapbox. Owner deferred them on 5 Dec because account registration failed; revisit only if a specific data gap justifies it. Mapillary and Geoapify were tested later on 5 Dec (see §0.9.9). **Held / excluded:** AllThePlaces (HOLD), Tripadvisor (A21), Yelp MCP (skipped, no Malaysia coverage), Dinlr and open-data portals (NOT_SUPPORTED).
+
+**0.9.14 Photos, shared matcher and production sequence (5 Dec, owner direction).**
+- **Mapillary** stays a supplementary storefront-photo source. Pilot: 19/20 IDs had imagery within ~50 m; 4 storefront-confirmed (1 within 3 years: KFC, Aug 2026); 3 showed a different shop; 12 street-level only. Classes: `VERIFIED_RECENT_STOREFRONT`, `HISTORICAL_REFERENCE`, `STREET_LEVEL`, `IDENTITY_UNCERTAIN`, `WRONG_RESTAURANT`, `LICENCE_UNRESOLVED`. **Three years** is the initial freshness threshold for automatic display; older images are historical evidence only. Keep capture date, photographer, source id and licence per image; never publish or permanently store an image whose reuse is unresolved. Placeholders where nothing reliable and permitted exists.
+- **Automated storefront recognition pilot:** test whether vision AI can detect storefronts, read sign text, compare names and brands, flag wrong outlets, and rate clarity and freshness, using the 20-ID Mapillary pilot, **only if Mapillary's terms allow automated analysis**. The current reference labels came from Claude Code's own viewing, not a human, so the vision run must be blind and disagreements go to the owner for a spot check. AI confidence alone never establishes identity. No new image framework unless accuracy and efficiency justify it.
+- **Foursquare package:** R01800 Sushi Zanmai address and phone held (87 m, name differs only by a Chinese suffix). Remaining 428 fields are prepared for owner approval under a **new** token; the 46 earlier held fields stay separate; no overlap with the revised Overture package.
+- **Shared matcher:** one `classify_match()` for every provider. First recover the approved thresholds (60 m / 30 m same-brand rule, name similarity cutoffs, shared-phone exclusions) from existing decisions and the Overture fallback, then implement. Normalise names (CJK suffixes, punctuation), consider brand, distance, address, mall/building, same-brand neighbours and shared phones. Distance alone never proves identity; ambiguous stays held. Regression tests cover exact names, multilingual suffixes, similar names, same-brand branches, malls, coordinate gaps, shared brand phones, R01800, and past confirmed/rejected matches. Show classification changes before use; if any affect an approval package, regenerate its validation and token first.
+- **Sequence:** Overture approval and promotion dry run first (not delayed by the matcher work); then revalidate Foursquare against the updated production baseline and prepare its own approval and dry run. Every promotion needs the owner's explicit confirmation.
 
 ---
 
@@ -960,6 +1085,8 @@ Run the cheap local filters first. Call `RatingProvider` only for restaurants th
 ---
 
 ## 17. Google Places integration and failure handling (Phase 7, 3 Dec)
+
+> **V4 (5 Dec):** Google is Layer B in §0.9. The pilot client follows these rules: `restaurant_links.txt` stays `CANDIDATE` until a human confirms, and only Place IDs are stored.
 
 **[UNVERIFIED] Nothing here has been tested. Re-read the official docs, pricing and SKU tiers before enabling.**
 

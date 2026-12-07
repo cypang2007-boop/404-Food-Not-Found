@@ -29,6 +29,9 @@ public class AssistantController {
  private com.foodnotfound.service.RestaurantManager restaurants;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setRestaurants(com.foodnotfound.service.RestaurantManager r) { this.restaurants = r; }
+ private com.foodnotfound.service.FocusAnswerer focus;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setFocus(com.foodnotfound.service.FocusAnswerer f) { this.focus = f; }
 
  /** "there", "this place", "here"… become the restaurant's name, unless the message already names it. */
  static String withScreenContext(String text, String restaurantName) {
@@ -50,7 +53,18 @@ public class AssistantController {
   String text = body.text();
   if(restaurants!=null && body.restaurantId()!=null && !body.restaurantId().isBlank()) {
    com.foodnotfound.model.Restaurant seen = restaurants.getById(body.restaurantId().strip());
-   if(seen!=null) text = withScreenContext(text, seen.getName());
+   if(seen!=null) {
+    // a question about the restaurant on screen (price, halal, hours, reviews, rides…) is answered from our records
+    TurnResult about = focus==null ? null : focus.answer(body.text(), seen, user);
+    if(about!=null) {
+     about.sessionId = body.sessionId()!=null && !body.sessionId().isBlank() ? body.sessionId() : orchestrator.reset(user);
+     String uid = user!=null ? user : guestKey(body.userId());
+     conversations.recordTurn(about.sessionId, uid, originOf(body.origin()), "user", body.text());
+     conversations.recordTurn(about.sessionId, uid, originOf(body.origin()), "assistant", about.reply);
+     return about;
+    }
+    text = withScreenContext(text, seen.getName());
+   }
   }
   TurnResult r = orchestrator.chat(user, body.sessionId(), text);
   // record both sides of the turn (title = first user message; history forever accessible).

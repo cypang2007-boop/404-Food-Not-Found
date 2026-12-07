@@ -484,9 +484,9 @@ function openRestaurantDetails(r) {
  const save = rsButton("Save", "outline", () => saveRestaurant(r, save, status));
  save.disabled = !rid;
  row.append(save);
- if (rid && typeof assistantToggle === "function") row.append(rsButton("Ask the assistant", "quiet", () => {
+ if (rid && typeof askAboutRestaurant === "function") row.append(rsButton("Ask the assistant", "quiet", () => {
   sheet.close();
-  assistantToggle(true);
+  askAboutRestaurant({ ...r, id: rid });
  }));
  if (!isDemo && rid) row.append(rsButton("Report a problem", "quiet", () => {
   if (requireSignIn(status, "report a problem")) toggleReportForm(r, foot, status);

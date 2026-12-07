@@ -445,6 +445,12 @@ public class SmartService {
   return a;
  }
 
+ /** How many rides go to this restaurant's area in the next SOON_MINUTES (0 when its area is unknown). */
+ public int ridesSoonCount(String me, Restaurant r) {
+  String area = areaOf(r);
+  return area==null ? 0 : ridesSoon(area, me, r.getId()).length;
+ }
+
  /** Rides going to the area in the next SOON_MINUTES, excluding the student's own. */
  private MatchResult[] ridesSoon(String area, String me, String rid) {
   try { return carpools.findExplainedMatches(area, TimeUtil.minutes(TimeUtil.now()), 0, SOON_MINUTES, null, me, rid); }

@@ -1481,3 +1481,10 @@ dialog.sheet.inbox-sheet{width:min(460px,calc(100vw - 24px));max-height:80dvh;pa
 .way-map-zoom .way-map-tool:last-child{border-radius:0 0 10px 10px;border-top:1px solid var(--line)}
 /* after a reload: the last plan, labelled with when it was made */
 .resume-note{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 var(--s3);padding:8px 12px;border:1px dashed var(--line-strong);border-radius:var(--r-input);font-size:var(--t-xs);color:var(--ink-2);background:var(--soft)}
+/* Google photo on its way: a soft shimmer over the plate instead of a plate that looks final */
+.restaurant-photo.g-waiting{position:relative;overflow:hidden}
+.restaurant-photo.g-waiting::after{content:"";position:absolute;inset:0;border-radius:inherit;
+ background:linear-gradient(100deg,transparent 30%,color-mix(in srgb,var(--surface) 70%,transparent) 50%,transparent 70%) 0 0/250% 100% no-repeat;
+ animation:g-shimmer 1.4s var(--ease-in-out) infinite}
+@keyframes g-shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
+@media(prefers-reduced-motion:reduce){.restaurant-photo.g-waiting::after{animation:none;background:color-mix(in srgb,var(--surface) 35%,transparent)}}

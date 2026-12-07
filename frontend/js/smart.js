@@ -340,6 +340,15 @@ function renderAssistantContext() {
  x.addEventListener("click", () => { smartState.lastRestaurant = null; renderAssistantContext(); });
  bar.append(x);
 }
+/** "Ask the assistant" in Details: the chat opens on this restaurant, with questions it can answer from our data. */
+function askAboutRestaurant(r) {
+ smartState.lastRestaurant = { id: r.id || r.restaurantId, name: r.name, at: Date.now() };
+ assistantToggle(true);
+ renderAssistantContext();
+ addEntry({ role: "ai", text: `Ask me anything about **${r.name}**: price, halal, hours, what students say, rides going there, or how to get there.`,
+  suggestions: ["Tell me about it", "How much is it?", "Is it halal?", "What do students say?", "Any rides going there?", "How do I get there?"] });
+}
+
 /** The restaurant id the assistant should read "there" as, or null. */
 function assistantRestaurantId() { const r = recentRestaurant(); return r ? r.id : null; }
 document.addEventListener("fnf:view", renderAssistantContext);

@@ -540,33 +540,74 @@ function toggleReportForm(r, card, status) {
 // (googlePermit), so the daily limit and the per-visitor limit count it. Off / no key / limit stop the page asking.
 let googlePhotoWatch = null;
 let googlePhotoPausedUntil = 0;
+// Google photos: loaded ahead of the scroll, so the photo is there when the card arrives on screen.
+// Cards start loading when they are within about two screens below (or above) the view, a few at a time, top
+// first. No waiting rule and no pacing: the server's limits (250 cards a day for the whole app, which keeps us
+// inside Google's free tier, and 120 a minute per visitor, which only stops scripts) are the safety.
+// One try per card: if Google can't draw it, the plate stays.
+const GOOGLE_AHEAD = "1200px 0px";    // how far beyond the screen a card starts loading
+const GOOGLE_AT_ONCE = 4;             // cards asked for at the same time
+const googleQueue = [];               // frames waiting, in page order
+let googleBusy = 0;
+
 function watchGooglePhoto(frame, r) {
  if (!("IntersectionObserver" in window) || !(r.id || r.restaurantId)) return;
  if (!googlePhotoWatch) googlePhotoWatch = new IntersectionObserver(entries => entries.forEach(e => {
-  const f = e.target;
-  if (e.isIntersecting) { if (!f._googleTimer) f._googleTimer = setTimeout(() => { googlePhotoWatch.unobserve(f); fillGooglePhoto(f); }, 1000); }
-  else { clearTimeout(f._googleTimer); f._googleTimer = null; }
- }), { threshold: 0.6 });
+  if (!e.isIntersecting) return;
+  googlePhotoWatch.unobserve(e.target);
+  googleQueue.push(e.target);
+  pumpGoogleQueue();
+ }), { rootMargin: GOOGLE_AHEAD });
  frame._googleRestaurant = r;
+ frame.classList.add("g-waiting");
  googlePhotoWatch.observe(frame);
 }
 
+function pumpGoogleQueue() {
+ while (googleBusy < GOOGLE_AT_ONCE && googleQueue.length) {
+  const frame = googleQueue.shift();
+  if (!frame.isConnected) continue;
+  if (Date.now() < googlePhotoPausedUntil) { frame.classList.remove("g-waiting"); continue; } // Google is off for now
+  googleBusy++;
+  fillGooglePhoto(frame).finally(() => { googleBusy--; pumpGoogleQueue(); });
+ }
+}
+
+/** Resolves when Google's card has drawn, failed, or there is nothing to draw. */
 async function fillGooglePhoto(frame) {
  const r = frame._googleRestaurant;
- if (!frame.isConnected || Date.now() < googlePhotoPausedUntil) return;
+ const done = () => frame.classList.remove("g-waiting");
  try {
   const permit = await googlePermit(r.id || r.restaurantId);
   if (!permit.placeId) {
    if (permit.code === "TOO_FAST") googlePhotoPausedUntil = Date.now() + 60000;
    else if (["OFF", "NO_KEY", "DAILY_LIMIT"].includes(permit.code)) googlePhotoPausedUntil = Infinity; // until a reload
-   return; // the placeholder stays
+   done();
+   return; // the plate stays
   }
   await loadGoogleMaps();
+  if (!frame.isConnected) return;
+  await renderGoogleCard(frame, r, permit.placeId);
+ } catch { /* Google's script didn't load */ }
+ done();
+}
+
+/** Cards in a row that Google failed to draw; this many means Google itself is failing for us. */
+const GOOGLE_FAILED_CARDS_PAUSE = 3;
+let googleFailedCardsInRow = 0;
+
+/**
+ * Draws Google's compact card (photo, rating, open now) in the photo column; resolves when it has drawn or failed.
+ * A card Google can't draw keeps its plate. 3 cards in a row failing (Google refusing the key, e.g. its daily
+ * quota is used up) stop Google photos until a reload, so nothing more is asked of a key Google has refused.
+ */
+function renderGoogleCard(frame, r, placeId) {
+ return new Promise(resolve => {
   const place = document.createElement("gmp-place-details-compact");
   place.setAttribute("orientation", "vertical");
   place.className = "restaurant-photo-google";
   const req = document.createElement("gmp-place-details-place-request");
-  req.setAttribute("place", permit.placeId);
+  req.setAttribute("place", placeId);
   // Content elements go straight inside the card (gmp-place-content-config is deprecated by Google).
   // Photo, rating and open now; type and price only when our card has none, so nothing appears twice.
   // Everything else is in Details. Attribution stays last, as Google requires.
@@ -577,16 +618,25 @@ async function fillGooglePhoto(frame) {
   // Google's card takes the photo column (left), whole and with its attribution; our facts stay in the middle.
   const strip = el("div", "restaurant-google");
   strip.append(place);
+  const timeout = setTimeout(resolve, 15000); // never hold the queue for a card that never answers
   place.addEventListener("gmp-load", () => {
+   googleFailedCardsInRow = 0;
    strip.classList.add("is-ready");
    const card = frame.closest(".restaurant-card");
-   if (!card) return;
-   card.classList.add("has-google"); // Google's photo is shown: the empty plate steps aside
+   if (card) card.classList.add("has-google"); // Google's photo is shown: the plate steps aside
+   clearTimeout(timeout); resolve();
   }, { once: true });
-  // Google refused (e.g. "API not activated"): stop asking for the rest of this visit, so the daily count isn't wasted.
-  place.addEventListener("gmp-error", () => { strip.remove(); googlePhotoPausedUntil = Infinity; }, { once: true });
-  if (frame.isConnected) frame.after(strip);
- } catch { /* Google didn't load: the placeholder stays */ }
+  place.addEventListener("gmp-error", () => {
+   strip.remove(); // the plate stays
+   // 3 in a row = Google refuses us (e.g. the key's daily quota is used up): stop asking until a reload
+   if (++googleFailedCardsInRow >= GOOGLE_FAILED_CARDS_PAUSE) {
+    googlePhotoPausedUntil = Infinity;
+    document.querySelectorAll(".restaurant-photo.g-waiting").forEach(f => f.classList.remove("g-waiting"));
+   }
+   clearTimeout(timeout); resolve();
+  }, { once: true });
+  frame.after(strip);
+ });
 }
 
 // ---------- Student reviews (GET/POST/DELETE /api/restaurants/{id}/reviews) ----------
@@ -654,7 +704,7 @@ function loadGoogleMaps() {
   if (!k || !k.configured || !k.key) throw new Error("no browser key");
   await new Promise((resolve, reject) => {
    const s = document.createElement("script");
-   s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(k.key) + "&libraries=places&v=weekly&loading=async";
+   s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(k.key) + "&libraries=places&v=weekly&loading=async&language=en&region=MY";
    s.async = true;
    s.onload = resolve;
    s.onerror = () => reject(new Error("Google Maps didn't load"));

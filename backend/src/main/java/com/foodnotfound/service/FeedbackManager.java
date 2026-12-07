@@ -14,8 +14,10 @@ public class FeedbackManager {
  private static final String SEPARATOR = "|";
  private final Path dataFile = Paths.get("..", "data", "feedback.txt").normalize();
 
- // Each admin receives every notification; fixed list per team decision.
- private final String[] adminIds = {"admin1", "admin2", "admin3", "admin4"};
+ // Each admin receives every notification; fixed list of student IDs (8-digit, same
+ // namespace as weibin's sign-in system) so reviews/feedback/carpool share one identity.
+ // Kokmeng's note: 3 admins + 1 normal user for testing (26005294 acts as normal user).
+ private final String[] adminIds = {"26005281", "26005282", "26005283", "26005294"};
  private final int adminCount = 4;
 
  private final Feedback[] feedbacks = new Feedback[500];

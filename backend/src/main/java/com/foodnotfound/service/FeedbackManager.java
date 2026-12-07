@@ -16,9 +16,10 @@ public class FeedbackManager {
 
  // Each admin receives every notification; fixed list of student IDs (8-digit, same
  // namespace as weibin's sign-in system) so reviews/feedback/carpool share one identity.
- // Kokmeng's note: 3 admins + 1 normal user for testing (26005294 acts as normal user).
- private final String[] adminIds = {"26005281", "26005282", "26005283", "26005294"};
- private final int adminCount = 4;
+ // Real team student IDs — ADMINS ONLY (3): 24223988, 26005359, 26005281.
+ // 25122177 is a normal user and must NOT appear here (privilege separation test).
+ private final String[] adminIds = {"24223988", "26005359", "26005281"};
+ private final int adminCount = 3;
 
  private final Feedback[] feedbacks = new Feedback[500];
  private int feedbackCount = 0;

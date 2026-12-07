@@ -246,9 +246,21 @@ function halalBadge(r) {
  return tag;
 }
 
+// OpenStreetMap opening hours use two-letter days ("Mo-Su", "PH"). Show them the way people write them: Mon-Sun.
+const HOURS_DAY_NAMES = { Mo: "Mon", Tu: "Tue", We: "Wed", Th: "Thu", Fr: "Fri", Sa: "Sat", Su: "Sun", PH: "Public holidays" };
+function prettyHours(text) {
+ return String(text || "")
+  .replace(/\\s/g, "; ").replace(/\\n/g, "; ") // stored escapes for ";" and a line break
+  .replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH)\b/g, d => HOURS_DAY_NAMES[d])
+  .replace(/\boff\b/gi, "closed")
+  .replace(/\s*;\s*/g, "; ")
+  .trim();
+}
+
 function ourHours(r) {
- return Array.isArray(r.openingHours) ? r.openingHours.filter(Boolean).join(" · ")
+ const raw = Array.isArray(r.openingHours) ? r.openingHours.filter(Boolean).join(" · ")
   : typeof (r.openingHours || r.hours) === "string" ? String(r.openingHours || r.hours).trim() : "";
+ return prettyHours(raw);
 }
 
 function saveRestaurant(r, btn, status) {
@@ -393,6 +405,40 @@ function rsButton(label, cls, onClick) {
  return b;
 }
 
+// Member 2's dataset (/api/catalog/restaurants/{id}): the official menu link, website, phone and hours we collected.
+// Links (menu, website) go in "More info"; hours and phone go in "Hours and contact". Optional: if the call fails nothing changes.
+function addCatalogFacts(rid, r, info, contact) {
+ const digits = t => String(t || "").replace(/\D/g, "");
+ const show = box => { if (box.childNodes.length > 1) box.style.display = ""; };
+ api("/catalog/restaurants/" + encodeURIComponent(rid), { auth: false }).then(d => {
+  if (!d || typeof d !== "object") return;
+  const enr = d.enrichment || {};
+  const link = (box, label, url, first) => {
+   const a = el("a", "link", label);
+   a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer";
+   if (first && box.childNodes.length > 1) box.insertBefore(a, box.childNodes[1]); else box.append(a);
+  };
+  const menu = enr.menu || {};
+  const menuUrl = safeUrl(menu.officialUrl || (menu.pages && menu.pages[0] && menu.pages[0].url));
+  if (menuUrl) link(info, "View menu", menuUrl, true);
+  // the list row's website is already shown in More info; add the catalog's only when the row has none
+  const site = !safeUrl(r.website) ? safeUrl(d.website) : null;
+  if (site) link(info, "Website", site);
+  const seen = new Set(r.phone ? [digits(r.phone)] : []);
+  (enr.contacts || d.contacts || []).filter(x => x && x.type === "PHONE" && x.value).forEach(x => {
+   const phone = String(x.value).trim();
+   if (seen.has(digits(phone))) return;
+   seen.add(digits(phone));
+   const a = el("a", "link", phone);
+   a.href = "tel:" + phone.replace(/[^\d+]/g, "");
+   contact.append(a);
+  });
+  const hoursRaw = typeof d.openingHoursRaw === "string" ? d.openingHoursRaw.trim() : "";
+  if (hoursRaw && !ourHours(r)) contact.insertBefore(el("p", null, prettyHours(hoursRaw)), contact.childNodes[1] || null);
+  show(info); show(contact);
+ }).catch(() => { /* optional enrichment */ });
+}
+
 function openRestaurantDetails(r) {
  const sheet = restaurantSheet();
  const isDemo = isDemoRestaurant(r);
@@ -445,6 +491,21 @@ function openRestaurantDetails(r) {
   inner.append(s);
  }
 
+ // more info: the website (and, from Member 2's dataset, the menu link); hidden until it has something
+ const ourData = rsSection("More info");
+ const rowSite = safeUrl(r.website);
+ if (rowSite) { const a = el("a", "link", "Website"); a.href = rowSite; a.target = "_blank"; a.rel = "noopener noreferrer"; ourData.append(a); }
+ else ourData.style.display = "none";
+ inner.append(ourData);
+
+ // our hours and contact (hours, phone): shown only when Google's card isn't there, so nothing appears twice
+ const ours = rsSection("Hours and contact", "rs-if-no-google");
+ const hours = ourHours(r);
+ if (hours) ours.append(el("p", null, hours));
+ if (r.phone) { const a = el("a", "link", String(r.phone)); a.href = "tel:" + String(r.phone).replace(/[^\d+]/g, ""); ours.append(a); }
+ if (ours.childNodes.length <= 1) ours.style.display = "none";
+ if (!isDemo && rid) addCatalogFacts(rid, r, ourData, ours);
+
  // Google's full card: photos, rating, hours, address, phone, website, reviews (only what Google has)
  const mapsLink = el("a", "button small quiet", "Open in Google Maps");
  mapsLink.href = googleMapsUrl(r); mapsLink.target = "_blank"; mapsLink.rel = "noopener noreferrer";
@@ -454,14 +515,7 @@ function openRestaurantDetails(r) {
   fillGoogleDetails(r, g, sheet, mapsLink);
  }
 
- // our hours and contact: shown only when Google's card isn't there, so nothing appears twice
- const ours = rsSection("Hours and contact", "rs-if-no-google");
- const hours = ourHours(r);
- if (hours) ours.append(el("p", null, hours));
- if (r.phone) { const a = el("a", "link", String(r.phone)); a.href = "tel:" + String(r.phone).replace(/[^\d+]/g, ""); ours.append(a); }
- const site = safeUrl(r.website);
- if (site) { const a = el("a", "link", "Website"); a.href = site; a.target = "_blank"; a.rel = "noopener noreferrer"; ours.append(a); }
- if (ours.childNodes.length > 1) inner.append(ours);
+ inner.append(ours);
 
  // student reviews (our own), with the AI summary of them
  if (rid) {

@@ -14,9 +14,10 @@ public class FeedbackManager {
  private static final String SEPARATOR = "|";
  private final Path dataFile = Paths.get("..", "data", "feedback.txt").normalize();
 
- // Each admin receives every notification; fixed list per team decision.
+ // Each admin receives every notification; fixed list of student IDs (8-digit, same
+ // namespace as weibin's sign-in system) so reviews/feedback/carpool share one identity.
  // Real team student IDs — ADMINS ONLY (3): 24223988, 26005359, 26005281.
- // 25122177 is a normal user and must NOT appear here (privilege separation tested).
+ // 25122177 is a normal user and must NOT appear here (privilege separation test).
  private final String[] adminIds = {"24223988", "26005359", "26005281"};
  private final int adminCount = 3;
 

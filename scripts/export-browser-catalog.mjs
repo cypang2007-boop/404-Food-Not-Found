@@ -11,7 +11,7 @@ export function exportBrowserCatalog(snapshot) {
     const max = row.maxPriceRM ? Number(row.maxPriceRM) : NaN;
     if (row.status !== "ACTIVE" || row.priceSourceRestaurantId !== row.restaurantId
         || !Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max <= 0 || min > max) return [];
-    const fields = ["restaurantId","name","address","openingHours","zoneId","zoneName","clusterId",
+    const fields = ["restaurantId","name","address","openingHours","website","zoneId","zoneName","clusterId",
       "zoneStatus","zoneAssignmentMethod","priceMatchType","photoUrl","photoType","photoAttribution",
       "photoSource","photoLicenseUrl"];
     const entry = Object.fromEntries(fields.filter(key => row[key]).map(key => [key, row[key].replaceAll("\\s", "; ").replaceAll("\\n", "\n")]));

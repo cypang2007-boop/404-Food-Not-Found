@@ -84,7 +84,7 @@ class EnrichmentEndpointTest {
                 .andExpect(jsonPath("$.enrichmentPriceItems").value(expectedItems))
                 .andExpect(jsonPath("$.enrichmentPriceProfiles").value(expectedProfiles))
                 .andExpect(jsonPath("$.enrichmentHalalRows").value(0))
-                .andExpect(jsonPath("$.enrichmentMenuAssets").value(0))
+                .andExpect(jsonPath("$.enrichmentMenuAssets").value(countDataRows("menu_assets.txt")))
                 .andExpect(jsonPath("$.enrichmentStorefrontPhotos").value(0))
                 .andExpect(jsonPath("$.enrichmentContacts").value(expectedContacts))
                 .andExpect(jsonPath("$.enrichmentMenuRanges").value(0))

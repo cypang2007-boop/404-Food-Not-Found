@@ -575,7 +575,7 @@ def main():
             if args.collective or args.restaurantId or args.exclude_outlet:
                 parser.error('Choose only one batch input')
             manifest = prepare_supplements(args.supplement_stage, ROOT/'data/restaurants.txt')
-            print('OSM supplement batch token', manifest['confirmationToken'])
+            print('Facts supplement batch token', manifest['confirmationToken'])
             return
         if args.collective:
             if args.restaurantId or args.include or args.exclude or args.portion_except or args.portion_confirm_visual or args.clear_addons or args.portion_tiers != 'A':

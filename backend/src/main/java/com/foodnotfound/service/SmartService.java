@@ -61,6 +61,8 @@ public class SmartService {
  }
  @Autowired(required=false) public void setChats(ChatManager c) { this.chats = c; }
  @Autowired(required=false) public void setWatches(RideWatches w) { this.watches = w; }
+ private ModerationDesk desk;
+ @Autowired(required=false) public void setDesk(ModerationDesk d) { this.desk = d; }
 
  /** Personalising is on unless the student switched it off in Settings (guests: off). */
  public boolean personalises(String studentId) {
@@ -318,6 +320,8 @@ public class SmartService {
   if(me==null) return new InboxItem[0];
   InboxItem[] out = new InboxItem[40]; int n = 0;
   LocalDateTime now = TimeUtil.now();
+  if(desk!=null) for(ModerationDesk.Notice x : desk.noticesFor(me)) // notes from the team admins
+   if(n<out.length) out[n++] = new InboxItem("notice:"+x.id(), "notice", x.text(), x.at(), null);
   for(CarpoolGroup g : carpools.getGroupsFor(me)) {
    if(!g.isActive()) continue;
    LocalDateTime d = TimeUtil.parseOrNull(g.getDepartureDateTime());

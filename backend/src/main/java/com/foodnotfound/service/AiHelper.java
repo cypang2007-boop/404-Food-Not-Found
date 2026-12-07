@@ -55,6 +55,16 @@ public class AiHelper {
 
  public boolean isEnabled() { return enabled; }
 
+ /** The model for photo questions (the chat model reads text only). Empty = the provider's own: ILMU or Zhipu. */
+ @Value("${ai.vision.model:}")
+ private String visionModel = "";
+
+ /** The vision model to use with this provider: ai.vision.model if set, else ILMU's or Zhipu's free one. */
+ public static String visionModelFor(String baseUrl, String configured) {
+  if (configured != null && !configured.isBlank()) return configured.trim();
+  return baseUrl != null && baseUrl.contains("bigmodel.cn") ? "glm-4v-flash" : "ilmu-vision-v1.3";
+ }
+
  /** Longest wait before the one retry, and how long the AI is skipped after a second busy answer. */
  static final int BUSY_RETRY_MAX_MS = 2000, QUIET_MS = 30000;
  private volatile long quietUntil = 0;
@@ -108,7 +118,7 @@ public class AiHelper {
   if(!enabled) throw new AIServiceException("AI is not configured (missing ai.api.key)");
   if(System.currentTimeMillis() < quietUntil) throw new AIServiceException("AI service returned HTTP 429 (busy, resting)");
   try {
-   String answer = askWithRetry(systemPrompt, userPrompt);
+   String answer = askWithRetry(requestBody(model, systemPrompt, userPrompt));
    log("ok", answer);
    return answer;
   } catch(AIServiceException e) {
@@ -117,22 +127,54 @@ public class AiHelper {
   }
  }
 
+ /**
+  * One photo question to the vision model. jpegBase64 is the photo, already shrunk and re-encoded by the browser
+  * (which also drops its location data); it is sent once and never stored or logged. Same errors as ask().
+  */
+ public String askAboutPhoto(String systemPrompt, String userText, String jpegBase64) {
+  if(!enabled) throw new AIServiceException("AI is not configured (missing ai.api.key)");
+  if(System.currentTimeMillis() < quietUntil) throw new AIServiceException("AI service returned HTTP 429 (busy, resting)");
+  try {
+   String answer = askWithRetry(photoRequestBody(visionModelFor(baseUrl, visionModel), systemPrompt, userText, jpegBase64, baseUrl.contains("bigmodel.cn")));
+   log("ok photo", answer);
+   return answer;
+  } catch(AIServiceException e) {
+   log("failed photo", e.getMessage());
+   throw e;
+  }
+ }
+
+ /**
+  * The vision request: the user message is a list of a text part and an image part. Zhipu takes the bare base64;
+  * OpenAI-style services take a data: URL.
+  */
+ public static String photoRequestBody(String model, String systemPrompt, String userText, String jpegBase64, boolean bareBase64) {
+  JsonText.Arr messages = new JsonText.Arr();
+  if(systemPrompt!=null) messages.add(new JsonText.Obj().put("role","system").put("content", systemPrompt));
+  JsonText.Arr parts = new JsonText.Arr();
+  parts.add(new JsonText.Obj().put("type","text").put("text", userText==null ? "" : userText));
+  parts.add(new JsonText.Obj().put("type","image_url").put("image_url",
+   new JsonText.Obj().put("url", bareBase64 ? jpegBase64 : "data:image/jpeg;base64,"+jpegBase64)));
+  messages.add(new JsonText.Obj().put("role","user").put("content", parts));
+  return new JsonText.Obj().put("model", model).put("temperature", 0.2).put("messages", messages).toString();
+ }
+
  /** One call, and one more after a busy answer (see the class comment). */
- private String askWithRetry(String systemPrompt, String userPrompt) {
-  try { return sendOnce(systemPrompt, userPrompt); }
+ private String askWithRetry(String payloadJson) {
+  try { return sendOnce(payloadJson); }
   catch(BusyException first) {
    try { Thread.sleep(Math.min(first.waitMillis, BUSY_RETRY_MAX_MS)); }
    catch(InterruptedException e) { Thread.currentThread().interrupt(); throw first; }
-   try { return sendOnce(systemPrompt, userPrompt); }
+   try { return sendOnce(payloadJson); }
    catch(BusyException again) { quietUntil = System.currentTimeMillis()+QUIET_MS; throw again; }
   }
  }
 
  /** One HTTP round trip. Precondition: enabled. Postcondition: the reply text, or BusyException / AIServiceException. */
- private String sendOnce(String systemPrompt, String userPrompt) {
+ private String sendOnce(String payloadJson) {
   HttpURLConnection con = null;
   try {
-   byte[] payload = requestBody(model, systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
+   byte[] payload = payloadJson.getBytes(StandardCharsets.UTF_8);
 
    con = (HttpURLConnection) URI.create(baseUrl).toURL().openConnection();
    con.setRequestMethod("POST");

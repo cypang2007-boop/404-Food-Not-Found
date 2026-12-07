@@ -112,8 +112,13 @@ p{text-wrap:pretty}
 .button.outline:hover{background:var(--surface);border-color:var(--bronze-500);color:var(--bronze-700);box-shadow:0 0 0 3px color-mix(in srgb,var(--bronze-500) 14%,transparent)}
 .button.quiet{background-image:none;background:transparent;border-color:transparent;color:var(--ink-2);box-shadow:none}
 .button.quiet:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);transform:none}
-.button.danger{background-image:none;background:var(--surface);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 35%,transparent);box-shadow:var(--e0)}
-.button.danger:hover{background:var(--bad-soft)}
+/* destructive actions (delete, leave, decline, cancel) are always a solid red button */
+.button.danger{background-image:none;background:var(--bad);color:#fff;border-color:var(--bad);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 1px 2px rgba(0,0,0,.18),0 6px 14px -8px color-mix(in srgb,var(--bad) 70%,transparent)}
+.button.danger:hover{background:color-mix(in srgb,var(--bad) 86%,#000);border-color:color-mix(in srgb,var(--bad) 86%,#000);color:#fff}
+/* a second action that still matters (Ask the assistant): tinted, lighter than the filled main button */
+.button.tint{background-image:none;background:color-mix(in srgb,var(--bronze-500) 16%,var(--surface));color:var(--bronze-700);border-color:color-mix(in srgb,var(--bronze-500) 30%,transparent);box-shadow:none}
+.button.tint:hover{background:color-mix(in srgb,var(--bronze-500) 24%,var(--surface));border-color:var(--bronze-500)}
+:root[data-theme="dark"] .button.tint{color:var(--teal-ink)}
 .button.small{min-height:34px;padding:5px 12px;font-size:var(--t-sm);border-radius:10px}
 .button:disabled,button:disabled{opacity:.45;transform:none;box-shadow:none}
 :root[data-theme="dark"] .button.outline{background:transparent;color:var(--teal-ink);border-color:var(--line-strong)}
@@ -736,7 +741,8 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
  .taste-form label[for="pref-text"]{font-size:1.4rem}
 }
 /* dark theme gives every .button dark ink for the gold fill; the outlined danger button needs its own red back */
-:root[data-theme="dark"] .button.danger:not(.account-delete-form .button){color:var(--bad)}
+:root[data-theme="dark"] .button.danger{background:#b3392f;border-color:#b3392f;color:#fff}
+:root[data-theme="dark"] .button.danger:hover{background:#9a2f27;border-color:#9a2f27}
 
 /* ======================================================================================
    ACT IV — every page becomes a thing you'd find on a student's food run:
@@ -1371,6 +1377,8 @@ dialog.sheet.restaurant-sheet[open]{animation:rs-up var(--slow) var(--ease) both
 .rs-actions{display:flex;flex-wrap:wrap;gap:var(--s2)}
 .rs-foot{display:grid;gap:var(--s2);padding-top:var(--s4);border-top:1px dashed var(--line-strong)}
 .rs-foot .restaurant-card-status:empty{display:none}
+.rs-foot .rs-actions .button.quiet{color:var(--muted);margin-left:auto}
+.rs-foot .rs-actions .button.quiet:hover{color:var(--ink)}
 /* Details → Getting there: the Plan page's trip card, leaving now (its title would repeat the restaurant's name) */
 .rs-go-head{display:flex;align-items:baseline;gap:var(--s2)}
 .rs-go-when{font-size:var(--t-xs);font-weight:650;text-transform:uppercase;letter-spacing:.06em;color:var(--bronze-700)}
@@ -1495,3 +1503,79 @@ dialog.sheet.inbox-sheet{width:min(460px,calc(100vw - 24px));max-height:80dvh;pa
  animation:g-shimmer 1.4s var(--ease-in-out) infinite}
 @keyframes g-shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
 @media(prefers-reduced-motion:reduce){.restaurant-photo.g-waiting::after{animation:none;background:color-mix(in srgb,var(--surface) 35%,transparent)}}
+
+/* ===== admin (7 Dec): team admins only. Reports as slips; destructive actions red and confirmed once ===== */
+.admin-btn[hidden],.admin-count[hidden]{display:none}
+.sidebar.collapsed .side-bottom .admin-btn{width:40px;height:40px;min-height:40px;margin-inline:auto;padding:0;justify-content:center}
+dialog.sheet.admin-sheet{width:min(720px,calc(100vw - 24px));max-height:88dvh;padding:0;overflow:auto}
+.admin-inner{display:grid;gap:var(--s3);padding:var(--s4) var(--s5) var(--s5)}
+.admin-inner .inbox-head{align-items:flex-start}
+.admin-inner .inbox-head .fine{margin:2px 0 0;font-size:var(--t-sm)}
+.admin-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);padding-bottom:var(--s2)}
+.admin-tabs button{min-height:36px;padding:6px 12px;border-radius:var(--r-pill);border:1px solid transparent;background:transparent;color:var(--ink-2);font-weight:650;font-size:var(--t-sm);display:inline-flex;align-items:center;gap:6px}
+.admin-tabs button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.admin-tabs button[aria-selected="true"]{background:var(--ink);color:var(--surface)}
+.admin-tab-n:empty{display:none}
+.admin-tab-n{min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);display:inline-grid;place-items:center;font-size:var(--t-2xs);font-weight:750;background:var(--sambal);color:#fff;font-variant-numeric:tabular-nums}
+.admin-inner > .status:empty{display:none}
+.admin-list,.admin-log{display:grid;gap:var(--s2);margin:0;padding:0;list-style:none}
+.admin-card{display:grid;gap:6px;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-input);background:var(--surface)}
+.admin-card.is-done{background:color-mix(in srgb,var(--ink) 3%,var(--surface))}
+.admin-card p{margin:0}
+.admin-card-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.admin-card-head strong{font-size:var(--t-md);font-weight:750}
+.admin-flags{display:inline-flex;flex-wrap:wrap;gap:6px}
+.admin-flag{padding:2px 8px;border-radius:var(--r-pill);font-size:var(--t-2xs);font-weight:700;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2)}
+.admin-flag.is-bad{background:var(--bad-soft);color:var(--bad)}
+.admin-meta{font-size:var(--t-sm);color:var(--muted)}
+.admin-reason{font-weight:650}
+.admin-excerpt{display:grid;gap:2px;margin:4px 0 0;padding:8px;list-style:none;border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);font-size:var(--t-sm)}
+.admin-excerpt li{display:grid;grid-template-columns:minmax(80px,max-content) 1fr;gap:10px;padding:4px 8px;border-radius:8px}
+.admin-excerpt li.is-reported{background:var(--bad-soft);font-weight:650}
+.admin-who{color:var(--muted);font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:16ch}
+.admin-excerpt-one{margin:4px 0 0;padding:8px 12px;border-radius:10px;background:var(--bad-soft);font-size:var(--t-sm)}
+.admin-actions{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:4px}
+.admin-actions[hidden]{display:none}
+.admin-confirm{display:grid;gap:var(--s2);margin-top:4px;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--bad) 30%,transparent);background:var(--bad-soft)}
+.admin-confirm p{font-weight:650}
+.admin-confirm .admin-days{display:inline-block;width:auto;min-width:0;vertical-align:middle;margin-left:4px;min-height:34px;padding:4px 8px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);font:inherit}
+.admin-done{font-size:var(--t-sm);font-weight:650;color:var(--ok)}
+.admin-log-row{display:grid;grid-template-columns:max-content 1fr;gap:12px;padding:8px 4px;border-bottom:1px dashed var(--line);font-size:var(--t-sm)}
+.admin-log-time{color:var(--muted);font-variant-numeric:tabular-nums}
+:root[data-theme="dark"] .admin-tabs button[aria-selected="true"]{background:var(--teal-ink);color:#111}
+@media (max-width:560px){.admin-inner{padding:var(--s3)}.admin-excerpt li{grid-template-columns:1fr;gap:0}}
+
+/* ===== card facts (7 Dec): hours today, contact and menu sit on the card, next to price ===== */
+:root{--i-phone:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2'/%3E%3C/svg%3E")}
+.restaurant-facts:empty{display:none}
+.fact-contact dt::before{--ico:var(--i-phone)} .fact-menu dt::before{--ico:var(--i-notebook)}
+.restaurant-fact.fact-hours dd{display:grid;gap:1px}
+.restaurant-fact.fact-hours dd.is-open{color:var(--ok);font-weight:700}
+.restaurant-fact.fact-hours dd.is-closed{color:var(--bad);font-weight:700}
+.restaurant-fact .fact-sub{font-weight:500;color:var(--muted);font-size:var(--t-2xs);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.restaurant-fact.fact-contact dd,.restaurant-fact.fact-menu dd{overflow-wrap:anywhere}
+
+/* ===== assistant "+" (7 Dec): a photo, or what the question is about ===== */
+.a-plus-wrap{position:relative;flex:none;align-self:flex-end}
+.a-plus{width:40px;height:40px;border-radius:50%;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);display:grid;place-items:center}
+.a-plus svg{width:20px;height:20px;transition:transform var(--fast) var(--ease)}
+.a-plus[aria-expanded="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.a-plus[aria-expanded="true"] svg{transform:rotate(45deg)}
+.a-plus-menu{position:absolute;left:0;bottom:calc(100% + 8px);z-index:30;width:min(320px,calc(100vw - 32px));max-height:min(420px,60dvh);overflow:auto;
+ display:grid;gap:2px;padding:6px;border-radius:var(--r-card);border:1px solid var(--line);background:var(--surface);box-shadow:var(--e2)}
+.a-plus-menu[hidden]{display:none}
+.a-plus-item{display:grid;gap:1px;width:100%;padding:9px 12px;border:0;border-radius:12px;background:transparent;text-align:left;color:var(--ink);cursor:pointer}
+.a-plus-item:hover,.a-plus-item:focus-visible{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.a-plus-item strong{font-weight:700;font-size:var(--t-sm)}
+.a-plus-item span{font-size:var(--t-2xs);color:var(--muted)}
+.a-plus-head{display:flex;align-items:center;gap:6px;padding:2px 4px 6px}
+.a-plus-head strong{font-size:var(--t-sm)}
+.a-plus-body{display:grid;gap:4px}
+.a-plus-search{width:100%;min-height:38px;padding:6px 12px;border-radius:10px;border:1px solid var(--line-strong);background:var(--surface);font:inherit}
+.a-plus-list{display:grid;gap:2px}
+.a-plus-note{margin:4px 8px 8px;font-size:var(--t-sm)}
+.a-photo-preview{display:flex;align-items:center;gap:10px;margin:0 12px 6px;padding:6px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+.a-photo-preview[hidden]{display:none}
+.a-photo-preview img{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none}
+.a-photo-preview .fine{flex:1;font-size:var(--t-2xs)}
+.a-bubble .a-photo{display:block;max-width:160px;max-height:160px;border-radius:12px;margin-bottom:6px}

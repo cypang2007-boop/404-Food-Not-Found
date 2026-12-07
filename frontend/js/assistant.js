@@ -76,7 +76,14 @@ function renderEntry(entry, isLast) {
  const role = entry.role === "user" ? "a-user" : entry.role === "system" ? "a-system" : "a-ai";
  const row = el("div", "a-row " + role);
  const bubble = el("div", "a-bubble");
- if (entry.role === "user") bubble.textContent = entry.text || "";
+ if (entry.role === "user") {
+  if (typeof entry.thumb === "string" && entry.thumb.startsWith("data:image/jpeg;base64,")) {
+   const img = el("img", "a-photo");
+   img.src = entry.thumb; img.alt = "Your photo";
+   bubble.append(img);
+  }
+  if (entry.text) bubble.append(el("span", null, entry.text));
+ }
  else renderMiniMarkdown(bubble, entry.text || "");
  row.append(bubble);
 
@@ -166,11 +173,19 @@ function renderMiniMarkdown(box, text) {
  });
 }
 function appendInline(node, line) {
- const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
+ // [label](https://… or tel:…) becomes a link; any other scheme stays plain text
+ const re = /(\[[^\]]+\]\((?:https?:\/\/|tel:)[^)\s]+\)|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
  let last = 0, m;
  while ((m = re.exec(line)) !== null) {
   if (m.index > last) node.append(line.slice(last, m.index));
-  node.append(m[0].startsWith("**") ? el("strong", null, m[0].slice(2, -2)) : el("em", null, m[0].slice(1, -1)));
+  if (m[0].startsWith("[")) {
+   const at = m[0].indexOf("](");
+   const href = m[0].slice(at + 2, -1);
+   const a = el("a", "link", m[0].slice(1, at));
+   a.href = href;
+   if (!href.startsWith("tel:")) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+   node.append(a);
+  } else node.append(m[0].startsWith("**") ? el("strong", null, m[0].slice(2, -2)) : el("em", null, m[0].slice(1, -1)));
   last = m.index + m[0].length;
  }
  if (last < line.length) node.append(line.slice(last));
@@ -375,8 +390,9 @@ resizeAssistantInput();
 async function sendToAssistant(preset) {
  const input = $("assistant-input"), btn = $("assistant-send");
  const text = (typeof preset === "string" ? preset : input.value).trim();
- if (!text || btn.dataset.busy === "1") return;
- addEntry({ role: "user", text });
+ const photo = typeof preset !== "string" && typeof takePendingPhoto === "function" ? takePendingPhoto() : null; // "+ Photo"
+ if ((!text && !photo) || btn.dataset.busy === "1") return;
+ addEntry(photo ? { role: "user", text, thumb: photo.thumb } : { role: "user", text });
  if (typeof preset !== "string") {
   input.value = "";
   resizeAssistantInput();
@@ -398,7 +414,9 @@ async function sendToAssistant(preset) {
    if (assistant.data.sessionId) body.sessionId = assistant.data.sessionId;
    const seenId = typeof assistantRestaurantId === "function" ? assistantRestaurantId() : null;
    if (seenId) body.restaurantId = seenId; // "how do I get there?" = the restaurant you just looked at
-   const r = await api("/assistant/chat", { method: "POST", body }) || {};
+   if (typeof assistantAboutFields === "function") Object.assign(body, assistantAboutFields()); // "+ About my ride / plan / tastes"
+   if (photo) body.image = photo.base64;
+   const r = await api(photo ? "/assistant/photo" : "/assistant/chat", { method: "POST", body }) || {};
    typing.remove();
    if (assistant.key !== key) return; // signed in/out while waiting: don't mix histories
    if (typeof r.aiDiagnostic === "string" && r.aiDiagnostic) {

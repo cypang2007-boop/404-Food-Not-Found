@@ -1426,7 +1426,7 @@ function openReportForm(container, groupId, reportedUserId, messageId) {
    try {
     const r = await api(`/carpools/${encodeURIComponent(groupId)}/report`, { method: "POST", body });
     markReported(reportedUserId, groupId, r && r.reportId);
-    form.replaceChildren(el("p", "status status-ok", `Thanks. The admins will look at it${r && r.reportId ? ` (report ${r.reportId})` : ""}. Only they see who reported. You can also hide ${who}'s messages; your list is in Social → Hidden & reported.`));
+    form.replaceChildren(el("p", "status status-ok", `Thanks. The admins will look at it${r && r.reportId ? ` (report ${r.reportId})` : ""}. You will get a note in your Inbox when they have. Only they see who reported. You can also hide ${who}'s messages; your list is in Social → Hidden & reported.`));
     setTimeout(() => form.remove(), 8000);
    } catch (err) { say(st, err.message, "error"); }
   });

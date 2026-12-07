@@ -28,7 +28,16 @@ public class ChatManager implements CarpoolManager.Events {
  private int nextMessageId = 1, nextReportId = 1;
  private boolean loaded = false;
 
- private final Path messagesFile, moderationLog, reportsFile, countersFile;
+ private final Path messagesFile, moderationLog, reportsFile, countersFile, contextFile;
+ private ModerationDesk desk;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setDesk(ModerationDesk d) { this.desk = d; }
+
+ /** One chat report as admins see it; message = the reported message's text when one was picked. */
+ public record ChatReport(String reportId, String groupId, String reporterId, String reportedId, String messageId,
+                          String reason, String at, String message) {}
+ /** One message around a reported one (saved at report time: chats are deleted when the ride closes). */
+ public record ContextLine(String messageId, String senderId, String text, String sentAt) {}
  private final CarpoolManager carpoolManager;
  private final Object lock;
 
@@ -37,6 +46,7 @@ public class ChatManager implements CarpoolManager.Events {
   this.moderationLog = Path.of(dataDir, "moderation_log.txt");
   this.reportsFile = Path.of(dataDir, "reports.txt");
   this.countersFile = Path.of(dataDir, "chat_counters.txt");
+  this.contextFile = Path.of(dataDir, "report_context.txt");
   this.carpoolManager = carpoolManager;
   this.lock = carpoolManager;
   carpoolManager.setEvents(this);
@@ -72,6 +82,9 @@ public class ChatManager implements CarpoolManager.Events {
  public GroupMessage send(String groupId, String senderId, String text, boolean allowPersonalInfo) {
   synchronized(lock) {
    String user = CarpoolManager.requireStudentId(senderId);
+   LocalDateTime muted = desk==null ? null : desk.activeUntil(user, ModerationDesk.MUTE);
+   if(muted!=null) throw new ForbiddenException("MUTED", "You can't send messages in ride chats until "+ModerationDesk.untilLabel(muted)
+    +". A team admin muted you after a report. You can still join and leave rides.");
    String clean = cleanText(text);
    CarpoolGroup g = requireOpenMemberGroup(groupId, user);
    if(!allowPersonalInfo) { // #15 ask before sharing a phone / IC / email / account number
@@ -141,14 +154,67 @@ public class ChatManager implements CarpoolManager.Events {
     msgText = m.getText();
     if(reported==null && !"SYSTEM".equals(m.getSenderId())) reported = m.getSenderId();
    }
+   GroupMessage[] around = msgText==null ? new GroupMessage[0] : around(g.getGroupId(), messageId.trim(), 2);
    if(user.equals(reported)) throw new IllegalArgumentException("You can't report yourself");
    String reportId = "RP-"+nextReportId++;
    // snapshot of the message text: chat is purged on close (#41), the report must still be reviewable
    FileStore.appendLine(reportsFile, FileStore.joinFields(reportId, g.getGroupId(), user, reported,
     messageId==null?null:messageId.trim().toUpperCase(), why, TimeUtil.stamp(), msgText));
+   // privacy: admins see only the reported message and the two before and after it, never the whole chat
+   for(GroupMessage m : around)
+    FileStore.appendLine(contextFile, FileStore.joinFields(reportId, m.getMessageId(), m.getSenderId(), m.getText(), m.getSentAt()));
    saveCounters();
    return reportId;
   }
+ }
+
+ /** The reported message with up to `span` messages before and after it (same group, chronological). */
+ private GroupMessage[] around(String groupId, String messageId, int span) {
+  GroupMessage[] mine = new GroupMessage[messageCount]; int n = 0, at = -1;
+  for(int i=0;i<messageCount;i++) if(messages[i].getGroupId().equals(groupId)) {
+   if(messages[i].getMessageId().equalsIgnoreCase(messageId)) at = n;
+   mine[n++] = messages[i];
+  }
+  if(at<0) return new GroupMessage[0];
+  int from = Math.max(0, at-span), to = Math.min(n-1, at+span);
+  GroupMessage[] out = new GroupMessage[to-from+1];
+  for(int i=from;i<=to;i++) out[i-from] = mine[i];
+  return out;
+ }
+
+ /** Every chat report, newest first (admins only: the controller checks). */
+ public ChatReport[] listReports() {
+  synchronized(lock) {
+   String[] lines = FileStore.readLines(reportsFile);
+   ChatReport[] out = new ChatReport[lines.length]; int n = 0;
+   for(int i=lines.length-1;i>=0;i--) {
+    String[] f = FileStore.splitFields(lines[i]);
+    if(f.length<7) continue;
+    out[n++] = new ChatReport(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f.length>7 ? f[7] : "");
+   }
+   return copyReports(out, n);
+  }
+ }
+
+ /** The messages saved around a report (empty when the report named no message). */
+ public ContextLine[] contextOf(String reportId) {
+  synchronized(lock) {
+   String[] lines = FileStore.readLines(contextFile);
+   ContextLine[] out = new ContextLine[lines.length]; int n = 0;
+   for(String line : lines) {
+    String[] f = FileStore.splitFields(line);
+    if(f.length>=5 && f[0].equals(reportId)) out[n++] = new ContextLine(f[1], f[2], f[3], f[4]);
+   }
+   ContextLine[] exact = new ContextLine[n];
+   for(int i=0;i<n;i++) exact[i] = out[i];
+   return exact;
+  }
+ }
+
+ private static ChatReport[] copyReports(ChatReport[] a, int n) {
+  ChatReport[] out = new ChatReport[n];
+  for(int i=0;i<n;i++) out[i] = a[i];
+  return out;
  }
 
  // ================= CarpoolManager.Events =================

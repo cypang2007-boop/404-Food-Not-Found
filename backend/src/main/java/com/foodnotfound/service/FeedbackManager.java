@@ -96,8 +96,20 @@ public class FeedbackManager {
   return out.toArray(new Feedback[0]);
  }
 
+ private AdminAccess access;
+ /** The one admin list (AdminAccess); the fixed list below is only used when there is none (plain unit tests). */
+ @org.springframework.beans.factory.annotation.Autowired(required = false)
+ public void setAdminAccess(AdminAccess a) { this.access = a; }
+
+ /** One report by its ID, or null. */
+ public Feedback find(String feedbackId) {
+  for (int i = 0; i < feedbackCount; i++) if (feedbacks[i].getFeedbackId().equals(feedbackId)) return feedbacks[i];
+  return null;
+ }
+
  public boolean isAdmin(String id) {
   if (id == null) return false;
+  if (access != null) return access.isAdmin(id);
   for (int i = 0; i < adminCount; i++) if (adminIds[i].equals(id)) return true;
   return false;
  }

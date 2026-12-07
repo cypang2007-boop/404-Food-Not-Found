@@ -315,8 +315,36 @@ function recentRestaurant() {
  const r = smartState.lastRestaurant;
  return r && Date.now() - r.at < CONTEXT_MINUTES * 60000 ? r : null;
 }
+/**
+ * What the assistant's questions are about, newest choice wins: a restaurant (opened in Details or picked with +),
+ * or, picked with "+": one of my rides, my plan, my tastes. Null = nothing in particular.
+ */
+function currentAbout() {
+ const r = recentRestaurant(), a = smartState.about;
+ if (a && (!r || a.at >= r.at)) return a;
+ return r ? { kind: "restaurant", id: r.id, label: r.name, at: r.at } : null;
+}
+/** "+ About…": set (or clear with null) what the next questions are about. */
+function setAssistantAbout(about) {
+ smartState.about = about ? { ...about, at: Date.now() } : null;
+ if (about && about.kind !== "restaurant") smartState.lastRestaurant = null;
+ renderAssistantContext();
+}
+/** Extra fields for /assistant/chat: about=ride|plan|tastes and their details (restaurants go as restaurantId). */
+function assistantAboutFields() {
+ const a = currentAbout();
+ if (!a || a.kind === "restaurant") return {};
+ if (a.kind === "ride") return { about: "ride", rideId: a.id };
+ if (a.kind === "plan") return { about: "plan", planFrom: a.from || null, planTo: a.to, planWhen: a.when || null };
+ if (a.kind === "tastes") return { about: "tastes" };
+ return {};
+}
 /** Quick prompts that change with the screen (used by the assistant's empty state). */
 function contextStarters() {
+ const about = currentAbout();
+ if (about && about.kind === "ride") return ["When do we leave?", "Who's going?", "How much is the fare?", "Where do we meet?"];
+ if (about && about.kind === "plan") return ["Is there a later bus or train?", "How long does it take?", "How do I get back?"];
+ if (about && about.kind === "tastes") return ["What should I eat now?", "What do I usually like?", "Something new I might like"];
  const r = recentRestaurant();
  if (r) return [`How do I get to ${r.name}?`, `Is anyone going to ${r.name} tonight?`, `Places like ${r.name} nearby`];
  const v = typeof currentView === "string" ? currentView : null;
@@ -329,20 +357,24 @@ function contextStarters() {
 function renderAssistantContext() {
  const bar = $("a-context");
  if (!bar) return;
- const r = recentRestaurant();
+ const a = currentAbout();
  bar.replaceChildren();
- bar.hidden = !r;
- if (!r) return;
- bar.append(el("span", "a-context-label", "About"), el("strong", null, r.name));
+ bar.hidden = !a;
+ if (!a) return;
+ bar.append(el("span", "a-context-label", "About"), el("strong", null, a.label));
  const x = el("button", "icon-btn a-context-clear");
- x.type = "button"; x.setAttribute("aria-label", `Stop asking about ${r.name}`);
+ x.type = "button"; x.setAttribute("aria-label", `Stop asking about ${a.label}`);
  x.innerHTML = CLOSE_ICON;
- x.addEventListener("click", () => { smartState.lastRestaurant = null; renderAssistantContext(); });
+ x.addEventListener("click", () => {
+  if (a.kind === "restaurant") smartState.lastRestaurant = null; else smartState.about = null;
+  renderAssistantContext();
+ });
  bar.append(x);
 }
 /** "Ask the assistant" in Details: the chat opens on this restaurant, with questions it can answer from our data. */
 function askAboutRestaurant(r) {
  smartState.lastRestaurant = { id: r.id || r.restaurantId, name: r.name, at: Date.now() };
+ smartState.about = null;
  assistantToggle(true);
  renderAssistantContext();
  addEntry({ role: "ai", text: `Ask me anything about **${r.name}**: price, halal, hours, what students say, rides going there, or how to get there.`,
@@ -350,7 +382,7 @@ function askAboutRestaurant(r) {
 }
 
 /** The restaurant id the assistant should read "there" as, or null. */
-function assistantRestaurantId() { const r = recentRestaurant(); return r ? r.id : null; }
+function assistantRestaurantId() { const a = currentAbout(); return a && a.kind === "restaurant" ? a.id : null; }
 document.addEventListener("fnf:view", renderAssistantContext);
 
 // ---------- Settings: clear my activity ----------

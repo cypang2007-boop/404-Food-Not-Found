@@ -1,9 +1,11 @@
 package com.foodnotfound.service;
 
 import com.foodnotfound.model.Restaurant;
+import com.foodnotfound.model.EnrichmentSummary;
 import com.foodnotfound.model.Review;
 import com.foodnotfound.service.assistant.TurnResult;
 import com.foodnotfound.util.AreaDirectory;
+import com.foodnotfound.util.OutletFacts;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
@@ -27,6 +29,7 @@ public class FocusAnswerer {
  private static final Pattern MENU = word("menu|dish|dishes|serve|serves|sell|sells|food do|what to eat|what to order|signature|order");
  private static final Pattern SIMILAR = word("similar|like it|like this|alternatives|alternative|other places|nearby places|instead|places like");
  private static final Pattern ABOUT = word("tell me about|about it|about this|what is this|what's this|info|details|overview|is it good|this place|this restaurant");
+ private static final Pattern CONTACT = word("phone|number|call|contact|whatsapp|telephone|tel|website|site|book|booking|reserve|reservation");
  private static final Pattern TRAVEL = word("get there|go there|going there by|how to go|how do i go|how do i get|bus|train|lrt|mrt|grab|drive|walk|directions");
 
  private static Pattern word(String alternatives) {
@@ -35,6 +38,10 @@ public class FocusAnswerer {
 
  private final ReviewManager reviews;
  private final SmartService smart;
+ private EnrichmentService enrichment;
+ /** Member 2's menu links and phone numbers (optional: without it those answers say we don't have them). */
+ @org.springframework.beans.factory.annotation.Autowired(required = false)
+ public void setEnrichment(EnrichmentService e) { this.enrichment = e; }
 
  public FocusAnswerer(ReviewManager reviews, SmartService smart) {
   this.reviews = reviews; this.smart = smart;
@@ -63,7 +70,8 @@ public class FocusAnswerer {
   if (!about && REVIEWS.matcher(low).find()) { line(b, reviewsLine(r, name)); topics++; }
   if (!about && WHERE.matcher(low).find()) { line(b, where(r, name)); topics++; }
   if (RIDES.matcher(low).find()) { line(b, rides(r, name, me)); topics++; }
-  if (MENU.matcher(low).find()) { line(b, name + "'s menu isn't in our data yet. If Google has photos of it, they're in Details."); topics++; }
+  if (MENU.matcher(low).find()) { line(b, menu(r, name)); topics++; }
+  if (!about && CONTACT.matcher(low).find()) { line(b, contact(r, name)); topics++; }
   if (SIMILAR.matcher(low).find()) { line(b, similar(r, name, me)); topics++; }
   if (topics == 0) return null;
 
@@ -84,6 +92,10 @@ public class FocusAnswerer {
   line(b, reviewsLine(r, name));
   String h = r.getDatasetDetails() == null ? null : r.getDatasetDetails().openingHours();
   if (h != null && !h.isBlank()) line(b, "Hours (OpenStreetMap): " + h + ".");
+  EnrichmentSummary e = facts(r);
+  String phone = OutletFacts.phone(e), menu = OutletFacts.menu(e);
+  if (phone != null) line(b, "Phone: [" + phone + "](tel:" + phone.replaceAll("[^\\d+]", "") + ")");
+  if (menu != null) line(b, "Menu: [open the menu](" + menu + ")");
   return b.toString();
  }
 
@@ -142,6 +154,25 @@ public class FocusAnswerer {
   for (int i = 0; i < picks.length; i++)
    b.append("\n").append(i + 1).append(". ").append(picks[i].restaurant().getName()).append(" (").append(String.join(", ", picks[i].reasons())).append(")");
   return b.toString();
+ }
+
+ private EnrichmentSummary facts(Restaurant r) {
+  try { return enrichment == null ? null : enrichment.enrichmentFor(r.getId()); } catch (RuntimeException e) { return null; }
+ }
+
+ private String menu(Restaurant r, String name) {
+  String url = OutletFacts.menu(facts(r));
+  return url != null ? "Here's " + name + "'s menu: [open the menu](" + url + "). Prices on it may have changed."
+   : name + "'s menu isn't in our data yet. If Google has photos of it, they're in Details.";
+ }
+
+ private String contact(Restaurant r, String name) {
+  String phone = OutletFacts.phone(facts(r)), site = OutletFacts.website(r);
+  if (phone == null && site == null) return "We don't have a phone number or website for " + name + " yet. Details may show Google's.";
+  StringBuilder b = new StringBuilder(name + ":");
+  if (phone != null) b.append(" phone [").append(phone).append("](tel:").append(phone.replaceAll("[^\\d+]", "")).append(")");
+  if (site != null) b.append(phone != null ? ", " : " ").append("[website](").append(site).append(")");
+  return b.append(".").toString();
  }
 
  private static void line(StringBuilder b, String s) { if (s != null && !s.isBlank()) b.append(s).append("\n"); }

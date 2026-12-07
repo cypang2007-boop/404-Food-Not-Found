@@ -81,6 +81,7 @@ async function api(path, opts = {}) {
  if (!res.ok) {
   const body = data && typeof data === "object" ? data : {};
   if (res.status === 401 && auth) clearAuth("Your session expired — sign in again.");
+  if (res.status === 403 && body.code === "SUSPENDED" && auth) clearAuth(body.error); // an admin suspended this account
   throw apiError(res.status, body.code || null, body.error || friendlyStatus(res.status), body);
  }
  return data;

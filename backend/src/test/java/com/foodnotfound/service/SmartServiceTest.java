@@ -189,15 +189,27 @@ class SmartServiceTest {
  }
 
  @Test void aSearchUsedOftenBecomesTheUsualAtMealTimes() {
+  setClock(LocalDateTime.of(2026, 12, 5, 19, 0)); // searched yesterday
   log.record(ME, ActivityLog.SEARCH, null, null, "Nasi lemak");
   log.record(ME, ActivityLog.SEARCH, null, null, "nasi lemak");
   log.record(ME, ActivityLog.SEARCH, null, null, "ramen");
+  setClock(LocalDateTime.of(2026, 12, 6, 12, 7));
   assertArrayEquals(new String[]{"nasi lemak"}, smart.forYou(ME, 6).usualSearches());
   SmartService.Nudge n = smart.nudge(ME, "food");
   assertEquals("search", n.actions()[0].type());
   assertTrue(n.text().startsWith("Lunch time."));
+  log.record(ME, ActivityLog.SEARCH, null, null, "nasi lemak");
+  assertNull(smart.nudge(ME, "food"), "just searched it: done");
   setClock(LocalDateTime.of(2026, 12, 6, 16, 0));
   assertNull(smart.nudge(ME, "food"), "not a meal time");
+ }
+
+ @Test void wantToGoStopsOncePlannedOrInARideThere() {
+  log.record(ME, ActivityLog.VIEW, "R1", null, null);
+  log.record(ME, ActivityLog.VIEW, "R1", null, null);
+  assertNotNull(smart.nudge(ME, "details:R1"));
+  log.record(ME, ActivityLog.PLAN, "R1", null, SmartService.planDetail("2026-12-06T19:00", null));
+  assertNull(smart.nudge(ME, "details:R1"), "planned the trip: done");
  }
 
  // ---------- inbox, group picks, plan hint ----------

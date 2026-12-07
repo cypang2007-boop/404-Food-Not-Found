@@ -22,19 +22,40 @@ function trackPlan(body) {
 
 // ---------- the one nudge ----------
 /** Asks Java for the nudge for this screen and puts it at the top of box (prepend) or nowhere. */
-async function showNudge(context, box, extra) {
+async function showNudge(context, box, extra, onlyRemove) {
  if (!currentUser() || !box) return null;
+ liveNudges.set(box, { context, extra });
  let n = null;
  try { n = (await api(`/me/nudge?context=${encodeURIComponent(context)}`) || {}).nudge; } catch { return null; }
- if (!n || !n.key || !box.isConnected) return null;
- box.querySelectorAll(":scope > .smart-nudge").forEach(x => x.remove());
+ if (!box.isConnected) return null;
+ const old = box.querySelector(":scope > .smart-nudge");
+ if (n && n.key && old && old.dataset.key === n.key) return old; // same prompt: leave it alone
+ box.querySelectorAll(":scope > .smart-nudge").forEach(x => x.remove()); // done or changed: take it away
+ if (!n || !n.key || onlyRemove) return null; // a re-check never pops up a new prompt
  const card = nudgeCard(n, extra || {});
  box.prepend(card);
  return card;
 }
 
+/** The boxes showing a prompt, so they can be asked again after you do something. */
+const liveNudges = new Map();
+let smartRecheckTimer = null;
+/** After a review, ride, plan, taste or search: Java checks again, and prompts you've done disappear. */
+function recheckSmart() {
+ clearTimeout(smartRecheckTimer);
+ smartRecheckTimer = setTimeout(() => {
+  for (const [box, s] of liveNudges) {
+   if (!box.isConnected) { liveNudges.delete(box); continue; }
+   if (box.querySelector(":scope > .smart-nudge")) showNudge(s.context, box, s.extra, true);
+  }
+  refreshInbox();
+ }, 400);
+}
+document.addEventListener("fnf:changed", recheckSmart);
+
 function nudgeCard(n, extra) {
  const card = el("div", "ride-nudge smart-nudge");
+ card.dataset.key = n.key;
  card.setAttribute("role", "status");
  const text = el("div", "smart-nudge-text");
  text.append(el("p", null, n.text));

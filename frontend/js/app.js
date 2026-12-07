@@ -1094,6 +1094,16 @@ function openReviewForm(r, drawer, current) {
  who.append(typeof profileAvatarButton === "function" ? profileAvatarButton(me, { me: true, displayName: meProfile && meProfile.displayName, buttonClass: "review-avatar" }) : el("span"),
   el("p", "review-form-title", current ? "Update your review" : `Rate it${meProfile ? ", " + meProfile.displayName : ""}`));
  form.append(who);
+ if (!meProfile && typeof warmDisplayNameCache === "function") { // not loaded yet: fetch, then show your photo and name
+  warmDisplayNameCache([me]).then(() => {
+   const p = window.fnfProfileCache[me];
+   if (!p) return;
+   const avatar = who.querySelector(".avatar");
+   if (avatar) paintProfileAvatar(avatar, String(me), p);
+   const title = who.querySelector(".review-form-title");
+   if (title && !current && p.displayName) title.textContent = `Rate it, ${p.displayName}`;
+  }).catch(() => { /* keep the ID avatar */ });
+ }
 
  const stars = el("fieldset", "star-picker");
  stars.append(el("legend", "sr-only", "Your rating"));

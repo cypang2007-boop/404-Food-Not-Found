@@ -197,7 +197,11 @@ public class SmartService {
   for(ActivityLog.Event e : ev)
    if(ActivityLog.VIEW.equals(e.kind()) && r.getId().equals(e.restaurantId()) && e.when()!=null && e.when().isAfter(weekAgo)) views++;
   if(views<2) return null;
+  for(ActivityLog.Event e : ev) // already planned this trip this week: done
+   if(ActivityLog.PLAN.equals(e.kind()) && r.getId().equals(e.restaurantId()) && e.when()!=null && e.when().isAfter(weekAgo)) return null;
   String area = areaOf(r);
+  for(CarpoolGroup g : carpools.getGroupsFor(me)) // already in a ride there: done
+   if(g.isActive() && (r.getId().equals(g.getRestaurantId()) || (area!=null && AreaDirectory.sameArea(g.getDestinationArea(), area)))) return null;
   int rides = area==null ? 0 : ridesSoon(area, me, r.getId()).length;
   String text = "You've looked at "+r.getName()+" "+(views==2 ? "twice" : views+" times")+" this week. Want to go?"
    + (rides>0 ? " "+rides+(rides==1 ? " ride goes" : " rides go")+" to "+area+" in the next 6 hours." : "");
@@ -272,6 +276,9 @@ public class SmartService {
   if(usual.length==0) return null;
   String key = "usual:"+usual[0].toLowerCase();
   if(hidden(ev, key)) return null;
+  LocalDateTime recent = TimeUtil.now().minusHours(3);
+  for(ActivityLog.Event e : ev) // just searched it: done
+   if(ActivityLog.SEARCH.equals(e.kind()) && e.detail()!=null && usual[0].equalsIgnoreCase(e.detail().trim()) && e.when()!=null && e.when().isAfter(recent)) return null;
   String meal = mealTitle(TimeUtil.now());
   if(meal.equals("For you")) return null; // only around meal times
   String word = meal.replace("For your ", "").replace("For ", "");

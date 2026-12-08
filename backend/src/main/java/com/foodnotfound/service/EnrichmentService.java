@@ -80,7 +80,7 @@ public class EnrichmentService {
     }
 
     /** Halal block: resolve the outlet's evidence rows into one status. */
-    private EnrichmentSummary.HalalBlock halalFor(String restaurantId) {
+    public EnrichmentSummary.HalalBlock halalFor(String restaurantId) {
         HalalEvidence[] rows = halalRowsFor(restaurantId);
         HalalResolver.Resolution r = new HalalResolver(LocalDate.now().toString()).resolve(rows, rows.length);
         EnrichmentSummary.HalalBlock block = new EnrichmentSummary.HalalBlock();

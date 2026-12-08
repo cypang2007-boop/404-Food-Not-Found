@@ -1,27 +1,62 @@
 package com.foodnotfound.service;
 
+import com.foodnotfound.model.HalalEvidence;
 import com.foodnotfound.model.Restaurant;
 import com.foodnotfound.util.AreaDirectory;
 import java.util.Arrays;
 import java.util.Locale;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class RestaurantManager {
+public class RestaurantManager implements SmartInitializingSingleton {
     private Restaurant[] restaurants;
     private int restaurantCount;
+    private final EnrichmentService enrichment;
 
-    /** Loads the bundled restaurant dataset (used by Spring). */
-    @Autowired
+    /** Loads the bundled data and its OSM fallback for standalone callers. */
     public RestaurantManager() { this(HalalTags.apply(RestaurantDataset.load())); }
+
+    /** Spring uses the same dietary evidence service as the catalog. */
+    @Autowired
+    public RestaurantManager(EnrichmentService enrichment) {
+        this(HalalTags.apply(RestaurantDataset.load()), enrichment);
+    }
 
     /** Starts from the given rows only; unit tests pass an empty array to work with their own fixtures. */
     public RestaurantManager(Restaurant[] initial) {
+        this(initial, null);
+    }
+
+    private RestaurantManager(Restaurant[] initial, EnrichmentService enrichment) {
         restaurants = Arrays.copyOf(initial, Math.max(16, initial.length));
         restaurantCount = initial.length;
+        this.enrichment = enrichment;
+    }
+
+    /**
+     * Precondition: the catalog has loaded dietary evidence during startup.
+     * Postcondition: resolved evidence replaces the bundled tag where available.
+     */
+    @Override
+    public synchronized void afterSingletonsInstantiated() {
+        if (enrichment == null) return;
+        for (int i = 0; i < restaurantCount; i++) {
+            Restaurant restaurant = restaurants[i];
+            var halal = enrichment.halalFor(restaurant.getId());
+            String basis = switch (halal.status) {
+                case HalalEvidence.STATUS_CERTIFIED -> "CERTIFIED";
+                case HalalEvidence.STATUS_INDICATED -> "INDICATED";
+                case HalalEvidence.STATUS_NON_HALAL -> "NON_HALAL";
+                default -> "";
+            };
+            if (basis.isEmpty()) continue;
+            restaurant.setHalal("NON_HALAL".equals(basis) ? "NOT_HALAL" : "HALAL");
+            restaurant.setHalalBasis("T3".equals(halal.tier) ? "OSM_TAG" : basis);
+        }
     }
 
     public synchronized Restaurant[] getAll() {
@@ -134,7 +169,7 @@ public class RestaurantManager {
         }
         if (distance != null && distance > radius) return false;
         if (!inArea(restaurant, criteria.area())) return false;
-        // halal is a hard requirement: untagged and non-halal places are not offered, not even as alternatives
+        // Halal is a hard requirement for exact matches and alternatives.
         if (criteria.halalOnly() && !"HALAL".equals(restaurant.getHalal())) return false;
         if (criteria.keyword() == null || criteria.keyword().isBlank()) return true;
         String text = String.join(" ", value(restaurant.getName()), value(restaurant.getAddress()),

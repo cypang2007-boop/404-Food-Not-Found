@@ -36,6 +36,45 @@ class HalalResolverTest {
     }
 
     @Test
+    void directoryListingWithoutCertificateNumberIsIndicated() {
+        HalalEvidence[] rows = {
+                row("E1", HalalEvidence.STATUS_CERTIFIED, HalalEvidence.SRC_HALAL_DIRECTORY,
+                        "", "2027-04-15", TODAY, "")};
+        HalalResolver.Resolution r = resolver.resolve(rows, 1);
+        assertEquals("HALAL_INDICATED", r.status);
+        assertEquals("T2", r.tier);
+        assertEquals("", r.certificateNo);
+        assertEquals(0, r.reviewFlags.length);
+    }
+
+    @Test
+    void directoryListingAndIndependentNonHalalEvidenceConflict() {
+        HalalEvidence[] rows = {
+                row("E1", HalalEvidence.STATUS_INDICATED, HalalEvidence.SRC_HALAL_DIRECTORY,
+                        "", "", TODAY, ""),
+                row("E2", HalalEvidence.STATUS_NON_HALAL, HalalEvidence.SRC_MENU_CONTENT,
+                        "", "", TODAY, "")};
+        HalalResolver.Resolution r = resolver.resolve(rows, rows.length);
+        assertEquals("UNKNOWN", r.status);
+        assertTrue(contains(r.reviewFlags, "CONFLICT_REVIEW"));
+        assertEquals(1, r.reviewFlags.length);
+    }
+
+    @Test
+    void numberedDirectoryCertificateMustHaveRealPastExpiryToBeFlagged() {
+        HalalEvidence[] rows = {
+                row("E1", HalalEvidence.STATUS_CERTIFIED, HalalEvidence.SRC_HALAL_DIRECTORY,
+                        "CERT-9", "2026-11-30", TODAY, "")};
+        HalalResolver.Resolution r = resolver.resolve(rows, 1);
+        assertEquals("UNKNOWN", r.status);
+        assertTrue(contains(r.reviewFlags, "CERT_EXPIRED"));
+        rows[0].setValidUntil("not a date");
+        assertEquals(0, resolver.resolve(rows, 1).reviewFlags.length);
+        rows[0].setValidUntil(TODAY);
+        assertEquals("HALAL_CERTIFIED", resolver.resolve(rows, 1).status);
+    }
+
+    @Test
     void expiredCertificateNotT1() {
         HalalEvidence[] rows = {
                 row("E1", HalalEvidence.STATUS_CERTIFIED, HalalEvidence.SRC_CERTIFICATE_ON_SITE,
@@ -122,7 +161,7 @@ class HalalResolverTest {
                         "CERT-2", "2027-06-01", "2025-10-01", "")};
         HalalResolver.Resolution r = resolver.resolve(rows, 1);
         assertEquals("UNKNOWN", r.status, "stale certificate is not T1");
-        assertTrue(contains(r.reviewFlags, "CERT_EXPIRED"));
+        assertEquals(0, r.reviewFlags.length, "stale evidence does not imply an expired certificate");
     }
 
     @Test

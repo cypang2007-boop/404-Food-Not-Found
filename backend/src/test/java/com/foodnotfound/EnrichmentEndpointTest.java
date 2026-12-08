@@ -44,6 +44,85 @@ class EnrichmentEndpointTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private com.foodnotfound.controller.RestaurantController legacyController;
+
+    @Autowired
+    private CatalogController catalogController;
+
+    @Test
+    void legacyHalalMatchesCatalogEvidencePlusUnknownOnlyOsmFallback() throws Exception {
+        var discoverable = legacyController.search(null).exactMatches();
+        assertEquals(1034, discoverable.length);
+        var catalogHalal = catalogMatches("INCLUDE_INDICATED");
+        var catalogNonHalal = catalogMatches("NON_HALAL_ONLY");
+        var osmOnly = new com.foodnotfound.service.RestaurantManager();
+        var expectedHalal = new java.util.HashSet<String>();
+        var expectedNonHalal = new java.util.HashSet<String>();
+        var actualHalal = new java.util.HashSet<String>();
+        var actualNonHalal = new java.util.HashSet<String>();
+        int catalogHalalInScope = 0, catalogNonHalalInScope = 0;
+        int fallbackHalal = 0, fallbackNonHalal = 0;
+        for (var match : discoverable) {
+            var outlet = match.restaurant();
+            String id = outlet.getId();
+            if (catalogHalal.contains(id)) {
+                expectedHalal.add(id);
+                catalogHalalInScope++;
+            } else if (catalogNonHalal.contains(id)) {
+                expectedNonHalal.add(id);
+                catalogNonHalalInScope++;
+            } else {
+                String fallback = osmOnly.getById(id).getHalal();
+                if ("HALAL".equals(fallback)) {
+                    expectedHalal.add(id);
+                    fallbackHalal++;
+                } else if ("NOT_HALAL".equals(fallback)) {
+                    expectedNonHalal.add(id);
+                    fallbackNonHalal++;
+                }
+                assertEquals(fallback == null ? "" : "OSM_TAG", outlet.getHalalBasis(), id);
+            }
+            if ("HALAL".equals(outlet.getHalal())) actualHalal.add(id);
+            if ("NOT_HALAL".equals(outlet.getHalal())) actualNonHalal.add(id);
+        }
+        assertEquals(expectedHalal, actualHalal);
+        assertEquals(expectedNonHalal, actualNonHalal);
+
+        var halalOnly = new com.foodnotfound.controller.RestaurantController.SearchRequest(
+                null, null, null, null, null, null, null, null, null, null, null, null, true);
+        var filtered = legacyController.search(halalOnly).exactMatches();
+        assertEquals(expectedHalal.size(), filtered.length);
+        for (var match : filtered) assertTrue(expectedHalal.contains(match.restaurant().getId()));
+        System.out.printf("Halal parity in %d outlets: legacy HALAL=%d NOT_HALAL=%d; catalog INCLUDE_INDICATED=%d "
+                        + "NON_HALAL_ONLY=%d; OSM fallback HALAL=%d NOT_HALAL=%d%n",
+                discoverable.length, actualHalal.size(), actualNonHalal.size(), catalogHalalInScope,
+                catalogNonHalalInScope, fallbackHalal, fallbackNonHalal);
+
+        mockMvc.perform(post("/api/restaurants/search").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"keyword\":\"Super Saigon\",\"halalOnly\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.exactMatches[0].id").value("R02222"))
+                .andExpect(jsonPath("$.exactMatches[0].halal").value("HALAL"))
+                .andExpect(jsonPath("$.exactMatches[0].halalBasis").value("INDICATED"));
+    }
+
+    private java.util.Set<String> catalogMatches(String filter) {
+        var ids = new java.util.HashSet<String>();
+        for (int page = 1; ; page++) {
+            var criteria = new SearchCriteria();
+            criteria.setHalalFilter(filter);
+            criteria.setPageSize(50);
+            criteria.setPage(page);
+            var result = catalogController.search(criteria);
+            for (var row : result.getResults()) ids.add(row.getRestaurantId());
+            if (page >= result.getPageCount()) {
+                assertEquals(result.getExactCount(), ids.size());
+                return ids;
+            }
+        }
+    }
+
     @Value("${app.data-dir:../data}")
     private String dataDir;
 

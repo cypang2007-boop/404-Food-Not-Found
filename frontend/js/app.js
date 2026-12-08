@@ -240,9 +240,17 @@ function ourPrice(r, isDemo) {
 
 function halalBadge(r) {
  if (r.halal !== "HALAL" && r.halal !== "NOT_HALAL") return null;
- const tag = el("span", "badge halal-badge" + (r.halal === "HALAL" ? " is-halal" : " is-not-halal"),
-  r.halal === "HALAL" ? "Halal (OSM tag)" : "Not halal (OSM tag)");
- tag.title = "Tagged by OpenStreetMap contributors. Not a JAKIM certificate: check at the shop.";
+ const isHalal = r.halal === "HALAL";
+ const osmBasis = !r.halalBasis || r.halalBasis === "OSM_TAG";
+ let label = isHalal ? "Halal (OSM tag)" : "Not halal (OSM tag)";
+ if (r.halalBasis) {
+  if (!isHalal || r.halalBasis === "NON_HALAL" || r.halalBasis === "NOT_HALAL") label = "Not halal";
+  else if (r.halalBasis === "CERTIFIED") label = "Halal (certified)";
+  else if (r.halalBasis === "INDICATED") label = "Halal (indicated)";
+ }
+ const tag = el("span", "badge halal-badge" + (isHalal ? " is-halal" : " is-not-halal"), label);
+ if (osmBasis) tag.title = "Tagged by OpenStreetMap contributors. Not a JAKIM certificate: check at the shop.";
+ else if (r.halalBasis === "INDICATED") tag.title = "Halal evidence is available. Certification is unconfirmed.";
  return tag;
 }
 

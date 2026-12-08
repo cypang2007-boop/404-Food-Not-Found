@@ -5,7 +5,7 @@ package com.foodnotfound.model;
  * evidence for an outlet. The HalalResolver combines rows into one status.
  *
  * Tiers: T1 = valid certificate (HALAL_DIRECTORY / CERTIFICATE_ON_SITE with a
- * certificate number and unexpired validUntil); T2 = independent evidence
+ * certificate number and unexpired validUntil); T2 = numberless directory listing or independent evidence
  * (OFFICIAL_WEBSITE, OFFICIAL_SOCIAL, IN_PERSON_SIGNAGE, MENU_CONTENT);
  * T3 = OSM tag. A higher tier overrides a lower one.
  */
@@ -15,7 +15,7 @@ public class HalalEvidence {
     public static final String STATUS_INDICATED = "HALAL_INDICATED";
     public static final String STATUS_NON_HALAL = "NON_HALAL";
 
-    // T1 source types (require certificateNo + validUntil >= today).
+    // Certificate sources; a numberless directory listing is T2.
     public static final String SRC_HALAL_DIRECTORY = "HALAL_DIRECTORY";
     public static final String SRC_CERTIFICATE_ON_SITE = "CERTIFICATE_ON_SITE";
     // T2 source types.
@@ -73,7 +73,10 @@ public class HalalEvidence {
 
     /** Evidence tier: 3 (certificate) > 2 (independent) > 1 (OSM tag); 0 unknown. */
     public int tier() {
-        if (SRC_HALAL_DIRECTORY.equals(sourceType) || SRC_CERTIFICATE_ON_SITE.equals(sourceType)) {
+        if (SRC_HALAL_DIRECTORY.equals(sourceType)) {
+            return certificateNo == null || certificateNo.isBlank() ? 2 : 3;
+        }
+        if (SRC_CERTIFICATE_ON_SITE.equals(sourceType)) {
             return 3;
         }
         if (SRC_OFFICIAL_WEBSITE.equals(sourceType) || SRC_OFFICIAL_SOCIAL.equals(sourceType)

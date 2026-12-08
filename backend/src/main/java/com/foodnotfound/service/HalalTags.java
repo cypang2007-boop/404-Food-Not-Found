@@ -26,7 +26,11 @@ final class HalalTags {
             if (d == null || d.osmType() == null || d.osmId() == null) continue;
             String key = d.osmType() + "|" + d.osmId();
             for (int i = 0; i < count; i++) {
-                if (keys[i].equals(key)) { r.setHalal(values[i]); break; }
+                if (keys[i].equals(key)) {
+                    r.setHalal(values[i]);
+                    r.setHalalBasis("OSM_TAG");
+                    break;
+                }
             }
         }
         return restaurants;

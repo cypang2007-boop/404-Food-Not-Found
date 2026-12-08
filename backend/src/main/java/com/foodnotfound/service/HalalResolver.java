@@ -1,6 +1,8 @@
 package com.foodnotfound.service;
 
 import com.foodnotfound.model.HalalEvidence;
+import java.time.DateTimeException;
+import java.time.LocalDate;
 
 /**
  * Resolves one halal status per outlet from its dietary_evidence rows
@@ -8,7 +10,7 @@ import com.foodnotfound.model.HalalEvidence;
  * - T1 valid unexpired certificate (HALAL_DIRECTORY / CERTIFICATE_ON_SITE with
  *   certificateNo, validUntil empty-or->= today, checkedAt within 180 days)
  *   -> HALAL_CERTIFIED.
- * - T2 independent evidence (official website/social, signage, menu content)
+ * - T2 numberless directory listings and independent evidence (official website/social, signage, menu content)
  *   -> HALAL_INDICATED or NON_HALAL.
  * - T3 OSM tag -> INDICATED (yes|only) or NON_HALAL (no), always
  *   OSM_TAG_SUPPORTED, never verified.
@@ -64,21 +66,15 @@ public class HalalResolver {
         // Find the best (highest) tier and the row that carries it.
         int bestTier = 0;
         int bestIdx = -1;
+        boolean expiredFlag = false;
         for (int i = 0; i < count; i++) {
             int tier = rows[i].tier();
-            boolean validT1 = tier == 3 && isT1Valid(rows[i]);
-            if (tier == 3 && !validT1 && flagCount < flags.length) {
-                // Expired/stale certificate: not T1, flagged.
-                boolean already = false;
-                for (int f = 0; f < flagCount; f++) {
-                    if ("CERT_EXPIRED".equals(flags[f])) {
-                        already = true;
-                    }
-                }
-                if (!already) {
+            if (tier == 3 && !isT1Valid(rows[i])) {
+                if (!expiredFlag && hasExpired(rows[i])) {
                     flags[flagCount++] = "CERT_EXPIRED";
+                    expiredFlag = true;
                 }
-                tier = 0; // does not count as T1
+                tier = 0;
             }
             statuses[i] = supportedStatus(rows[i], tier);
             tiers[i] = statuses[i].isEmpty() ? 0 : tier;
@@ -128,18 +124,29 @@ public class HalalResolver {
     private boolean isT1Valid(HalalEvidence row) {
         if (row.getCertificateNo() == null || row.getCertificateNo().isBlank()) return false;
         try {
-            java.time.LocalDate now = java.time.LocalDate.parse(today);
-            java.time.LocalDate checked = java.time.LocalDate.parse(row.getCheckedAt());
+            LocalDate now = LocalDate.parse(today);
+            LocalDate checked = LocalDate.parse(row.getCheckedAt());
             return !checked.isAfter(now) && !checked.isBefore(now.minusDays(180))
                     && (row.getValidUntil().isEmpty()
-                    || !java.time.LocalDate.parse(row.getValidUntil()).isBefore(now));
-        } catch (java.time.DateTimeException | NullPointerException invalidDate) {
+                    || !LocalDate.parse(row.getValidUntil()).isBefore(now));
+        } catch (DateTimeException | NullPointerException invalidDate) {
+            return false;
+        }
+    }
+
+    private boolean hasExpired(HalalEvidence row) {
+        try {
+            return LocalDate.parse(row.getValidUntil()).isBefore(LocalDate.parse(today));
+        } catch (DateTimeException | NullPointerException invalidDate) {
             return false;
         }
     }
 
     private static String supportedStatus(HalalEvidence row, int tier) {
         if (tier == 3) return HalalEvidence.STATUS_CERTIFIED;
+        if (tier == 2 && HalalEvidence.SRC_HALAL_DIRECTORY.equals(row.getSourceType())) {
+            return HalalEvidence.STATUS_INDICATED;
+        }
         if (tier == 2 && (HalalEvidence.STATUS_INDICATED.equals(row.getHalalStatus())
                 || HalalEvidence.STATUS_NON_HALAL.equals(row.getHalalStatus()))) return row.getHalalStatus();
         if (tier == 1) {

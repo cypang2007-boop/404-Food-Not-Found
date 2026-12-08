@@ -133,10 +133,25 @@ class EnrichmentEndpointTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.restaurantId").value("R00001"))
                 .andExpect(jsonPath("$.enrichment.halal.status").value("UNKNOWN"))
+                .andExpect(jsonPath("$.enrichment.socialPages").isArray())
+                .andExpect(jsonPath("$.enrichment.socialPages").isEmpty())
+                .andExpect(jsonPath("$.enrichment.deliveryListings").isArray())
+                .andExpect(jsonPath("$.enrichment.deliveryListings").isEmpty())
                 .andExpect(jsonPath("$.enrichment.price.bands[0]").value("PX"))
                 .andExpect(jsonPath("$.enrichment.price.taxMode").value("UNKNOWN"))
                 .andExpect(jsonPath("$.enrichment.price.completeness").value("UNKNOWN"))
                 .andExpect(jsonPath("$.enrichment.price.taxKnown").value(false));
+    }
+
+    @Test
+    void outletDetailsReturnsSocialAndDeliveryLinksSeparately() throws Exception {
+        mockMvc.perform(get("/api/catalog/restaurants/R00108"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enrichment.socialPages[0].url").value("https://www.facebook.com/105461714923538"))
+                .andExpect(jsonPath("$.enrichment.socialPages[0].platform").value("FACEBOOK"))
+                .andExpect(jsonPath("$.enrichment.deliveryListings[0].url")
+                        .value("https://www.foodpanda.my/restaurant/m0bu/restoran-jasima"))
+                .andExpect(jsonPath("$.enrichment.deliveryListings[0].platform").value("FOODPANDA"));
     }
 
     @Test
@@ -166,6 +181,8 @@ class EnrichmentEndpointTest {
                 .andExpect(jsonPath("$.enrichmentMenuAssets").value(countDataRows("menu_assets.txt")))
                 .andExpect(jsonPath("$.enrichmentStorefrontPhotos").value(0))
                 .andExpect(jsonPath("$.enrichmentContacts").value(expectedContacts))
+                .andExpect(jsonPath("$.enrichmentSocialRows").value(countDataRows("social_pages.txt")))
+                .andExpect(jsonPath("$.enrichmentDeliveryRows").value(countDataRows("delivery_references.txt")))
                 .andExpect(jsonPath("$.enrichmentMenuRanges").value(0))
                 .andExpect(jsonPath("$.enrichmentOrphans").value(0))
                 .andExpect(jsonPath("$.enrichmentPriceConflicts").value(0));

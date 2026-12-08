@@ -192,6 +192,8 @@ public class CatalogController {
         info.setEnrichmentMenuAssets(es.menuAssetsLoaded);
         info.setEnrichmentStorefrontPhotos(es.storefrontPhotosLoaded);
         info.setEnrichmentContacts(es.contactsLoaded);
+        info.setEnrichmentSocialRows(es.socialRowsLoaded);
+        info.setEnrichmentDeliveryRows(es.deliveryRowsLoaded);
         info.setEnrichmentMenuRanges(es.menuRangesLoaded);
         info.setEnrichmentOrphans(es.totalOrphans);
         info.setEnrichmentPriceConflicts(es.priceConflicts);

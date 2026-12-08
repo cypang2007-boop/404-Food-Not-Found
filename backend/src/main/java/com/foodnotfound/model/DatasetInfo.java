@@ -29,6 +29,8 @@ public class DatasetInfo {
     private int enrichmentMenuAssets;
     private int enrichmentStorefrontPhotos;
     private int enrichmentContacts;
+    private int enrichmentSocialRows;
+    private int enrichmentDeliveryRows;
     private int enrichmentMenuRanges;
     private com.foodnotfound.io.EnrichmentFileManager.EnrichmentStats enrichmentLoadReport;
 
@@ -84,6 +86,10 @@ public class DatasetInfo {
     public void setEnrichmentMenuAssets(int v) { this.enrichmentMenuAssets = v; }
     public int getEnrichmentStorefrontPhotos() { return enrichmentStorefrontPhotos; }
     public void setEnrichmentStorefrontPhotos(int v) { this.enrichmentStorefrontPhotos = v; }
+    public int getEnrichmentSocialRows() { return enrichmentSocialRows; }
+    public void setEnrichmentSocialRows(int v) { enrichmentSocialRows = v; }
+    public int getEnrichmentDeliveryRows() { return enrichmentDeliveryRows; }
+    public void setEnrichmentDeliveryRows(int v) { enrichmentDeliveryRows = v; }
     public int getEnrichmentContacts() { return enrichmentContacts; }
     public void setEnrichmentContacts(int v) { this.enrichmentContacts = v; }
     public int getEnrichmentMenuRanges() { return enrichmentMenuRanges; }

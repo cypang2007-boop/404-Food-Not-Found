@@ -6,7 +6,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Google keys live in config.properties with the other keys; placeholders never count as a key. */
+/** Google keys live in config.txt with the other keys; placeholders never count as a key. */
 class MapsConfigControllerTest {
 
  @Test void theBrowserKeyComesFromConfig() {

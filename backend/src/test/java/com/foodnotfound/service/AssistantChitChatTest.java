@@ -27,7 +27,7 @@ class AssistantChitChatTest {
   TimeUtil.useClock(Clock.fixed(LocalDateTime.of(2026, 12, 4, 19, 0).atZone(KL).toInstant(), KL));
   CarpoolManager cp = new CarpoolManager(30, dir.toString()); cp.load();
   PreferenceManager prefs = new PreferenceManager(dir.toString()); prefs.load();
-  o = new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]),
+  o = new AssistantOrchestrator(new AIHelper("http://x", "m", ""), cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]),
    new ReviewManager(), prefs, new Recommender());
  }
  @AfterEach void reset() { TimeUtil.resetClock(); }

@@ -36,6 +36,10 @@ public class AssistantController {
  private com.foodnotfound.service.AboutAnswerer aboutAnswerer;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setAboutAnswerer(com.foodnotfound.service.AboutAnswerer a) { this.aboutAnswerer = a; }
+ private com.foodnotfound.service.TransitAnswerer transit;
+ /** Clear bus/train/weather questions, answered from official data (the same tools as the MCP server). */
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setTransit(com.foodnotfound.service.TransitAnswerer t) { this.transit = t; }
  private com.foodnotfound.service.FocusAnswerer focus;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setFocus(com.foodnotfound.service.FocusAnswerer f) { this.focus = f; }
@@ -72,6 +76,10 @@ public class AssistantController {
     text = withScreenContext(text, seen.getName());
    }
   }
+  if(transit!=null && !"plan".equals(about) && !"ride".equals(about)) {
+   TurnResult t = transit.answer(body.text());
+   if(t!=null) return recorded(t, body, user);
+  }
   TurnResult r = orchestrator.chat(user, body.sessionId(), text);
   // record both sides of the turn (title = first user message; history forever accessible).
   // privacy: guest conversations are namespaced "guest:<id>" — an unverified userId can
@@ -83,9 +91,9 @@ public class AssistantController {
  }
 
  // ================= a photo in the chat (vision model) =================
- private com.foodnotfound.service.AiHelper ai;
+ private com.foodnotfound.service.AIHelper ai;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
- public void setAi(com.foodnotfound.service.AiHelper a) { this.ai = a; }
+ public void setAi(com.foodnotfound.service.AIHelper a) { this.ai = a; }
  private com.foodnotfound.service.AiRateLimiter limiter;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setLimiter(com.foodnotfound.service.AiRateLimiter l) { this.limiter = l; }
@@ -134,7 +142,7 @@ public class AssistantController {
   else {
    try {
     if(limiter!=null) limiter.check(user!=null ? user : guestKey(body.userId()));
-    t.reply = com.foodnotfound.service.AiHelper.stripCodeFence(ai.askAboutPhoto(prompt, question, image)).trim();
+    t.reply = com.foodnotfound.service.AIHelper.stripCodeFence(ai.askAboutPhoto(prompt, question, image)).trim();
    } catch(com.foodnotfound.service.AIServiceException e) {
     t.reply = "I couldn't look at that photo just now ("+com.foodnotfound.service.AIServiceException.studentReason(e)+"). Try again in a moment, or ask me in words.";
    }
@@ -169,25 +177,25 @@ public class AssistantController {
 
  /** The student's conversation list, newest first (spec v3: chat history sidebar). */
  @GetMapping("/conversations")
- public java.util.List<ConversationStore.ConversationSummary> listConversations(
+ public ConversationStore.ConversationSummary[] listConversations(
    @RequestHeader(value="Authorization", required=false) String authorization,
    @RequestParam(required=false) String userId) {
   String user = auth.optionalUser(authorization);
   if(user!=null) AuthManager.requireSameUser(user, userId);
   String uid = user!=null ? user : guestKey(userId);
-  if(uid==null) return java.util.List.of();
+  if(uid==null) return new ConversationStore.ConversationSummary[0];
   return conversations.listFor(uid);
  }
 
  /** Replay one conversation's messages (owner only; others get an empty list, never an error leak). */
  @GetMapping("/conversations/{sessionId}/messages")
- public java.util.List<ConversationStore.MessageView> conversationMessages(@PathVariable String sessionId,
+ public ConversationStore.MessageView[] conversationMessages(@PathVariable String sessionId,
    @RequestHeader(value="Authorization", required=false) String authorization,
    @RequestParam(required=false) String userId) {
   String user = auth.optionalUser(authorization);
   if(user!=null) AuthManager.requireSameUser(user, userId);
   String uid = user!=null ? user : guestKey(userId);
-  if(uid==null) return java.util.List.of();
+  if(uid==null) return new ConversationStore.MessageView[0];
   return conversations.messagesOf(sessionId, uid);
  }
 

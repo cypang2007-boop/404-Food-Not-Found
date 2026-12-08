@@ -71,6 +71,9 @@ class SocialApiTest {
    .andExpect(status().isOk());
   mvc.perform(get("/api/social/profile").param("studentId", "26200004").header("Authorization", first))
    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PROFILE_PRIVATE"));
+  // the second student turned off "let others find me", so a stranger can't add them yet
+  mvc.perform(json(put("/api/auth/settings"), second, "{\"settings\":{\"searchable\":\"no\"}}"))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.settings.searchable").value("no"));
   mvc.perform(json(post("/api/social/friend-requests"), first, "{\"studentId\":\"26200004\"}"))
    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_DISCOVERABLE"));
 
@@ -102,5 +105,30 @@ class SocialApiTest {
    .filter(profile -> "26200002".equals(profile.get("studentId")))
    .findFirst().orElseThrow();
   assertEquals(groupId, passengerProfile.get("activeGroupId"));
+ }
+ @Test void studentsCanBeFoundByNameOrIdUnlessTheyHide() throws Exception {
+  String me = login("26300001"), maya = login("26300002"), hidden = login("26300003");
+  mvc.perform(json(put("/api/auth/profile"), maya, "{\"displayName\":\"Maya Tan\"}"));
+  mvc.perform(json(put("/api/auth/profile"), hidden, "{\"displayName\":\"Maya Lim\"}"));
+  mvc.perform(json(put("/api/auth/settings"), hidden, "{\"settings\":{\"searchable\":\"no\"}}")).andExpect(status().isOk());
+
+  mvc.perform(get("/api/social/search").param("q", "maya").header("Authorization", me))
+   .andExpect(status().isOk())
+   .andExpect(jsonPath("$.results.length()").value(1))            // the hidden Maya is not listed
+   .andExpect(jsonPath("$.results[0].studentId").value("26300002"))
+   .andExpect(jsonPath("$.results[0].canRequestFriend").value(true))
+   .andExpect(jsonPath("$.results[0].residence").doesNotExist())   // strangers see name, photo and faculty only
+   .andExpect(jsonPath("$.youCanBeFound").value(true));
+  mvc.perform(get("/api/social/search").param("q", "26300002").header("Authorization", me))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.results[0].displayName").value("Maya Tan"));
+  mvc.perform(get("/api/social/search").param("q", "26300001").header("Authorization", me))
+   .andExpect(status().isOk()).andExpect(jsonPath("$.results.length()").value(0)); // never yourself
+  mvc.perform(get("/api/social/search").param("q", "m").header("Authorization", me)).andExpect(status().isBadRequest());
+  mvc.perform(get("/api/social/search").param("q", "maya")).andExpect(status().isUnauthorized());
+
+  // found by search, so a friend request works; the hidden student can't be added by a stranger
+  mvc.perform(json(post("/api/social/friend-requests"), me, "{\"studentId\":\"26300002\"}")).andExpect(status().isOk());
+  mvc.perform(json(post("/api/social/friend-requests"), me, "{\"studentId\":\"26300003\"}"))
+   .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("NOT_DISCOVERABLE"));
  }
 }

@@ -1,6 +1,6 @@
 package com.foodnotfound.service.assistant;
 
-import com.foodnotfound.service.AiHelper;
+import com.foodnotfound.service.AIHelper;
 import com.foodnotfound.service.CarpoolManager;
 import com.foodnotfound.util.AreaDirectory;
 import com.foodnotfound.util.TimeUtil;
@@ -19,10 +19,10 @@ import java.time.LocalTime;
  */
 @Service
 public class CarpoolInterpreter {
- private final AiHelper ai;
+ private final AIHelper ai;
  private final CarpoolManager carpools;
 
- public CarpoolInterpreter(AiHelper ai, CarpoolManager carpools) { this.ai = ai; this.carpools = carpools; }
+ public CarpoolInterpreter(AIHelper ai, CarpoolManager carpools) { this.ai = ai; this.carpools = carpools; }
 
  public record Result(boolean ok, String destinationArea, String departureDateTime, Integer preferredGroupSize,
                       String pickupPoint, String returnBy, Integer flexBeforeMinutes, Integer flexAfterMinutes,
@@ -56,7 +56,7 @@ public class CarpoolInterpreter {
   String source = "rules";
   boolean aiTried = ai!=null && ai.isEnabled(), aiOk = false;
   if(aiTried) {
-   AiHelper.Interpretation a = ai.interpretCarpool(text);
+   AIHelper.Interpretation a = ai.interpretCarpool(text);
    if(a.ok()) {
     aiOk = true; source = "ai+rules";
     if(dest==null && a.destinationArea()!=null && mentioned(text, a.destinationArea())) { dest = a.destinationArea(); add(notes, nc, "AI read the destination as "+dest); }

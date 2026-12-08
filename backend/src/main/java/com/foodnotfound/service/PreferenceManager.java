@@ -84,14 +84,14 @@ public class PreferenceManager {
  private int count = 0;
  private int nextId = 1;
  private final Path file;
- private final AiHelper ai;
+ private final AIHelper ai;
  private final long aiWaitMillis;
 
  /** Tests / console: no AI enrichment. */
  public PreferenceManager(String dataDir) { this(dataDir, null, 0); }
 
  @Autowired
- public PreferenceManager(@Value("${carpool.data.dir:../data}") String dataDir, AiHelper ai,
+ public PreferenceManager(@Value("${carpool.data.dir:../data}") String dataDir, AIHelper ai,
                           @Value("${preferences.ai.wait.millis:8000}") long aiWaitMillis) {
   this.file = Path.of(dataDir, "preferences.txt");
   this.ai = ai;
@@ -425,7 +425,7 @@ public class PreferenceManager {
    raw = ai.ask(AI_PROMPT+TasteTagger.allowedForAi()+"\nRules: at most 5 tags; only what the note clearly says; if nothing fits answer {\"tags\":[]}.",
     "Taste note: "+text);
   } catch(AIServiceException e) { return new Tag[0]; }
-  JsonText.Value v = JsonText.parseObjectLenient(AiHelper.stripCodeFence(raw));
+  JsonText.Value v = JsonText.parseObjectLenient(AIHelper.stripCodeFence(raw));
   if(v==null || !v.get("tags").isArray()) return new Tag[0];
   JsonText.Value arr = v.get("tags");
   Tag[] tmp = new Tag[Math.min(arr.size(), 5)]; int n = 0;

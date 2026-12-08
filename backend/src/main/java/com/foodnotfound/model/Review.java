@@ -1,5 +1,9 @@
 package com.foodnotfound.model;
 import jakarta.validation.constraints.*;
+/**
+ * One student's review of a restaurant: 1 to 5 stars (required), an optional comment and photo, and when it
+ * was written. Stored in reviews.txt; one review per student per restaurant.
+ */
 public class Review {
  private String reviewId;
  @NotBlank private String userId;

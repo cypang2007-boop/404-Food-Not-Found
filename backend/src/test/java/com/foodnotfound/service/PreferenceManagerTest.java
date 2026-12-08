@@ -19,7 +19,7 @@ class PreferenceManagerTest {
  }
 
  /** AI stub: answers a fixed JSON and counts calls. */
- static class StubAi extends AiHelper {
+ static class StubAi extends AIHelper {
   final String answer; int calls;
   StubAi(String answer) { super("http://localhost/x", "m", "test-key"); this.answer = answer; }
   @Override public String ask(String system, String prompt) { calls++; return answer; }

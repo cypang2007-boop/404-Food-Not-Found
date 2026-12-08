@@ -18,7 +18,7 @@ import java.time.ZoneId;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Whole conversations with the picky-user sentences (28 Nov). Never calls the real AI: the AiHelper is
+ * Whole conversations with the picky-user sentences (28 Nov). Never calls the real AI: the AIHelper is
  * either disabled (empty key) or a stub. "Now" is frozen at Sat 28 Nov 2026, 12:00 Malaysia time.
  */
 class AssistantOrchestratorTest {
@@ -30,7 +30,7 @@ class AssistantOrchestratorTest {
  @AfterEach void unfreeze() { TimeUtil.resetClock(); }
 
  /** AI stub: returns a fixed text and records how often it was called and the last prompt. */
- static class StubAi extends AiHelper {
+ static class StubAi extends AIHelper {
   String answer; int calls; String lastSystem, lastPrompt;
   StubAi(String answer) { super("http://localhost/x", "m", "test-key"); this.answer = answer; }
   @Override public String ask(String system, String prompt) { calls++; lastSystem = system; lastPrompt = prompt; return answer; }
@@ -40,11 +40,11 @@ class AssistantOrchestratorTest {
  private PreferenceManager prefs;
  private RestaurantManager restaurants;
 
- private AssistantOrchestrator orchestrator(AiHelper ai) {
+ private AssistantOrchestrator orchestrator(AIHelper ai) {
   cp = new CarpoolManager(30, tempDir.toString()); cp.load();
   prefs = new PreferenceManager(tempDir.toString()); prefs.load();
   restaurants = new RestaurantManager(new com.foodnotfound.model.Restaurant[0]);
-  return new AssistantOrchestrator(ai==null ? new AiHelper("http://x", "m", "") : ai, cp, restaurants, new ReviewManager(), prefs, new Recommender());
+  return new AssistantOrchestrator(ai==null ? new AIHelper("http://x", "m", "") : ai, cp, restaurants, new ReviewManager(), prefs, new Recommender());
  }
  private String seed(String userId, String dest, String when, int size) {
   CarpoolRequest r = new CarpoolRequest();

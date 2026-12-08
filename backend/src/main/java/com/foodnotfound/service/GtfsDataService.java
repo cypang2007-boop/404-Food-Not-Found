@@ -1,6 +1,5 @@
 package com.foodnotfound.service;
 import org.springframework.stereotype.Service;
-import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;

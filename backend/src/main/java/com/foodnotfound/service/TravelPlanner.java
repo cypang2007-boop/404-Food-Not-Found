@@ -209,7 +209,8 @@ public class TravelPlanner {
   reloadIfFeedsChanged();
   JourneyPlanner jp = journeys;
   if(jp != null && jp.isLoaded() && to != null && departure != null)
-   routes = withFares(withFootpaths(jp.plan(from.lat(), from.lon(), from.name(), to.lat(), to.lon(), placeName, departure)), departure);
+   routes = withWalkAlone(withFares(withFootpaths(jp.plan(from.lat(), from.lon(), from.name(), to.lat(), to.lon(), placeName, departure)), departure),
+    from, to, placeName, departure);
   String[] facts = facts(placeName, area, clusterId, transit, drive, grab, cycle, departure);
   return new TravelOptions(from, to, dropoff, clusterId, transit, drive, grab, cycle, routes, withRouteFacts(facts, routes));
  }
@@ -287,7 +288,7 @@ public class TravelPlanner {
   TransportJourney j;
   try { j = transport.directions(null, area, null, null); } // Member 3's curated steps for known areas
   catch(RuntimeException e) { j = null; }
-  String[] steps = j == null || j.getSteps() == null ? new String[0] : j.getSteps().toArray(new String[0]);
+  String[] steps = j == null || j.getSteps() == null ? new String[0] : j.getSteps();
   String all = String.join(" ", steps) + " " + (j == null || j.getSummary() == null ? "" : j.getSummary());
 
   int lo = -1, hi = -1;
@@ -478,6 +479,46 @@ public class TravelPlanner {
   return new JourneyPlanner.Result(kept, n > 0 ? r.note() : "The walks to and from the stops are longer than they look on a map, "
    + "so no bus or train route is shown. Moovit can plan one.", r.expiredFeeds());
  }
+ /** Walking all the way is offered when the real footpath is at most this long (about 30 min). */
+ static final int WALK_ALONE_MAX_M = 2500;
+ /** With no bus or train at all (e.g. late at night), walking is offered for places up to this far (8 km, about 1 hr 45 min). */
+ static final int WALK_FALLBACK_MAX_M = 8000;
+ /** A bus or train route next to "walk there" must save this many minutes, or half the walking (taking at most twice as long), to be shown. */
+ static final int FASTER_THAN_WALKING_MIN = 5;
+
+ /**
+  * When the place is a walk away, adds "Walk there" as an option and drops bus and train routes that are not
+  * clearly better: one that is barely faster and still walks almost as far (e.g. walk west to a station, ride
+  * one stop east, walk back) only zigzags on the map.
+  * When no bus or train fits at all, the walk is offered for places up to WALK_FALLBACK_MAX_M (so the answer is a
+  * real footpath, never just "no route").
+  * Precondition: r from the planner (may be null). Postcondition: options sorted by typical minutes, the walk
+  * first on a tie; r unchanged when there is no footpath or it is too long.
+  */
+ JourneyPlanner.Result withWalkAlone(JourneyPlanner.Result r, Point from, Point to, String placeName, LocalDateTime departure) {
+  if(r == null || roads == null || from == null || to == null || departure == null) return r;
+  int limit = r.options().length == 0 ? WALK_FALLBACK_MAX_M : WALK_ALONE_MAX_M;
+  if(JourneyPlanner.metres(from.lat(), from.lon(), to.lat(), to.lon()) > limit) return r; // the path is never shorter
+  var foot = roads.walk(from.lat(), from.lon(), to.lat(), to.lon());
+  if(foot == null) return r;
+  int metres = JourneyPlanner.roundTo10((int) Math.round(foot.distanceKm() * 1000));
+  if(metres > limit) return r;
+  int mins = Math.max(1, foot.minutes());
+  JourneyPlanner.Leg walk = new JourneyPlanner.Leg("WALK", null, null, null, null, from.name(), from.lat(), from.lon(), placeName, to.lat(), to.lon(),
+   0, mins, null, null, 0, 0, metres, null, null, new String[0], foot.lats(), foot.lons(), null, null, null, null);
+  int arrive = departure.getHour() * 3600 + departure.getMinute() * 60 + mins * 60;
+  JourneyPlanner.Option walkOnly = new JourneyPlanner.Option(new JourneyPlanner.Leg[]{walk}, mins, mins, mins, 0, metres,
+   RailTimetable.clock(arrive), "walk", arrive, null);
+  JourneyPlanner.Option[] out = new JourneyPlanner.Option[r.options().length + 1];
+  int n = 0;
+  out[n++] = walkOnly;
+  for(JourneyPlanner.Option o : r.options())
+   if(o.minutesTypical() <= mins - FASTER_THAN_WALKING_MIN || (o.walkMeters() * 2 <= metres && o.minutesTypical() <= mins * 2)) out[n++] = o;
+  JourneyPlanner.Option[] kept = java.util.Arrays.copyOf(out, n);
+  java.util.Arrays.sort(kept, (a, b) -> Integer.compare(a.minutesTypical(), b.minutesTypical())); // stable: the walk wins a tie
+  return new JourneyPlanner.Result(kept, r.note(), r.expiredFeeds());
+ }
+
  /** A real walk longer than this, or this many times the straight line, drops the option. */
  static final int MAX_REAL_WALK_M = 1600;
  static final double MAX_DETOUR = 2.5;
@@ -494,6 +535,8 @@ public class TravelPlanner {
 
  /** "Bus and train option 1 (Rapid KL timetable, not live): walk 220 m to …; bus 780 (or 750, 751) … About 14 min (12–17)." */
  static String routeFact(int number, JourneyPlanner.Option o) {
+  if(o.legs().length == 1 && o.legs()[0].mode().equals("WALK"))
+   return "Option " + number + ": walk all the way, about " + o.walkMeters() + " m, about " + o.minutesTypical() + " min on the footpath (free).";
   StringBuilder sb = new StringBuilder("Bus and train option " + number + " (Rapid KL timetable, not live): ");
   for(int i = 0; i < o.legs().length; i++) {
    JourneyPlanner.Leg l = o.legs()[i];
@@ -564,7 +607,13 @@ public class TravelPlanner {
   }
   Transit t = o.transit();
   JourneyPlanner.Option best = o.routes() == null || o.routes().options().length == 0 ? null : o.routes().options()[0];
-  if(best != null) {
+  boolean walkFirst = best != null && best.legs().length == 1 && best.legs()[0].mode().equals("WALK");
+  if(walkFirst) { // close enough to walk: say so, then the best bus or train if one is clearly better in some way
+   sb.append("On foot: about ").append(best.walkMeters()).append(" m, about ").append(best.minutesTypical()).append(" min, free");
+   int transitWays = o.routes().options().length - 1;
+   sb.append(transitWays == 0 ? ". No bus or train is quicker than walking.\n"
+    : ". " + (transitWays == 1 ? "1 bus or train way is" : transitWays + " bus or train ways are") + " below.\n");
+  } else if(best != null) {
    sb.append("By bus or train: ").append(routeWords(best)).append(", about ").append(best.minutesTypical()).append(" min (")
     .append(best.minutesLow()).append("–").append(best.minutesHigh()).append(" with waiting)");
    if(best.fares() != null && best.fares().total() != null && best.fares().total().cashlessSen() >= 0)

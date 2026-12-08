@@ -57,7 +57,7 @@ public class AvatarController {
   String savedAvatar = user+"-"+randomHex(8)+"."+ext;
   file.transferTo(avatarDir.resolve(savedAvatar));
   deleteAvatarsOf(avatarDir, user, savedAvatar);
-  profiles.save(user, java.util.Map.of("avatar", savedAvatar));
+  profiles.save(user, "avatar", savedAvatar);
   return new AvatarResult(savedAvatar);
  }
 
@@ -73,12 +73,12 @@ public class AvatarController {
  /** Deletes every avatar file of this student (both the old "<id>.ext" and the new "<id>-<random>.ext" names) except keep. */
  public static void deleteAvatarsOf(Path dir, String user, String keep) throws java.io.IOException {
   if(!Files.isDirectory(dir)) return;
-  try(java.util.stream.Stream<Path> files = Files.list(dir)) {
-   for(Path p : (Iterable<Path>) files::iterator) {
-    String name = p.getFileName().toString();
-    if(name.equals(keep)) continue;
-    if(name.startsWith(user+".") || name.startsWith(user+"-")) Files.deleteIfExists(p);
-   }
+  java.io.File[] files = dir.toFile().listFiles(); // a plain array of the folder's files
+  if(files == null) return;
+  for(java.io.File f : files) {
+   String name = f.getName();
+   if(name.equals(keep)) continue;
+   if(name.startsWith(user+".") || name.startsWith(user+"-")) Files.deleteIfExists(f.toPath());
   }
  }
 

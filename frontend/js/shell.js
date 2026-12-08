@@ -3,7 +3,7 @@
 "use strict";
 
 const VIEWS = ["food", "rides", "plan", "tastes", "social", "saved"];
-const VIEW_ALIASES = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", "ride-tools": "rides" };
+const VIEW_ALIASES = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", bus: "plan", livebus: "plan", buses: "plan", "ride-tools": "rides" };
 let currentView = null;
 window.fnfProfileCache = window.fnfProfileCache || Object.create(null);
 

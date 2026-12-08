@@ -18,7 +18,7 @@ import java.util.Locale;
 
 /**
  * Drive times with traffic, from the TomTom Routing API (free tier, no credit card; key "traffic.tomtom.key" in
- * the git-ignored config.properties). Without a key, or on any failure, every call returns null and the Plan page
+ * the git-ignored config.txt). Without a key, or on any failure, every call returns null and the Plan page
  * keeps its estimates.
  *
  * We send TomTom the road route we already have (from OSRM) as "supporting points", so it times the same roads.

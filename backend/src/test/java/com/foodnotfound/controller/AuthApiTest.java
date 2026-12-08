@@ -25,7 +25,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -212,7 +211,7 @@ class AuthApiTest {
   String ownerToken = TestAuth.signIn(mvc, mailer, ownerId);
   String otherToken = TestAuth.signIn(mvc, mailer, otherId);
 
-  profiles.save(ownerId, Map.of("faculty", "Engineering", "avatar", ownerId+".jpg"));
+  profiles.save(ownerId, "faculty", "Engineering", "avatar", ownerId+".jpg");
   preferences.add(ownerId, "I love spicy food");
   friends.request(ownerId, otherId);
   friends.accept(otherId, ownerId);
@@ -238,7 +237,7 @@ class AuthApiTest {
     .contentType(MediaType.APPLICATION_JSON).content("{\"pin\":\"000000\"}"))
    .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("WRONG_PIN"));
   mvc.perform(get("/api/auth/me").header("Authorization", ownerToken)).andExpect(status().isOk());
-  assertEquals(1, conversations.listFor(ownerId).size());
+  assertEquals(1, conversations.listFor(ownerId).length);
 
   mvc.perform(delete("/api/auth/account").header("Authorization", ownerToken)
     .contentType(MediaType.APPLICATION_JSON).content("{\"pin\":\""+TestAuth.PIN+"\"}"))
@@ -249,9 +248,9 @@ class AuthApiTest {
   assertEquals(0, preferences.noteCount(ownerId));
   assertFalse(friends.areFriends(ownerId, otherId));
   assertEquals(0, nearby.matchesFor(otherId).length);
-  assertTrue(conversations.listFor(ownerId).isEmpty());
-  assertEquals(1, conversations.listFor(otherId).size());
-  assertEquals(1, conversations.listFor("guest:anonymous").size());
+  assertTrue(conversations.listFor(ownerId).length==0);
+  assertEquals(1, conversations.listFor(otherId).length);
+  assertEquals(1, conversations.listFor("guest:anonymous").length);
   assertFalse(Files.exists(avatar));
   assertEquals(0, carpools.getGroupsFor(ownerId).length);
   CarpoolGroup retained = carpools.getGroup(group.getGroupId());

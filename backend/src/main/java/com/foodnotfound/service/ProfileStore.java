@@ -25,7 +25,7 @@ public class ProfileStore {
  /** What the owner sees and can edit (order = settings form order). IC and contact stay owner-only. */
  public static final String[] FIELDS = {
   "faculty","course","hasCar","carPlate","carModel","carShare","residence",
-  "contact","ic","email","avatar","theme","personalise"
+  "contact","ic","email","avatar","theme","personalise","searchable"
  };
  /** Fields any signed-in student may see about another (group contexts): none of the sensitive ones. */
  public static final String[] PUBLIC_FIELDS = {"faculty","course","residence","avatar"};
@@ -48,55 +48,90 @@ public class ProfileStore {
   return "";
  }
 
+ /**
+  * A student's settings: one field per name in FIELDS, same order (the settings form). As JSON it is the same
+  * object the page always used: {"faculty":"...","course":"...",...}. A field that was not sent is null.
+  */
+ public record Settings(String faculty, String course, String hasCar, String carPlate, String carModel, String carShare,
+                        String residence, String contact, String ic, String email, String avatar, String theme, String personalise,
+                        String searchable) {
+  /** The values in FIELDS order. */
+  public String[] values() {
+   return new String[]{faculty, course, hasCar, carPlate, carModel, carShare, residence, contact, ic, email, avatar, theme, personalise, searchable};
+  }
+ }
+
  /** Owner view: all fields. */
- public synchronized java.util.LinkedHashMap<String,String> getAll(String studentId) {
-  java.util.LinkedHashMap<String,String> out = new java.util.LinkedHashMap<>();
-  for(String f : FIELDS) out.put(f, get(studentId, f));
+ public synchronized Settings getAll(String studentId) {
+  String[] v = new String[FIELDS.length];
+  for(int i=0;i<FIELDS.length;i++) v[i] = get(studentId, FIELDS[i]);
+  return new Settings(v[0],v[1],v[2],v[3],v[4],v[5],v[6],v[7],v[8],v[9],v[10],v[11],v[12],v[13]);
+ }
+
+ /** Public view (other students): only the safe subset, values in PUBLIC_FIELDS order. */
+ public synchronized String[] getPublic(String studentId) {
+  String[] out = new String[PUBLIC_FIELDS.length];
+  for(int i=0;i<PUBLIC_FIELDS.length;i++) out[i] = get(studentId, PUBLIC_FIELDS[i]);
   return out;
  }
 
- /** Public view (other students): only the safe subset. */
- public synchronized java.util.LinkedHashMap<String,String> getPublic(String studentId) {
-  java.util.LinkedHashMap<String,String> out = new java.util.LinkedHashMap<>();
-  for(String f : PUBLIC_FIELDS) out.put(f, get(studentId, f));
-  return out;
+ /** Saves the fields of a settings form that were sent (null = leave as it is). Returns the owner view. */
+ public synchronized Settings save(String studentId, Settings changes) {
+  return save(studentId, FIELDS, changes == null ? new String[FIELDS.length] : changes.values());
  }
 
- /** Upsert multiple fields; validates lengths and the key whitelist. Returns the owner view. */
- public synchronized java.util.LinkedHashMap<String,String> save(String studentId, java.util.Map<String,String> fields) {
+ /** Saves name/value pairs, e.g. save(id, "residence", "KK8", "theme", "dark"). Returns the owner view. */
+ public synchronized Settings save(String studentId, String... pairs) {
+  if(pairs.length % 2 != 0) throw new IllegalArgumentException("Settings come in name/value pairs");
+  String[] names = new String[pairs.length/2], values = new String[pairs.length/2];
+  for(int i=0;i<names.length;i++) { names[i] = pairs[2*i]; values[i] = pairs[2*i+1]; }
+  return save(studentId, names, values);
+ }
+
+ /** The value sent for one setting name, or null when it was not sent. */
+ private static String valueOf(String[] names, String[] values, String name) {
+  for(int i=0;i<names.length;i++) if(name.equals(names[i])) return values[i];
+  return null;
+ }
+
+ /**
+  * Upsert multiple fields; validates lengths and the key whitelist. Precondition: names and values have the
+  * same length; a null value is skipped. Postcondition: saved to profiles.txt; returns the owner view.
+  */
+ public synchronized Settings save(String studentId, String[] names, String[] values) {
   if(studentId==null || studentId.isBlank()) throw new IllegalArgumentException("studentId is required");
-  for(String key : fields.keySet()) {
+  for(int k=0;k<names.length;k++) {
    boolean ok = false;
-   for(String f : FIELDS) if(f.equals(key)) { ok = true; break; }
-   if(!ok) throw new IllegalArgumentException("Unknown setting: "+key);
-   String v = fields.get(key);
-   if(v!=null && v.length()>120) throw new IllegalArgumentException(key+" is too long");
+   for(String f : FIELDS) if(f.equals(names[k])) { ok = true; break; }
+   if(!ok) throw new IllegalArgumentException("Unknown setting: "+names[k]);
+   String v = values[k];
+   if(v!=null && v.length()>120) throw new IllegalArgumentException(names[k]+" is too long");
   }
   // hasCar is boolean-ish; carShare is boolean-ish; theme is light|dark
-  String hasCar = fields.get("hasCar");
+  String hasCar = valueOf(names, values, "hasCar");
   if(hasCar!=null && !hasCar.isEmpty() && !hasCar.equals("yes") && !hasCar.equals("no"))
    throw new IllegalArgumentException("hasCar must be yes or no");
-  String carShare = fields.get("carShare");
+  String carShare = valueOf(names, values, "carShare");
   if(carShare!=null && !carShare.isEmpty() && !carShare.equals("yes") && !carShare.equals("no"))
    throw new IllegalArgumentException("carShare must be yes or no");
-  String personalise = fields.get("personalise"); // AI plan B: "no" turns off history-based suggestions (empty = on)
+  String personalise = valueOf(names, values, "personalise"); // AI plan B: "no" turns off history-based suggestions (empty = on)
   if(personalise!=null && !personalise.isEmpty() && !personalise.equals("yes") && !personalise.equals("no"))
    throw new IllegalArgumentException("personalise must be yes or no");
-  String theme = fields.get("theme");
+  String searchable = valueOf(names, values, "searchable"); // Social search: "no" hides you from it (empty = found)
+  if(searchable!=null && !searchable.isEmpty() && !searchable.equals("yes") && !searchable.equals("no"))
+   throw new IllegalArgumentException("searchable must be yes or no");
+  String theme = valueOf(names, values, "theme");
   if(theme!=null && !theme.isEmpty() && !theme.equals("light") && !theme.equals("dark"))
    throw new IllegalArgumentException("theme must be light or dark");
 
   int idx = -1;
   for(int i=0;i<count;i++) if(ids[i].equals(studentId)) { idx = i; break; }
-  StringBuilder bundle = new StringBuilder(idx>=0 ? bundles[idx] : "");
-  for(java.util.Map.Entry<String,String> e : fields.entrySet()) {
-   if(e.getValue()==null) continue;
-   bundle = new StringBuilder(setField(bundle.toString(), e.getKey(), e.getValue()));
-  }
+  String bundle = idx>=0 ? bundles[idx] : "";
+  for(int k=0;k<names.length;k++) if(values[k]!=null) bundle = setField(bundle, names[k], values[k]);
   if(idx<0) {
    if(count>=MAX) throw new IllegalStateException("Profile storage full");
-   ids[count]=studentId; bundles[count]=bundle.toString(); count++;
-  } else bundles[idx]=bundle.toString();
+   ids[count]=studentId; bundles[count]=bundle; count++;
+  } else bundles[idx]=bundle;
   persist();
   return getAll(studentId);
  }
@@ -110,6 +145,9 @@ public class ProfileStore {
  /** Remove all private profile fields for a deleted account. */
  /** AI plan B: may the assistant use this student's ride history and saved places? On unless they said "no". */
  public synchronized boolean personalises(String studentId) { return !"no".equals(get(studentId, "personalise")); }
+
+ /** Social search: can other students find this student by name or ID? Yes unless they turned it off. */
+ public synchronized boolean searchable(String studentId) { return !"no".equals(get(studentId, "searchable")); }
 
  public synchronized void deleteForUser(String studentId) {
   for(int i=0;i<count;i++) {

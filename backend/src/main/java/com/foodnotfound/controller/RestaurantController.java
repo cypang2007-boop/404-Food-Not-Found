@@ -65,8 +65,9 @@ public class RestaurantController {
         } else {
             var request = new SearchRequest(null, blank(query) ? q : query, radiusKm, null, cuisine,
                     maxBudget, minBudget, minimumRating, null, null, null, area, halalOnly);
-            rows = Arrays.stream(manager.search(request.toCriteria()).exactMatches())
-                    .map(RestaurantManager.Match::restaurant).toArray(Restaurant[]::new);
+            RestaurantManager.Match[] matches = manager.search(request.toCriteria()).exactMatches();
+            rows = new Restaurant[matches.length]; // a plain loop into an array (no streams)
+            for (int i = 0; i < matches.length; i++) rows[i] = matches[i].restaurant();
         }
         return limit == null ? rows : Arrays.copyOf(rows, Math.max(0, Math.min(limit, rows.length)));
     }

@@ -32,7 +32,7 @@ class E2eRegressionTest {
  private AssistantOrchestrator orchestrator() {
   cp = new CarpoolManager(30, tempDir.toString()); cp.load();
   PreferenceManager prefs = new PreferenceManager(tempDir.toString()); prefs.load();
-  return new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]), new ReviewManager(), prefs, new Recommender());
+  return new AssistantOrchestrator(new AIHelper("http://x", "m", ""), cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]), new ReviewManager(), prefs, new Recommender());
  }
  private void seed(String userId, String dest, String when) {
   CarpoolRequest r = new CarpoolRequest();

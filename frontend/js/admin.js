@@ -149,10 +149,28 @@ function logRow(x) {
  return li;
 }
 
+// ---------- students' bus reports ----------
+function busReportCard(x) {
+ const r = x.report, li = el("li", "admin-card");
+ const head = el("div", "admin-card-head");
+ head.append(el("strong", null, `${r.type.replace("_", " ").toLowerCase()}${r.value ? " · " + r.value.toLowerCase() : ""}`));
+ if (x.status === "HIDDEN") head.append(el("span", "admin-flag is-bad", "Hidden"));
+ li.append(head);
+ li.append(el("p", "admin-meta", `${adminWhen(r.at)} · ${[r.routeName, r.stopName].filter(Boolean).join(" · ")} · by ${x.studentId} · ${r.confirms} confirm, ${r.disputes} dispute`));
+ if (r.note) li.append(el("p", "admin-reason", `“${r.note}”`));
+ const actions = el("div", "admin-actions");
+ const send = (action, msg) => adminAct(() => api(`/admin/bus-reports/${encodeURIComponent(r.id)}`, { method: "POST", body: { action } }), msg);
+ if (x.status === "HIDDEN") actions.append(adminButton("Show again", "outline", () => send("show", "The report is visible again.")));
+ else actions.append(adminButton("Hide report", "danger", () => send("hide", "Hidden. Students no longer see it.")));
+ li.append(actions);
+ return li;
+}
+
 const ADMIN_TABS = {
  people: { path: "/admin/people-reports", card: peopleCard, empty: "No reports from ride chats. When a student reports someone, it shows up here." },
  places: { path: "/admin/place-reports", card: placeCard, empty: "No open place reports." },
  sanctions: { path: "/admin/sanctions", card: sanctionCard, empty: "No one is muted or suspended." },
+ bus: { path: "/admin/bus-reports", card: busReportCard, empty: "No bus reports from students yet." },
  hidden: { path: "/admin/hidden-places", card: hiddenCard, empty: "No places are hidden." },
  log: { path: "/admin/log", card: logRow, empty: "No admin actions yet." }
 };
@@ -177,7 +195,7 @@ async function adminRefreshSummary() {
  $("admin-count").textContent = open ? String(open) : "";
  $("admin-count").hidden = !open;
  $("admin-btn").setAttribute("aria-label", open ? `Admin, ${open} open reports` : "Admin");
- const n = { people: s.peopleReports, places: s.placeReports, sanctions: s.active };
+ const n = { people: s.peopleReports, places: s.placeReports, sanctions: s.active, bus: s.busReports };
  document.querySelectorAll(".admin-tab-n").forEach(x => { const v = n[x.dataset.n]; x.textContent = v ? String(v) : ""; });
 }
 

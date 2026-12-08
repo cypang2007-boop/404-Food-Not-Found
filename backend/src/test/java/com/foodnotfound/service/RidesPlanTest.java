@@ -100,7 +100,7 @@ class RidesPlanTest {
  @Test void theRidesCardShowsTheAlertFirst() {
   RideWatches w = new RideWatches(dir.toString());
   PreferenceManager prefs = new PreferenceManager(dir.toString()); prefs.load();
-  AssistantOrchestrator o = new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp,
+  AssistantOrchestrator o = new AssistantOrchestrator(new AIHelper("http://x", "m", ""), cp,
    new RestaurantManager(new com.foodnotfound.model.Restaurant[0]), new ReviewManager(), prefs, new Recommender());
   o.setWatches(w);
   w.add(ME, "SS2", "2026-12-05", null, null);

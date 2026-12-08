@@ -29,6 +29,32 @@ class RestaurantFactsApiTest {
 
  @Autowired MockMvc mvc;
 
+ @Test void websitesSocialPagesAndDeliveryLinksComeFromMember2sLists() throws Exception {
+  mvc.perform(post("/api/restaurants/facts").contentType(MediaType.APPLICATION_JSON)
+    .content("{\"ids\":[\"R00007\",\"R00002\",\"R00012\"]}"))
+   .andExpect(status().isOk())
+   .andExpect(jsonPath("$[0].social.length()").value(2)) // one Facebook, one Instagram, never more
+   .andExpect(jsonPath("$[0].social[0]").value(containsString("facebook.com")))
+   .andExpect(jsonPath("$[0].social[1]").value(containsString("instagram.com")))
+   .andExpect(jsonPath("$[1].delivery").value(startsWith("https://www.foodpanda.my/")))
+   .andExpect(jsonPath("$[2].website").value(startsWith("http")));
+ }
+
+ @Test void linkFilesKeepOnlyWebLinksWithARestaurantId(@TempDir Path tmp) throws Exception {
+  java.nio.file.Files.writeString(tmp.resolve("social_pages.txt"), String.join("\n",
+   "#schema=social_pages.v1", "restaurantId|url|linkCategory|source|checkedAt|branchEvidence|approvalStatement",
+   "R00001|https://www.facebook.com/a|OFFICIAL_SOCIAL_PAGE|x|2026-12-07||ok",
+   "R00001|https://www.facebook.com/b|OFFICIAL_SOCIAL_PAGE|x|2026-12-07||ok",
+   "R00001|javascript:alert(1)|OFFICIAL_SOCIAL_PAGE|x|2026-12-07||ok",
+   "BAD|https://www.instagram.com/c|OFFICIAL_SOCIAL_PAGE|x|2026-12-07||ok",
+   "R00001|https://www.instagram.com/d|OFFICIAL_SOCIAL_PAGE|x|2026-12-07||ok"));
+  com.foodnotfound.service.OutletLinks links = new com.foodnotfound.service.OutletLinks(tmp.toString());
+  org.junit.jupiter.api.Assertions.assertArrayEquals(
+   new String[]{"https://www.facebook.com/a", "https://www.instagram.com/d"}, links.social("R00001"));
+  org.junit.jupiter.api.Assertions.assertNull(links.website("R00001"), "no websites.txt: nothing, not an error");
+  org.junit.jupiter.api.Assertions.assertNull(links.delivery("R00001"));
+ }
+
  @Test void phoneAndMenuComeBackForAPageOfCards() throws Exception {
   mvc.perform(post("/api/restaurants/facts").contentType(MediaType.APPLICATION_JSON)
     .content("{\"ids\":[\"R01091\",\"R00613\",\"NOPE\"]}"))

@@ -8,16 +8,16 @@ import com.foodnotfound.util.TimeUtil;
 
 /**
  * Food search, review summary, outing narration and moderation prompts (framework doc §3).
- * All AI traffic goes through the ONE AiHelper client (#97 HttpURLConnection, 20 s timeout); every
+ * All AI traffic goes through the ONE AIHelper client (#97 HttpURLConnection, 20 s timeout); every
  * consumer applies its own Java validation gate to the parsed result. #96 plain arrays only.
  * #97 the AI's JSON answers are read with our own util.JsonText parser (no Jackson in our code).
  * AI only reads/analyses/proposes; Java managers stay authoritative for all state changes and decisions.
  */
 @Service
 public class InterpretationService {
- private final AiHelper helper;
+ private final AIHelper helper;
 
- public InterpretationService(AiHelper helper) { this.helper = helper; }
+ public InterpretationService(AIHelper helper) { this.helper = helper; }
 
  public boolean isEnabled() { return helper!=null && helper.isEnabled(); }
 

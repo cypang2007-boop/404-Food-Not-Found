@@ -41,7 +41,7 @@ Or by hand:
 
 Health check: `http://localhost:8080/api/health`.
 
-Copy `backend/src/main/resources/config.example.properties` to `config.properties` for local secrets. Never commit real keys. The starter kit contains no API keys.
+**Keys and settings: `backend/config.txt` (course rule: the key is read from `config.txt`).** Copy `backend/config.example.txt` to `backend/config.txt` and fill in your own keys: the AI key (`ai.api.key`), and optionally Google, TomTom traffic, email (SMTP) and the admin student IDs. `config.txt` is git-ignored: never commit it. Spring reads it through `application.properties` (`spring.config.import=optional:file:./config.txt[.properties]`), and `AIHelper` reads `ai.api.key` from it. Without a key the app still works: each feature that needs it shows its fallback (for the AI, `AIServiceException` and the Java answer). The starter kit contains no API keys.
 
 ## Important
 This is a **starter scaffold**, not a completed application. It includes a runnable backend foundation, basic frontend shell, initial models/controllers/services, data templates and team documentation. The full filtering, API integrations, photo handling, AI, group lifecycle and transit data logic still need to be implemented and tested.

@@ -26,6 +26,12 @@ public class AccountDeletionService {
  private ModerationDesk desk;
  @org.springframework.beans.factory.annotation.Autowired(required=false)
  public void setDesk(ModerationDesk d) { this.desk = d; }
+ private BusReports busReports;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setBusReports(BusReports b) { this.busReports = b; }
+ private SavedRoutes savedRoutes;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setSavedRoutes(SavedRoutes r) { this.savedRoutes = r; }
  private final Path avatarDir;
 
  public AccountDeletionService(AuthManager auth, CarpoolManager carpools, PreferenceManager preferences,
@@ -56,6 +62,8 @@ public class AccountDeletionService {
   rideHistory.deleteForUser(user);
   if(rideWatches!=null) rideWatches.deleteForUser(user);
   if(activity!=null) activity.deleteForUser(user);
+  if(busReports!=null) busReports.forget(user); // their bus reports and votes
+  if(savedRoutes!=null) savedRoutes.forget(user); // bus/train trips they kept
   if(desk!=null) desk.forget(user); // notes in their Inbox (mutes/suspensions and the admin log stay: they are the admins' record)
   friends.deleteForUser(user);
   nearby.clear(user);

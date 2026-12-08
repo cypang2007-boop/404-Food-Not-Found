@@ -41,6 +41,7 @@ public class ChatManager implements CarpoolManager.Events {
  private final CarpoolManager carpoolManager;
  private final Object lock;
 
+ /** Uses the chat, moderation-log, report and counter files in the data folder; shares CarpoolManager's lock. */
  public ChatManager(@Value("${carpool.data.dir:../data}") String dataDir, CarpoolManager carpoolManager) {
   this.messagesFile = Path.of(dataDir, "group_messages.txt");
   this.moderationLog = Path.of(dataDir, "moderation_log.txt");
@@ -53,6 +54,7 @@ public class ChatManager implements CarpoolManager.Events {
  }
 
  @PostConstruct
+ /** Reloads every message, report and counter from the text files (broken lines are skipped). */
  public void load() {
   synchronized(lock) {
    loaded = false; messageCount = 0;
@@ -77,8 +79,14 @@ public class ChatManager implements CarpoolManager.Events {
  }
 
  // ================= send =================
+ /** Sends a message, asking first if it looks like personal info (see the four-argument send). */
  public GroupMessage send(String groupId, String senderId, String text) { return send(groupId, senderId, text, false); }
 
+ /**
+  * Sends a message to a ride's group chat. Precondition: the sender is a member and not muted; text 1–500 chars.
+  * Postcondition: the message is saved; throws PersonalInfoException for a phone/IC/email unless allowed,
+  * and ConflictException when sending too fast (5 in 10 s) or repeating the same text.
+  */
  public GroupMessage send(String groupId, String senderId, String text, boolean allowPersonalInfo) {
   synchronized(lock) {
    String user = CarpoolManager.requireStudentId(senderId);
@@ -106,6 +114,7 @@ public class ChatManager implements CarpoolManager.Events {
  }
 
  /** #36 incremental fetch: messages newer than `after` (e.g. GM-12); all when absent. Members only. */
+ /** A group's messages for a member, oldest first; with after = "GM-12", only the newer ones. */
  public GroupMessage[] getMessages(String groupId, String userId, String after) {
   synchronized(lock) {
    String user = CarpoolManager.requireStudentId(userId);
@@ -122,6 +131,7 @@ public class ChatManager implements CarpoolManager.Events {
   }
  }
 
+ /** How many messages a group has. */
  public int countFor(String groupId) {
   synchronized(lock) {
    int n=0;
@@ -130,6 +140,7 @@ public class ChatManager implements CarpoolManager.Events {
   }
  }
 
+ /** The newest message ID of a group, or null when there is none. */
  public String lastMessageIdFor(String groupId) {
   synchronized(lock) {
    for(int i=messageCount-1;i>=0;i--) if(messages[i].getGroupId().equalsIgnoreCase(groupId)) return messages[i].getMessageId();
@@ -138,6 +149,7 @@ public class ChatManager implements CarpoolManager.Events {
  }
 
  // ================= #17 reports =================
+ /** Reports a member's message to the admins. Postcondition: the report and its chat context are saved; returns its ID. */
  public String report(String groupId, String reporterId, String reportedUserId, String messageId, String reason) {
   synchronized(lock) {
    String user = CarpoolManager.requireStudentId(reporterId);
@@ -183,6 +195,7 @@ public class ChatManager implements CarpoolManager.Events {
  }
 
  /** Every chat report, newest first (admins only: the controller checks). */
+ /** Every chat report, for the admin desk. */
  public ChatReport[] listReports() {
   synchronized(lock) {
    String[] lines = FileStore.readLines(reportsFile);
@@ -197,6 +210,7 @@ public class ChatManager implements CarpoolManager.Events {
  }
 
  /** The messages saved around a report (empty when the report named no message). */
+ /** The messages around a reported one, so an admin can judge it. */
  public ContextLine[] contextOf(String reportId) {
   synchronized(lock) {
    String[] lines = FileStore.readLines(contextFile);

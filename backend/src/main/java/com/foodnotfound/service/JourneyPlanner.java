@@ -380,8 +380,10 @@ public class JourneyPlanner {
    if(n < MAX_OPTIONS && o.minutesTypical() <= kept[0].minutesTypical() + MAX_SLOWER_MIN) { stopsSeen[n] = ss; kept[n++] = o; }
   }
   kept = Arrays.copyOf(kept, n);
+  int hour = when.getHour();
   String note = n > 0 ? null : expired.length > 0 ? "The timetable for that date has expired, so no bus or train route can be shown."
-   : "No bus or train route found within an 800 m walk at each end and up to two changes.";
+   : hour >= 23 || hour < 6 ? "Buses and trains have mostly stopped for the night (they start again around 6 am). Pick a later time, or try Drive, Bike or Carpool."
+   : "No bus or train goes there with a short walk (up to 800 m) at each end and at most two changes. Try Drive, Bike or Carpool.";
   return new Result(kept, note, expired);
  }
 

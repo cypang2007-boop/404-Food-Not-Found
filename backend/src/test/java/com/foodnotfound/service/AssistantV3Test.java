@@ -35,7 +35,7 @@ class AssistantV3Test {
   cp = new CarpoolManager(30, dir.toString()); cp.load();
   prefs = new PreferenceManager(dir.toString()); prefs.load();
   restaurants = new RestaurantManager(new com.foodnotfound.model.Restaurant[0]);
-  o = new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp, restaurants, new ReviewManager(), prefs, new Recommender());
+  o = new AssistantOrchestrator(new AIHelper("http://x", "m", ""), cp, restaurants, new ReviewManager(), prefs, new Recommender());
  }
  @AfterEach void reset() { TimeUtil.resetClock(); }
 

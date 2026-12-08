@@ -10,8 +10,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.nio.file.*;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -20,8 +18,15 @@ import java.util.UUID;
  */
 @RestController @RequestMapping("/api/restaurants/{restaurantId}/reviews")
 public class ReviewController {
- private static final Set<String> ALLOWED_TYPES = Set.of("image/jpeg", "image/png", "image/gif", "image/webp");
- private static final Set<String> VIDEO_TYPES = Set.of("video/mp4", "video/webm");
+ private static final String[] ALLOWED_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"};
+ private static final String[] VIDEO_TYPES = {"video/mp4", "video/webm"};
+ /** Is the type one of the list? A plain loop over the array. */
+ private static boolean oneOf(String[] list, String type) {
+  for (String t : list) if (t.equals(type)) return true;
+  return false;
+ }
+ public record Ok(boolean ok) {}
+ public record Uploaded(String photoReference, String url) {}
  private static final long MAX_SIZE = 5 * 1024 * 1024;        // photos
  private static final long MAX_VIDEO_SIZE = 20 * 1024 * 1024; // matches spring.servlet.multipart.max-file-size
 
@@ -56,24 +61,24 @@ public class ReviewController {
 
  /** Deletes your own review of this restaurant (one review per student per place). */
  @DeleteMapping("/mine")
- public Map<String,Object> deleteMine(@PathVariable String restaurantId,
+ public Ok deleteMine(@PathVariable String restaurantId,
                                       @RequestHeader(value="Authorization", required=false) String authHeader) {
   String me = auth.requireUser(authHeader);
   if(!manager.removeMine(restaurantId, me)) throw new NotFoundException("NOT_FOUND", "You haven't reviewed this place");
-  return Map.of("ok", true);
+  return new Ok(true);
  }
 
  /** Signed-in students only; the stored name is random so photos can't be guessed or overwritten. */
  @PostMapping("/photo")
- public Map<String,String> uploadPhoto(@PathVariable String restaurantId,
+ public Uploaded uploadPhoto(@PathVariable String restaurantId,
                                        @RequestHeader(value="Authorization", required=false) String authHeader,
                                        @RequestParam("file") MultipartFile file) throws IOException {
   auth.requireUser(authHeader);
   requireRestaurant(restaurantId);
   if(file==null || file.isEmpty()) throw new IllegalArgumentException("Photo file is required");
   String type=file.getContentType()==null ? "" : file.getContentType().toLowerCase();
-  boolean video=VIDEO_TYPES.contains(type);
-  if(!video && !ALLOWED_TYPES.contains(type)) throw new IllegalArgumentException("Only jpg/png/gif/webp photos or mp4/webm videos are allowed");
+  boolean video=oneOf(VIDEO_TYPES, type);
+  if(!video && !oneOf(ALLOWED_TYPES, type)) throw new IllegalArgumentException("Only jpg/png/gif/webp photos or mp4/webm videos are allowed");
   if(!video && file.getSize()>MAX_SIZE) throw new IllegalArgumentException("Photo exceeds 5MB limit");
   if(video && file.getSize()>MAX_VIDEO_SIZE) throw new IllegalArgumentException("Video exceeds 20MB limit");
   // the stored extension follows the checked type, never the client's file name
@@ -86,7 +91,7 @@ public class ReviewController {
   Path target=uploadsDir.resolve(filename).normalize();
   if(!target.startsWith(uploadsDir)) throw new IllegalArgumentException("Invalid photo path");
   file.transferTo(target.toAbsolutePath());
-  return Map.of("photoReference",filename,"url","/api/review-photos/"+filename);
+  return new Uploaded(filename, "/api/review-photos/"+filename);
  }
 
  private void requireRestaurant(String restaurantId) {

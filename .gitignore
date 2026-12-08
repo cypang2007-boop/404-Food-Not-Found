@@ -57,3 +57,11 @@ test-*.log
 /data/report_context.txt
 /data/hidden_places.txt
 /data/admin_log.txt
+
+# live bus (Member 4): students reports and learned travel times
+/data/bus_reports.txt
+/data/bus_report_votes.txt
+/data/bus_travel_history.txt
+/data/saved_routes.txt
+# the AI key file (course rule: read the key from config.txt, never commit it)
+config.txt

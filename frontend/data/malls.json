@@ -140,9 +140,9 @@
         "Ali, Muthu & Ah Hock"
       ],
       "photo": {
-        "url": "https://thesphere.com.my/wp-content/uploads/2019/06/the_sphere_foyer_G_home_3.jpg",
-        "source": "https://thesphere.com.my/",
-        "credit": "The Sphere"
+        "url": "img/malls/the-sphere.jpg?v=2",
+        "source": null,
+        "credit": null
       }
     },
     {
@@ -359,9 +359,9 @@
         "Fiel Charcoal Grillhouse"
       ],
       "photo": {
-        "url": "https://www.simedarbyproperty.com/malls/klgcc-mall/share.jpg?v3",
-        "source": "https://www.simedarbyproperty.com/malls/klgcc-mall/",
-        "credit": "Sime Darby Property"
+        "url": "img/malls/klgcc-mall.jpg",
+        "source": null,
+        "credit": null
       }
     },
     {
@@ -602,9 +602,9 @@
       "hours": "10 am–10 pm",
       "diningSource": "https://www.digitalmall.com.my/portalcms/about_us.html",
       "photo": {
-        "url": "https://digitalmall.com.my/portalcms/assets/www/images/1.jpg",
-        "source": "https://digitalmall.com.my/portalcms/about_us.html",
-        "credit": "Digital Mall"
+        "url": "img/malls/digital-mall.jpg",
+        "source": null,
+        "credit": null
       }
     },
     {

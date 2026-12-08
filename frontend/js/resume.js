@@ -94,7 +94,6 @@ function restoreFoodFilters() {
  setFoodSearchType($("food-search-type").value === "mall" ? "mall" : "restaurant");
  if ($("halal-only")) $("halal-only").checked = !!s.fields.halal;
 }
-
 // ---------- restaurant Details and group chat ----------
 function rememberOpenRestaurant(rid) { if (rid) resumeSet(RESUME_KEYS.details, { id: rid }); }
 function forgetOpenRestaurant() { if (!resuming) resumeClear(RESUME_KEYS.details); }

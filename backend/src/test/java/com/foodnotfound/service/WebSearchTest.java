@@ -73,7 +73,7 @@ class WebSearchTest {
  @Test void theAssistantShowsLinksOrAPlainSearchLink() {
   CarpoolManager cp = new CarpoolManager(30, dir.toString()); cp.load();
   PreferenceManager prefs = new PreferenceManager(dir.toString()); prefs.load();
-  AssistantOrchestrator o = new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp,
+  AssistantOrchestrator o = new AssistantOrchestrator(new AIHelper("http://x", "m", ""), cp,
    new RestaurantManager(new com.foodnotfound.model.Restaurant[0]), new ReviewManager(), prefs, new Recommender());
   TurnResult off = o.chat(ME, null, "bus to Ipoh this weekend");
   assertEquals("web", off.intent);

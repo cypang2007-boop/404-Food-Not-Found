@@ -6,7 +6,6 @@ import com.foodnotfound.model.Restaurant;
 import com.foodnotfound.service.*;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
 
 /**
  * The admin screen's API (admins only, from the one admin list in AdminAccess).
@@ -27,6 +26,9 @@ public class AdminDeskController {
  private final CarpoolManager carpools;
  private final FeedbackManager feedback;
  private final RestaurantManager restaurants;
+ private BusReports busReports;
+ @org.springframework.beans.factory.annotation.Autowired(required = false)
+ public void setBusReports(BusReports b) { this.busReports = b; }
 
  public AdminDeskController(AdminAccess admins, AuthManager auth, ModerationDesk desk, ChatManager chats,
                             CarpoolManager carpools, FeedbackManager feedback, RestaurantManager restaurants) {
@@ -42,13 +44,18 @@ public class AdminDeskController {
                            String reason, Person reporter, boolean hidden) {}
  public record HiddenPlace(String restaurantId, String name, String area) {}
  public record ActiveSanction(Person person, String type, String until, String by, String reportId) {}
- public record Summary(int placeReports, int peopleReports, int active) {}
+ public record Summary(int placeReports, int peopleReports, int active, int busReports) {}
  public record Action(String action, Integer days, String note) {}
 
  /** Is the signed-in student an admin? (guests: false). The app shows the Admin button only then. */
+ public record AdminFlag(boolean admin) {}
+ public record Lifted(boolean lifted) {}
+ public record Shown(boolean shown) {}
+ public record Result(String result) {}
+ public record LiftBody(String type) {}
  @GetMapping("/me")
- public Map<String, Boolean> me(@RequestHeader(value = "Authorization", required = false) String authorization) {
-  return Map.of("admin", admins.isAdmin(auth.optionalUser(authorization)));
+ public AdminFlag me(@RequestHeader(value = "Authorization", required = false) String authorization) {
+  return new AdminFlag(admins.isAdmin(auth.optionalUser(authorization)));
  }
 
  /** Counts for the Admin button's badge. */
@@ -57,7 +64,7 @@ public class AdminDeskController {
   admins.requireAdmin(authorization);
   int people = 0;
   for (ChatManager.ChatReport r : chats.listReports()) if (desk.decisionOf(r.reportId()) == null) people++;
-  return new Summary(feedback.getInbox(adminOf(authorization)).length, people, desk.active().length);
+  return new Summary(feedback.getInbox(adminOf(authorization)).length, people, desk.active().length, busReports == null ? 0 : busReports.openCount());
  }
 
  // ================= people reports =================
@@ -131,16 +138,16 @@ public class AdminDeskController {
 
  /** Body {"type":"MUTE"|"SUSPEND"}: ends it now and tells the student. */
  @PostMapping("/sanctions/{studentId}/lift")
- public Map<String, Boolean> lift(@PathVariable String studentId, @RequestBody Map<String, String> body,
+ public Lifted lift(@PathVariable String studentId, @RequestBody LiftBody body,
                                   @RequestHeader(value = "Authorization", required = false) String authorization) {
   String admin = adminOf(authorization);
-  String type = body == null || body.get("type") == null ? "" : body.get("type").trim().toUpperCase(java.util.Locale.ROOT);
+  String type = body == null || body.type() == null ? "" : body.type().trim().toUpperCase(java.util.Locale.ROOT);
   if (!ModerationDesk.MUTE.equals(type) && !ModerationDesk.SUSPEND.equals(type)) throw new IllegalArgumentException("Type must be MUTE or SUSPEND");
   boolean done = desk.lift(admin, studentId.trim(), type);
   if (!done) throw new NotFoundException("No active " + type.toLowerCase() + " for " + studentId.trim());
   desk.notify(studentId.trim(), ModerationDesk.MUTE.equals(type) ? "A team admin lifted your chat mute. You can send messages in ride chats again."
    : "A team admin lifted your account suspension.");
-  return Map.of("lifted", true);
+  return new Lifted(true);
  }
 
  // ================= place reports =================
@@ -159,7 +166,7 @@ public class AdminDeskController {
 
  /** action: handled (info fixed / noted), not_a_problem, or hide (hidden from search at once). The reporter gets a note. */
  @PostMapping("/place-reports/{feedbackId}")
- public Map<String, String> decidePlace(@PathVariable String feedbackId, @RequestBody Action body,
+ public Result decidePlace(@PathVariable String feedbackId, @RequestBody Action body,
                                         @RequestHeader(value = "Authorization", required = false) String authorization) {
   String admin = adminOf(authorization);
   Feedback f = feedback.find(feedbackId);
@@ -180,7 +187,7 @@ public class AdminDeskController {
   }
   desk.log(admin, "place report " + action, feedbackId, name);
   desk.notify(f.getUserId(), note);
-  return Map.of("result", action);
+  return new Result(action);
  }
 
  @GetMapping("/hidden-places")
@@ -196,10 +203,33 @@ public class AdminDeskController {
  }
 
  @PostMapping("/hidden-places/{restaurantId}/show")
- public Map<String, Boolean> showPlace(@PathVariable String restaurantId,
+ public Shown showPlace(@PathVariable String restaurantId,
                                        @RequestHeader(value = "Authorization", required = false) String authorization) {
   if (!desk.show(adminOf(authorization), restaurantId.trim())) throw new NotFoundException("That place isn't hidden");
-  return Map.of("shown", true);
+  return new Shown(true);
+ }
+
+ // ================= bus reports (Live bus screen) =================
+ /** Newest first: open and hidden, with who reported (admins only). */
+ @GetMapping("/bus-reports")
+ public BusReports.AdminView[] busReports(@RequestHeader(value = "Authorization", required = false) String authorization) {
+  admins.requireAdmin(authorization);
+  return busReports == null ? new BusReports.AdminView[0] : busReports.forAdmin(80);
+ }
+
+ /** The answer to a bus report action: {"done": true}. A record, not a Map (no Collections for app data). */
+ public record Done(boolean done) {}
+
+ /** action: hide (students stop seeing it) or show (back again). */
+ @PostMapping("/bus-reports/{reportId}")
+ public Done actOnBusReport(@PathVariable String reportId, @RequestBody Action body,
+                                            @RequestHeader(value = "Authorization", required = false) String authorization) {
+  String admin = adminOf(authorization);
+  String action = body == null || body.action() == null ? "" : body.action().trim().toLowerCase(java.util.Locale.ROOT);
+  if (!"hide".equals(action) && !"show".equals(action)) throw new IllegalArgumentException("Action must be hide or show");
+  if (busReports == null || !busReports.setStatus(reportId.trim(), "hide".equals(action) ? "HIDDEN" : "OPEN")) throw new NotFoundException("No such bus report");
+  desk.log(admin, "hide".equals(action) ? "HIDE_BUS_REPORT" : "SHOW_BUS_REPORT", reportId.trim(), "");
+  return new Done(true);
  }
 
  // ================= action log =================

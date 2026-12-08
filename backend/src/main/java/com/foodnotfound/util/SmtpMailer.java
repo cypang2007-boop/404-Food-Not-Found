@@ -35,7 +35,7 @@ import java.util.Base64;
  *
  * Modes: ssl = implicit TLS (port 465, e.g. smtp.gmail.com), starttls = plain then upgrade (port 587,
  * e.g. smtp.office365.com). "plain" (no TLS at all) exists only for the unit test's fake local server.
- * Settings come from application.properties / config.properties (mail.smtp.*, mail.from). The password is
+ * Settings come from application.properties / config.txt (mail.smtp.*, mail.from). The password is
  * never logged or put in an exception message.
  */
 @Component
@@ -69,7 +69,7 @@ public class SmtpMailer implements Mailer {
  }
 
  @Override public boolean isConfigured() {
-  // a copied-but-unedited config.example.properties (password "replace_me") counts as not configured
+  // a copied-but-unedited config.example.txt (password "replace_me") counts as not configured
   return !host.isEmpty() && !from.isEmpty() && !"replace_me".equals(password) && !from.startsWith("your.address@");
  }
 

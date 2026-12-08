@@ -118,7 +118,7 @@ class JsonTextTest {
   assertFalse(JsonText.parse("null").asBool(false));
  }
 
- // ---------- the shapes AiHelper reads ----------
+ // ---------- the shapes AIHelper reads ----------
  @Test void openAiStyleResponse() {
   String body = """
    {"id":"chatcmpl-1","object":"chat.completion","created":1764400000,"model":"ilmu-glm-5.3-flash",

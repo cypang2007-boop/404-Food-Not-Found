@@ -13,7 +13,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -105,7 +104,7 @@ class SmartServiceTest {
 
  @Test void personalisingOffMeansNothingPersonal() {
   prefs.add(ME, "I like Japanese food");
-  profiles.save(ME, Map.of("personalise", "no"));
+  profiles.save(ME, "personalise", "no");
   assertEquals(0, smart.forYou(ME, 6).picks().length);
   assertNull(smart.nudge(ME, "food"));
   assertEquals(0, smart.suits(ME, "R2").good().length);

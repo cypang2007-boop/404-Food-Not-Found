@@ -24,7 +24,7 @@ public class RoadRouteService {
  public static final String CREDIT = "Routes: FOSSGIS / OSRM, © OpenStreetMap contributors";
  private static final String BASE = "https://routing.openstreetmap.de/";
  private static final String USER_AGENT = "404FoodNotFound-UM-student-project/1.0";
- static final int TIMEOUT_MS = 4000;
+ static final int TIMEOUT_MS = 7000;
  private static final int MAX_POINTS = 400;   // enough for a smooth line on a phone
  private static final int CACHE_SIZE = 64;
 
@@ -62,12 +62,25 @@ public class RoadRouteService {
   return r.length == 0 ? null : r[0];
  }
 
- /** After the server fails to answer, plans use estimates for this long instead of waiting on it again. */
- static final long PAUSE_AFTER_FAILURE_MS = 5 * 60 * 1000;
- private long pausedUntil = 0;
+ /**
+  * After the server misses twice in a row (one retry), that mode (car, foot or bike) uses estimates for this long
+  * instead of making every plan wait on it. The other modes keep asking: one slow car answer no longer turns
+  * every map into a straight line.
+  */
+ static final long PAUSE_AFTER_FAILURE_MS = 60 * 1000;
+ private static final String[] PROFILES = {"routed-car", "routed-foot", "routed-bike"};
+ private final long[] pausedUntil = new long[PROFILES.length];
 
- /** True while the routing server is being left alone after a failure. */
- public synchronized boolean isPaused() { return System.currentTimeMillis() < pausedUntil; }
+ private static int profileIndex(String profile) {
+  for(int i = 0; i < PROFILES.length; i++) if(profile.startsWith(PROFILES[i])) return i;
+  return 0;
+ }
+ /** True while any mode is being left alone after a failure. */
+ public synchronized boolean isPaused() {
+  long now = System.currentTimeMillis();
+  for(long until : pausedUntil) if(now < until) return true;
+  return false;
+ }
 
  /** The network call; tests replace it. Null on any problem (offline, slow, refused). */
  String get(String url) { return fetch(url); }
@@ -75,13 +88,15 @@ public class RoadRouteService {
  private synchronized Route[] routes(String profile, double aLat, double aLon, double bLat, double bLon, boolean alternatives) {
   String key = profile + "|" + fmt(aLat) + "," + fmt(aLon) + "|" + fmt(bLat) + "," + fmt(bLon);
   for(int i = 0; i < CACHE_SIZE; i++) if(key.equals(cacheKeys[i])) return cacheValues[i];
-  if(!enabled || isPaused()) return new Route[0];
+  int mode = profileIndex(profile);
+  if(!enabled || System.currentTimeMillis() < pausedUntil[mode]) return new Route[0];
   String url = BASE + profile + "/" + fmt(aLon) + "," + fmt(aLat) + ";" + fmt(bLon) + "," + fmt(bLat)
    + "?overview=full&geometries=geojson&steps=true" + (alternatives ? "&alternatives=3" : "");
   String body = get(url);
-  if(body == null) { // no answer: every later request would wait its full timeout too, so stop asking for a while
-   pausedUntil = System.currentTimeMillis() + PAUSE_AFTER_FAILURE_MS;
-   System.out.println("Road routing: no answer from the routing server; using estimates for " + PAUSE_AFTER_FAILURE_MS / 60000 + " min");
+  if(body == null) body = get(url); // a busy free server often answers the second time
+  if(body == null) { // still no answer: later requests would wait their full timeout too, so stop asking for a while
+   pausedUntil[mode] = System.currentTimeMillis() + PAUSE_AFTER_FAILURE_MS;
+   System.out.println("Road routing: no answer for " + PROFILES[mode] + "; using estimates for " + PAUSE_AFTER_FAILURE_MS / 1000 + " s");
    return new Route[0];
   }
   Route[] found = parse(body);

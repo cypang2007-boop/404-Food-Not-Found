@@ -4,7 +4,7 @@ let mallCatalog;
 
 function loadMallCatalog() {
  if (!mallCatalog) {
-  mallCatalog = fetch("data/malls.json?v=20261206-2").then(response => {
+  mallCatalog = fetch("data/malls.json?v=20261208-2").then(response => {
    if (!response.ok) throw new Error("The mall directory could not be loaded.");
    return response.json();
   }).catch(error => {

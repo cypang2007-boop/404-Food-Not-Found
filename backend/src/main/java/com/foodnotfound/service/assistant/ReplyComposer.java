@@ -1,7 +1,7 @@
 package com.foodnotfound.service.assistant;
 
 import com.foodnotfound.service.AIServiceException;
-import com.foodnotfound.service.AiHelper;
+import com.foodnotfound.service.AIHelper;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,10 +22,10 @@ import java.util.regex.Pattern;
  */
 public class ReplyComposer {
  private static final Logger log = LoggerFactory.getLogger(ReplyComposer.class);
- private final AiHelper ai;
+ private final AIHelper ai;
  private String lastRejection; // for tests and the spec's explanation
 
- public ReplyComposer(AiHelper ai) { this.ai = ai; }
+ public ReplyComposer(AIHelper ai) { this.ai = ai; }
 
  /** {text, "ai"|"java"}. */
  public String[] compose(TurnContext ctx, Draft d) {
@@ -43,7 +43,7 @@ public class ReplyComposer {
   String raw;
   try { raw = ai.ask(system(language, d.maxWords), user(ctx, d)); }
   catch(AIServiceException e) { d.aiDiagnostic = safeDiagnostic(e); lastRejection = "ai-error: "+d.aiDiagnostic; log.info("AI compose failed, Java reply used: {}", d.aiDiagnostic); return new String[]{d.fallback, "java"}; }
-  String reply = AiHelper.stripCodeFence(raw).trim();
+  String reply = AIHelper.stripCodeFence(raw).trim();
   String why = gate(reply, d.data, d.mustMention, d.noPick);
   if(why==null) why = wrongLanguage(reply, language);
   if(why!=null) { d.aiDiagnostic = "AI reply rejected by grounding or language checks"; lastRejection = why; log.info("AI reply rejected by the grounding gate ({}), Java reply used", why); return new String[]{d.fallback, "java"}; }

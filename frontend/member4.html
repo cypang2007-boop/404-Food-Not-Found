@@ -4,10 +4,13 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
  <title>404 Food Not Found</title>
  <meta name="description" content="Food and shared rides for Universiti Malaya students.">
+ <link rel="preconnect" href="https://fonts.googleapis.com">
+ <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+ <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
- <link rel="stylesheet" href="css/member1-theme.css?v=20261203-5">
- <link rel="stylesheet" href="css/studio.css?v=20261207-7">
+ <link rel="stylesheet" href="css/member1-theme.css?v=20261208-1">
+ <link rel="stylesheet" href="css/studio.css?v=20261209-1">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -15,7 +18,7 @@
 <script>
   /* first paint before the app scripts load: the right view, signed-in layout and last-known heights (no layout jump) */
   (function () {
-   var d = document.documentElement, views = /^(food|rides|plan|tastes|social|saved)$/, alias = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", "ride-tools": "rides", account: "food" };
+   var d = document.documentElement, views = /^(food|rides|plan|tastes|social|saved)$/, alias = { discover: "food", transport: "food", carpool: "rides", preferences: "tastes", explore: "food", home: "food", transit: "plan", bus: "plan", livebus: "plan", buses: "plan", "ride-tools": "rides", account: "food" };
    function get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
    var v = location.hash.slice(1); v = alias[v] || v;
    if (!views.test(v)) v = get("fnf_view");
@@ -210,7 +213,7 @@
     </div>
    </div>
    <div class="view-head" id="food-head" tabindex="-1">
-    <div><h2 id="food-filters-title" class="t-sm">Filter off-campus spots within 10 km</h2></div>
+    <div><h2 id="food-filters-title" class="t-sm">Filter off-campus spots near UM</h2><p id="food-scope-note" class="muted">Every spot is within about 5 km of a UM gate or college.</p></div>
    </div>
    <div class="food-grid">
     <div id="discover">
@@ -222,7 +225,7 @@
       <label>Area<input id="area-filter" placeholder="e.g. SS2, Bangsar" list="area-list"></label>
       <label>Min budget (RM)<input id="budget-min" type="number" min="0" inputmode="numeric" placeholder="e.g. 5"></label>
       <label>Max budget (RM)<input id="budget" type="number" min="0" inputmode="numeric" placeholder="e.g. 20"></label>
-      <label>Radius (km)<input id="radius" type="number" min="1" max="10" value="10" inputmode="numeric"></label>
+      <label>Radius (km)<input id="radius" type="number" min="1" max="10" step="0.5" value="" placeholder="Any" inputmode="decimal"></label>
       <label>Minimum rating<select id="rating"><option value="">Any</option><option>3</option><option>4</option><option>4.5</option></select></label>
       <div class="halal-filter">
        <label class="halal-check"><input id="halal-only" type="checkbox"> Halal only</label>
@@ -242,7 +245,7 @@
      <section id="for-you" class="for-you" aria-label="Picked for you" hidden></section>
      <p id="search-status" class="status" role="status" aria-live="polite">Loading off-campus restaurants around UM…</p>
      <div id="restaurant-results" class="cards">
-      <p class="list-empty">Loading off-campus restaurants within 10 km of UM…</p>
+      <p class="list-empty">Loading off-campus restaurants near UM…</p>
      </div>
     </div>
    </div>
@@ -338,6 +341,20 @@
    </div>
    <div id="social-content" hidden>
     <p id="social-status" class="status" role="status" aria-live="polite"></p>
+    <div class="social-search" role="search">
+     <label class="social-search-field">
+      <span class="sr-only">Find students by name or student ID</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="social-search-input" type="search" inputmode="search" autocomplete="off" maxlength="40" placeholder="Search name or student ID" aria-controls="social-search-results">
+      <button id="social-search-clear" class="social-search-clear" type="button" aria-label="Clear search" hidden>
+       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>
+      </button>
+     </label>
+     <div id="social-search-panel" class="social-search-panel" hidden>
+      <p id="social-search-status" class="social-search-status" role="status" aria-live="polite"></p>
+      <ul id="social-search-results" class="social-search-results" aria-label="Students found"></ul>
+     </div>
+    </div>
     <div class="social-counts" role="group" aria-label="Your social counts">
      <div><span>Friends</span><strong id="social-friends-count">0</strong></div>
      <div><span>Requests to review</span><strong id="social-requests-count">0</strong></div>
@@ -368,14 +385,9 @@
      <div id="social-hidden" class="people-list"></div>
     </section>
     <section class="social-section social-discovery panel" aria-labelledby="social-discovery-title">
-     <div class="social-section-head"><div><h2 id="social-discovery-title">Nearby</h2><p>Meet students who have chosen to share their approximate location.</p></div></div>
-     <p>Off until you turn it on. When you share, the server keeps only a rough area of about 500 m, never your exact coordinates, and other students see just "About 1 km away". Sharing pauses when you leave Social or hide this tab, and your presence disappears after 10 minutes without an update.</p>
-     <div class="social-location-controls">
-      <button id="social-start-sharing" class="button small" type="button">Share my approximate location</button>
-      <button id="social-stop-sharing" class="button small quiet" type="button" hidden>Stop nearby sharing</button>
-     </div>
+     <div class="social-section-head"><div><h2 id="social-discovery-title">Nearby</h2><p>Students around you while Social is open. They see only "About 1 km away", never your exact spot.</p></div>
+      <button id="social-nearby-toggle" class="button small quiet social-nearby-toggle" type="button">Hide me from Nearby</button></div>
      <p id="social-location-status" class="status" role="status" aria-live="polite"></p>
-     <h3>People nearby</h3>
      <div id="social-nearby" class="cards social-feed"></div>
     </section>
    </div>
@@ -384,7 +396,7 @@
   <!-- ===================== SAVED (spec v4) ===================== -->
   <section id="saved" data-view-panel="saved" aria-labelledby="saved-title">
    <div class="view-head" id="saved-head" tabindex="-1">
-    <div><h1 id="saved-title">Saved</h1><p>Your favourite restaurants and the trips you're keeping an eye on.</p></div>
+    <div><h1 id="saved-title">Saved</h1><p>Your favourite restaurants, your rides and the bus routes you kept.</p></div>
    </div>
    <div id="saved-signed-out" class="saved-gate panel">
     <p>Sign in to see your saved favourites and trips.</p>
@@ -621,6 +633,7 @@
     <button type="button" role="tab" data-tab="people" aria-selected="true">People <span class="admin-tab-n" data-n="people"></span></button>
     <button type="button" role="tab" data-tab="places" aria-selected="false">Places <span class="admin-tab-n" data-n="places"></span></button>
     <button type="button" role="tab" data-tab="sanctions" aria-selected="false">Muted &amp; suspended <span class="admin-tab-n" data-n="sanctions"></span></button>
+    <button type="button" role="tab" data-tab="bus" aria-selected="false">Bus reports <span class="admin-tab-n" data-n="bus"></span></button>
     <button type="button" role="tab" data-tab="hidden" aria-selected="false">Hidden places</button>
     <button type="button" role="tab" data-tab="log" aria-selected="false">Log</button>
    </div>
@@ -705,6 +718,12 @@
      </label>
      <label class="check-label"><input id="st-dynamic" type="checkbox"> Personalised greetings and suggestions on Home and in the assistant (off = plain fixed headings)</label>
      <label class="check-label"><input id="st-personalise" type="checkbox"> Use my history to personalise: “For you”, suggestions, reminders and the assistant may use what I open, save, plan and search, my rides and my saved places (off = only what I type)</label>
+     <p class="settings-group-title">Trips</p>
+     <label class="check-label"><input id="st-trip-notify" type="checkbox"> Trip alerts: notify me when it's time to leave, when my bus is near and when to get off</label>
+     <label class="check-label"><input id="st-trip-voice" type="checkbox"> Spoken directions when I drive or cycle</label>
+     <label class="check-label"><input id="st-trip-location" type="checkbox"> Use my location during trips, so each step moves on by itself (it stays on this phone)</label>
+     <p class="settings-group-title">Privacy</p>
+     <label class="check-label"><input id="st-searchable" type="checkbox"> Let other students find me in Social search by my name or student ID (off = only friends and people I rode with can find me)</label>
      <div id="st-activity-row" class="st-activity-row">
       <button id="st-clear-activity" class="button small outline" type="button">Clear my activity</button>
       <p id="st-activity-status" class="status" role="status" aria-live="polite"></p>
@@ -784,22 +803,23 @@
 
  <script src="js/config.js" defer></script>
  <script src="js/core.js?v=20261207-2" defer></script>
- <script src="js/shell.js?v=20261204-1" defer></script>
+ <script src="js/shell.js?v=20261208-2" defer></script>
  <script src="js/auth.js?v=20261204-6" defer></script>
  <script src="js/carpool.js?v=20261207-1" defer></script>
  <script src="js/chat.js?v=20261206-2" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
- <script src="js/travel.js?v=20261206-4" defer></script>
+ <script src="js/travel.js?v=20261209-2" defer></script>
  <script src="js/plan.js?v=20261207-1" defer></script>
+ <script src="js/trip-live.js?v=20261208-25" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
  <script src="js/assistant.js?v=20261207-1" defer></script>
- <script src="js/social.js?v=20261204-3" defer></script>
- <script src="js/settings.js?v=20261204-9" defer></script>
- <script src="js/malls.js?v=20261206-3" defer></script>
- <script src="js/app.js?v=20261208-2" defer></script>
+ <script src="js/social.js?v=20261208-6" defer></script>
+ <script src="js/settings.js?v=20261208-2" defer></script>
+ <script src="js/malls.js?v=20261208-2" defer></script>
+ <script src="js/app.js?v=20261209-1" defer></script>
  <script src="js/smart.js?v=20261207-4" defer></script>
  <script src="js/assistant-plus.js?v=20261207-1" defer></script>
- <script src="js/admin.js?v=20261207-1" defer></script>
- <script src="js/resume.js?v=20261207-1" defer></script>
+ <script src="js/admin.js?v=20261208-1" defer></script>
+ <script src="js/resume.js?v=20261209-1" defer></script>
  <script src="js/studio-fx.js?v=20261203-1" defer></script>
 </body></html>

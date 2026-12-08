@@ -16,7 +16,6 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -41,7 +40,7 @@ class PersonalAssistantTest {
   cp.setHistory(history);
   profiles = new ProfileStore(dir.toString()); profiles.load();
   PreferenceManager prefs = new PreferenceManager(dir.toString()); prefs.load();
-  o = new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]),
+  o = new AssistantOrchestrator(new AIHelper("http://x", "m", ""), cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]),
    new ReviewManager(), prefs, new Recommender(), profiles, null, history);
  }
  @AfterEach void reset() { TimeUtil.resetClock(); }
@@ -122,7 +121,7 @@ class PersonalAssistantTest {
 
  @Test void theGreetingKnowsTheStudent() {
   habit();
-  profiles.save(ME, Map.of("residence", "KK8"));
+  profiles.save(ME, "residence", "KK8");
   CarpoolRequest r = new CarpoolRequest();
   r.setUserId(OTHER); r.setDestinationArea("SS2"); r.setDepartureDateTime("2026-12-04T19:30"); r.setPreferredGroupSize(4);
   cp.createGroup(r, true);
@@ -162,7 +161,7 @@ class PersonalAssistantTest {
 
  @Test void whatDoYouKnowListsTheFactsWithSources() {
   habit();
-  profiles.save(ME, Map.of("residence", "KK8"));
+  profiles.save(ME, "residence", "KK8");
   String reply = o.chat(ME, null, "what do you know about me?").reply;
   assertTrue(reply.contains("You live at KK8 (from Settings)"), reply);
   assertTrue(reply.contains("You've gone to SS2 2 times"), reply);
@@ -171,10 +170,10 @@ class PersonalAssistantTest {
 
  @Test void switchingPersonalisingOffStopsUsingHistory() {
   habit();
-  profiles.save(ME, Map.of("personalise", "no"));
+  profiles.save(ME, "personalise", "no");
   assertTrue(o.chat(ME, null, "the usual").reply.contains("Personalising is off"));
   assertNull(o.nudge(ME).text());
   assertFalse(o.chat(ME, null, "hi").reply.contains("SS2"), "the greeting no longer mentions the habit");
-  assertThrows(IllegalArgumentException.class, () -> profiles.save(ME, Map.of("personalise", "maybe")));
+  assertThrows(IllegalArgumentException.class, () -> profiles.save(ME, "personalise", "maybe"));
  }
 }

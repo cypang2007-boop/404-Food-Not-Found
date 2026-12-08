@@ -2,7 +2,7 @@ package com.foodnotfound.service.assistant;
 
 import com.foodnotfound.model.CarpoolRequest;
 import com.foodnotfound.model.Restaurant;
-import com.foodnotfound.service.AiHelper;
+import com.foodnotfound.service.AIHelper;
 import com.foodnotfound.service.AssistantOrchestrator;
 import com.foodnotfound.service.CarpoolManager;
 import com.foodnotfound.service.PreferenceManager;
@@ -50,7 +50,7 @@ class ChipLocalisationTest {
   Restaurant b = new Restaurant(); b.setId("r2"); b.setName("Mamak Corner"); b.setCuisine("Mamak"); b.setPriceLevel(10);
   restaurants.add(a); restaurants.add(b);
   seed(cp, "SS2", "2026-11-28T19:00"); seed(cp, "Bangsar", "2026-11-28T20:30"); seed(cp, "SS2", "2026-11-29T19:00");
-  return new AssistantOrchestrator(new AiHelper("http://x", "m", ""), cp, restaurants, new ReviewManager(), prefs, new Recommender());
+  return new AssistantOrchestrator(new AIHelper("http://x", "m", ""), cp, restaurants, new ReviewManager(), prefs, new Recommender());
  }
  private static void seed(CarpoolManager cp, String dest, String when) {
   CarpoolRequest r = new CarpoolRequest();

@@ -6,9 +6,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
+/**
+ * Students' reports about restaurants and the admins' shared inbox: add a report, list the pending ones,
+ * approve or reject. Plain Feedback[] array + counter; saved to and reloaded from data/feedback.txt.
+ */
 @Service
 public class FeedbackManager {
  private static final String SEPARATOR = "|";
@@ -29,12 +31,12 @@ public class FeedbackManager {
  public void loadFromFile() {
   try {
    if (Files.notExists(dataFile)) return;
-   for (String line : Files.readAllLines(dataFile, StandardCharsets.UTF_8)) {
+   for (String line : com.foodnotfound.util.FileStore.readLines(dataFile)) { // a plain array of lines
     if (line.isBlank()) continue;
     Feedback f = parseLine(line);
     if (f != null && feedbackCount < feedbacks.length) feedbacks[feedbackCount++] = f;
    }
-  } catch (IOException e) {
+  } catch (RuntimeException e) {
    System.err.println("Failed to load feedback: " + e.getMessage());
   }
  }
@@ -67,12 +69,13 @@ public class FeedbackManager {
  // Feedbacks visible to one admin = all PENDING ones (shared inbox, each admin sees every report).
  public Feedback[] getInbox(String adminId) {
   if (!isAdmin(adminId)) throw new IllegalArgumentException("Unknown admin");
-  List<Feedback> out = new ArrayList<>();
+  Feedback[] out = new Feedback[feedbackCount];
+  int n = 0;
   for (int i = 0; i < feedbackCount; i++) {
    Feedback f = feedbacks[i];
-   if ("PENDING".equals(f.getStatus())) out.add(f);
+   if ("PENDING".equals(f.getStatus())) out[n++] = f;
   }
-  return out.toArray(new Feedback[0]);
+  return java.util.Arrays.copyOf(out, n);
  }
 
  public Feedback resolve(String feedbackId, String adminId, boolean approve) {
@@ -92,9 +95,10 @@ public class FeedbackManager {
  }
 
  public Feedback[] getByRestaurant(String restaurantId) {
-  List<Feedback> out = new ArrayList<>();
-  for (int i = 0; i < feedbackCount; i++) if (feedbacks[i].getRestaurantId().equals(restaurantId)) out.add(feedbacks[i]);
-  return out.toArray(new Feedback[0]);
+  Feedback[] out = new Feedback[feedbackCount];
+  int n = 0;
+  for (int i = 0; i < feedbackCount; i++) if (feedbacks[i].getRestaurantId().equals(restaurantId)) out[n++] = feedbacks[i];
+  return java.util.Arrays.copyOf(out, n);
  }
 
  private AdminAccess access;

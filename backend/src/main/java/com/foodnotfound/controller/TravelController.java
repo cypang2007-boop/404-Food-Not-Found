@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Map;
 
 /**
  * "Getting there" for one restaurant, leaving now: the same engine as the Plan page (TravelPlanner: timetable
@@ -45,16 +44,26 @@ public class TravelController {
  /**
   * GET /api/travel/restaurant/{restaurantId}
   * Precondition: restaurantId names a restaurant in the dataset (otherwise 404).
+  * at (optional, "2026-12-09T08:00"): plan for that time instead of now (from now up to 7 days ahead), so Details
+  * can show the journey for later, e.g. tomorrow morning when nothing runs at night.
   * Postcondition: never calls the AI; signed-in users see their own rides excluded from the options, as on Plan.
   */
  @GetMapping("/restaurant/{restaurantId}")
  public QuickTrip toRestaurant(@PathVariable String restaurantId,
+                               @RequestParam(required = false) String at,
                                @RequestHeader(value = "Authorization", required = false) String authorization) {
   Restaurant r = restaurants.getById(restaurantId == null ? null : restaurantId.strip());
   if (r == null) throw new RestaurantNotFoundException(restaurantId);
   String area = narrow(AreaDirectory.findInText(r.getName()));
   if (area == null) area = narrow(AreaDirectory.findInText(r.getAddress()));
   LocalDateTime now = TimeUtil.now().truncatedTo(ChronoUnit.MINUTES);
+  if (at != null && !at.isBlank()) {
+   LocalDateTime when;
+   try { when = LocalDateTime.parse(at.strip()).truncatedTo(ChronoUnit.MINUTES); }
+   catch (java.time.format.DateTimeParseException e) { throw new IllegalArgumentException("Pick a time like 2026-12-09T08:00"); }
+   if (when.isBefore(now.minusMinutes(5)) || when.isAfter(now.plusDays(7))) throw new IllegalArgumentException("Pick a time from now up to 7 days ahead");
+   now = when.isBefore(now) ? now : when;
+  }
   String iso = TimeUtil.minutes(now);
   TravelPlanner.TravelOptions travel = planner.plan(r, area, r.getName(), now);
   MatchResult[] rides = new MatchResult[0];
@@ -71,8 +80,9 @@ public class TravelController {
   return com.foodnotfound.service.SmartService.narrowArea(area);
  }
 
+ public record NotFoundBody(String error, String message) {}
  @ExceptionHandler(RestaurantNotFoundException.class)
- public ResponseEntity<Map<String, String>> notFound(RestaurantNotFoundException e) {
-  return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "RESTAURANT_NOT_FOUND", "message", e.getMessage()));
+ public ResponseEntity<NotFoundBody> notFound(RestaurantNotFoundException e) {
+  return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new NotFoundBody("RESTAURANT_NOT_FOUND", e.getMessage()));
  }
 }

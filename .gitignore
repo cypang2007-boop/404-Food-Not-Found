@@ -49,3 +49,11 @@ __pycache__/
 backend/*.err
 test-*.log
 /data/activity.txt
+# admin desk (students moderated, notes, decisions): private, never committed
+/data/reports.txt
+/data/sanctions.txt
+/data/notices.txt
+/data/report_decisions.txt
+/data/report_context.txt
+/data/hidden_places.txt
+/data/admin_log.txt

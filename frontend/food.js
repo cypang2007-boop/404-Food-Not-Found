@@ -188,6 +188,9 @@ async function restaurant(c) {
       ? "Draft zone from an approximate locality catchment." : "Draft zone from the supplied boundary map.") + '</p>');
   const external = root.querySelector("#external");
   const menu = root.querySelector("#menu");
+  if (/^https?:\/\/\S+$/i.test(r.website || "")) {
+    menu.insertAdjacentHTML("beforebegin",link(r.website,"Visit website"));
+  }
   c.api.rating(c.id).then(value => {
     if (!c.active() || !value) return;
     external.textContent = rating(value);

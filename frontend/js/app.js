@@ -110,7 +110,9 @@ async function runRestaurantSearch(extraQuery) {
      batch.append(restaurantCard(item.r, item.alt));
     }
     shown += FOOD_PAGE_SIZE;
+    const added = [...batch.querySelectorAll(".restaurant-card[data-rid]")];
     box.append(batch);
+    fillCardFacts(added);
     if (shown < list.length) {
      more.textContent = `Show more (${list.length - shown} left)`;
      box.append(more);
@@ -194,7 +196,7 @@ function distanceFromUmText(r) {
 function priceRangeText(r) {
  const lo = Number(r.minPriceRM), hi = Number(r.maxPriceRM);
  if (r.minPriceRM == null || r.maxPriceRM == null || !Number.isFinite(lo) || !Number.isFinite(hi)) return null;
- const rm = n => n.toLocaleString("en-MY", { maximumFractionDigits: 2 });
+ const rm = n => Number.isInteger(n) ? String(n) : n.toFixed(2); // money: RM 8.40, never RM 8.4
  return (lo === 0 ? `Up to RM ${rm(hi)}` : `RM ${rm(lo)}–${rm(hi)}`) + (r.priceMatchType === "CHAIN_ESTIMATE" ? " (chain estimate)" : "");
 }
 
@@ -265,6 +267,113 @@ function prettyHours(text) {
   .trim();
 }
 
+// "Open now · until 10 pm" from OpenStreetMap opening_hours (common forms: "Mo-Fr 08:00-22:00; Sa off", "24/7").
+// Anything we can't read for certain returns null, and the card shows the hours as written instead.
+const OSM_DAY_INDEX = { Su: 0, Mo: 1, Tu: 2, We: 3, Th: 4, Fr: 5, Sa: 6 };
+function hoursByDay(raw) {
+ const text = String(raw || "").replace(/\\s/g, ";").replace(/\\n/g, ";")
+  .replace(/[–—]/g, "-").replace(/,\s*PH\b/g, "").replace(/\bPH\s*,\s*/g, "").trim(); // "12:00–15:00", "Mo-Su,PH 10:00-22:00"
+ if (!text) return null;
+ if (/^24\/7$/.test(text)) return Array.from({ length: 7 }, () => [[0, 1440]]);
+ const week = Array.from({ length: 7 }, () => undefined);
+ for (const ruleRaw of text.split(";")) {
+  const rule = ruleRaw.trim();
+  if (!rule || /^PH\b/.test(rule)) continue; // public holidays: not today's question
+  const m = rule.match(/^((?:(?:Mo|Tu|We|Th|Fr|Sa|Su)(?:-(?:Mo|Tu|We|Th|Fr|Sa|Su))?\s*,?\s*)+)?\s*(.+)$/);
+  if (!m) return null;
+  const days = [];
+  if (m[1]) {
+   for (const part of m[1].split(",").map(x => x.trim()).filter(Boolean)) {
+    const [a, b] = part.split("-").map(x => OSM_DAY_INDEX[x]);
+    if (a === undefined) return null;
+    if (b === undefined) days.push(a);
+    else for (let d = a; ; d = (d + 1) % 7) { days.push(d); if (d === b) break; }
+   }
+  } else for (let d = 0; d < 7; d++) days.push(d);
+  const ranges = [];
+  if (!/^(off|closed)$/i.test(m[2].trim())) for (const span of m[2].split(",")) {
+   const t = span.trim().match(/^(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})\+?$/);
+   if (!t) return null;
+   const from = Number(t[1]) * 60 + Number(t[2]);
+   let to = Number(t[3]) * 60 + Number(t[4]);
+   if (to <= from) to += 1440; // past midnight
+   ranges.push([from, to]);
+  }
+  days.forEach(d => { week[d] = ranges; }); // a later rule wins for its days (OSM)
+ }
+ return week;
+}
+function hoursClock(min) {
+ const m = ((min % 1440) + 1440) % 1440;
+ if (m === 0) return "midnight";
+ const h = Math.floor(m / 60), mm = m % 60;
+ return `${h % 12 || 12}${mm ? ":" + String(mm).padStart(2, "0") : ""} ${h >= 12 ? "pm" : "am"}`;
+}
+/** "Open now · until 10 pm", "Closed now · opens 8 am", "Closed today", or null when unsure. */
+function hoursNow(raw, now = nowKL()) {
+ const week = hoursByDay(raw);
+ if (!week) return null;
+ if (week.every(x => x && x.length === 1 && x[0][0] === 0 && x[0][1] === 1440)) return "Open 24 hours";
+ const day = now.getDay(), min = now.getHours() * 60 + now.getMinutes();
+ const today = week[day], yesterday = week[(day + 6) % 7];
+ for (const [, b] of yesterday || []) if (b > 1440 && min < b - 1440) return `Open now · until ${hoursClock(b)}`;
+ if (today === undefined) return null; // the hours say nothing about today
+ for (const [a, b] of today) if (min >= a && min < b) return `Open now · until ${hoursClock(b)}`;
+ const next = today.map(r => r[0]).filter(a => a > min).sort((x, y) => x - y)[0];
+ if (next !== undefined) return `Closed now · opens ${hoursClock(next)}`;
+ return today.length ? "Closed now" : "Closed today";
+}
+/** A card's Hours fact: today's status on top, the week as written underneath. */
+function hoursFact(raw) {
+ const week = prettyHours(raw);
+ const now = hoursNow(raw);
+ const fact = restaurantFact("Hours", now || week, "hours");
+ const dd = fact.querySelector("dd");
+ if (now && /^Open/.test(now)) dd.classList.add("is-open");
+ if (now && /^Closed/.test(now)) dd.classList.add("is-closed");
+ if (now) dd.append(el("span", "fact-sub", week));
+ dd.title = week;
+ return fact;
+}
+
+/**
+ * Phone, menu, website and hours for a page of cards, in ONE request (Member 2's dataset and enrichment files).
+ * Only facts we have are added; a card with none stays as it is. Optional: a failed call changes nothing.
+ */
+async function fillCardFacts(cards) {
+ const ids = cards.map(c => c.dataset.rid).filter(Boolean).slice(0, 60);
+ if (!ids.length) return;
+ let facts;
+ try { facts = await api("/restaurants/facts", { method: "POST", body: { ids }, auth: false }); } catch { return; }
+ const byId = new Map((Array.isArray(facts) ? facts : []).map(f => [f.id, f]));
+ cards.forEach(card => {
+  const f = byId.get(card.dataset.rid);
+  const dl = card.querySelector(".restaurant-facts");
+  if (!f || !dl) return;
+  const link = (label, href, external) => {
+   const a = el("a", "restaurant-map-link", label);
+   a.href = href;
+   if (external) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+   return a;
+  };
+  if (f.hours && !dl.querySelector(".fact-hours")) dl.append(hoursFact(f.hours));
+  const site = safeUrl(f.website);
+  if (f.phone || site) {
+   const contact = restaurantFact("Contact", "", "contact");
+   const dd = contact.querySelector("dd");
+   if (f.phone) dd.append(link(f.phone, "tel:" + String(f.phone).replace(/[^\d+]/g, "")));
+   if (site) dd.append(f.phone ? " · " : "", link("Website", site, true));
+   dl.append(contact);
+  }
+  const menu = safeUrl(f.menuUrl);
+  if (menu) {
+   const m = restaurantFact("Menu", "", "menu");
+   m.querySelector("dd").append(link("View menu", menu, true));
+   dl.append(m);
+  }
+ });
+}
+
 function ourHours(r) {
  const raw = Array.isArray(r.openingHours) ? r.openingHours.filter(Boolean).join(" · ")
   : typeof (r.openingHours || r.hours) === "string" ? String(r.openingHours || r.hours).trim() : "";
@@ -319,8 +428,8 @@ function restaurantCard(r, isAlternative) {
  if (r.externalRating != null && Number.isFinite(ratingValue) && ratingValue > 0)
   facts.append(restaurantFact("Rating", `★ ${ratingValue.toFixed(1)} / 5 · ${ratingSource}`, "rating"));
 
- const actualHours = ourHours(r);
- if (actualHours) facts.append(restaurantFact("Hours", actualHours, "hours"));
+ const rawHours = Array.isArray(r.openingHours) ? r.openingHours.filter(Boolean).join("; ") : String(r.openingHours || r.hours || "").trim();
+ if (rawHours) facts.append(hoursFact(rawHours));
  else if (demoInfo?.hours) facts.append(restaurantFact("Hours", `Illustrative · ${demoInfo.hours}`, "hours"));
 
  const address = r.address || r.location || "";
@@ -337,7 +446,7 @@ function restaurantCard(r, isAlternative) {
   location.querySelector("dd").append(address ? " " : "", mapLink);
  }
  if (location) facts.append(location);
- if (facts.childNodes.length) info.append(facts);
+ info.append(facts); // fillCardFacts may add contact, menu or hours later (CSS hides it while empty)
 
  const actualReview = r.reviewPreview || (Array.isArray(r.reviews) && r.reviews.find(review => review && typeof review.comment === "string" && review.comment.trim())?.comment) || "";
  const reviewText = String(actualReview || demoInfo?.review || "").trim();
@@ -353,6 +462,7 @@ function restaurantCard(r, isAlternative) {
  status.setAttribute("role", "status");
  status.setAttribute("aria-live", "polite");
  const restaurantId = r.id || r.restaurantId;
+ if (restaurantId && !isDemo) card.dataset.rid = restaurantId;
 
  const details = el("button", "button small", "Details"); details.type = "button";
  details.setAttribute("aria-label", `Details for ${r.name || "this restaurant"}: photos, menu, hours, reviews, getting there`);
@@ -561,12 +671,12 @@ function openRestaurantDetails(r) {
  status.setAttribute("role", "status");
  status.setAttribute("aria-live", "polite");
  const row = el("div", "rs-actions");
- const save = rsButton("Save", "outline", () => saveRestaurant(r, save, status));
+ const save = rsButton("Save", "", () => saveRestaurant(r, save, status));
  save.disabled = !rid;
  row.append(save);
- if (rid && typeof assistantToggle === "function") row.append(rsButton("Ask the assistant", "quiet", () => {
+ if (rid && typeof askAboutRestaurant === "function") row.append(rsButton("Ask the assistant", "tint", () => {
   sheet.close();
-  assistantToggle(true);
+  askAboutRestaurant({ ...r, id: rid });
  }));
  if (!isDemo && rid) row.append(rsButton("Report a problem", "quiet", () => {
   if (requireSignIn(status, "report a problem")) toggleReportForm(r, foot, status);
@@ -607,7 +717,7 @@ function toggleReportForm(r, card, status) {
    try {
     await api("/feedback", { method: "POST", body: { restaurantId: r.id || r.restaurantId, reason, source: "USER_REPORT" } });
     form.remove();
-    say(status, "Thanks. Your report was sent for checking.", "ok");
+    say(status, "Thanks. A team admin will check it, and you will get a note in your Inbox.", "ok");
    } catch (err) { say(status, err.message, "error"); }
   });
  });
@@ -620,33 +730,74 @@ function toggleReportForm(r, card, status) {
 // (googlePermit), so the daily limit and the per-visitor limit count it. Off / no key / limit stop the page asking.
 let googlePhotoWatch = null;
 let googlePhotoPausedUntil = 0;
+// Google photos: loaded ahead of the scroll, so the photo is there when the card arrives on screen.
+// Cards start loading when they are within about two screens below (or above) the view, a few at a time, top
+// first. No waiting rule and no pacing: the server's limits (250 cards a day for the whole app, which keeps us
+// inside Google's free tier, and 120 a minute per visitor, which only stops scripts) are the safety.
+// One try per card: if Google can't draw it, the plate stays.
+const GOOGLE_AHEAD = "1200px 0px";    // how far beyond the screen a card starts loading
+const GOOGLE_AT_ONCE = 4;             // cards asked for at the same time
+const googleQueue = [];               // frames waiting, in page order
+let googleBusy = 0;
+
 function watchGooglePhoto(frame, r) {
  if (!("IntersectionObserver" in window) || !(r.id || r.restaurantId)) return;
  if (!googlePhotoWatch) googlePhotoWatch = new IntersectionObserver(entries => entries.forEach(e => {
-  const f = e.target;
-  if (e.isIntersecting) { if (!f._googleTimer) f._googleTimer = setTimeout(() => { googlePhotoWatch.unobserve(f); fillGooglePhoto(f); }, 1000); }
-  else { clearTimeout(f._googleTimer); f._googleTimer = null; }
- }), { threshold: 0.6 });
+  if (!e.isIntersecting) return;
+  googlePhotoWatch.unobserve(e.target);
+  googleQueue.push(e.target);
+  pumpGoogleQueue();
+ }), { rootMargin: GOOGLE_AHEAD });
  frame._googleRestaurant = r;
+ frame.classList.add("g-waiting");
  googlePhotoWatch.observe(frame);
 }
 
+function pumpGoogleQueue() {
+ while (googleBusy < GOOGLE_AT_ONCE && googleQueue.length) {
+  const frame = googleQueue.shift();
+  if (!frame.isConnected) continue;
+  if (Date.now() < googlePhotoPausedUntil) { frame.classList.remove("g-waiting"); continue; } // Google is off for now
+  googleBusy++;
+  fillGooglePhoto(frame).finally(() => { googleBusy--; pumpGoogleQueue(); });
+ }
+}
+
+/** Resolves when Google's card has drawn, failed, or there is nothing to draw. */
 async function fillGooglePhoto(frame) {
  const r = frame._googleRestaurant;
- if (!frame.isConnected || Date.now() < googlePhotoPausedUntil) return;
+ const done = () => frame.classList.remove("g-waiting");
  try {
   const permit = await googlePermit(r.id || r.restaurantId);
   if (!permit.placeId) {
    if (permit.code === "TOO_FAST") googlePhotoPausedUntil = Date.now() + 60000;
    else if (["OFF", "NO_KEY", "DAILY_LIMIT"].includes(permit.code)) googlePhotoPausedUntil = Infinity; // until a reload
-   return; // the placeholder stays
+   done();
+   return; // the plate stays
   }
   await loadGoogleMaps();
+  if (!frame.isConnected) return;
+  await renderGoogleCard(frame, r, permit.placeId);
+ } catch { /* Google's script didn't load */ }
+ done();
+}
+
+/** Cards in a row that Google failed to draw; this many means Google itself is failing for us. */
+const GOOGLE_FAILED_CARDS_PAUSE = 3;
+let googleFailedCardsInRow = 0;
+
+/**
+ * Draws Google's compact card (photo, rating, open now) in the photo column; resolves when it has drawn or failed.
+ * A card Google can't draw keeps its plate. 3 cards in a row failing (Google refusing the key, e.g. its daily
+ * quota is used up) stop Google photos until a reload, so nothing more is asked of a key Google has refused.
+ */
+function renderGoogleCard(frame, r, placeId) {
+ return new Promise(resolve => {
   const place = document.createElement("gmp-place-details-compact");
   place.setAttribute("orientation", "vertical");
   place.className = "restaurant-photo-google";
   const req = document.createElement("gmp-place-details-place-request");
-  req.setAttribute("place", permit.placeId);
+  req.setAttribute("place", placeId);
   // Content elements go straight inside the card (gmp-place-content-config is deprecated by Google).
   // Photo, rating and open now; type and price only when our card has none, so nothing appears twice.
   // Everything else is in Details. Attribution stays last, as Google requires.
@@ -657,16 +808,25 @@ async function fillGooglePhoto(frame) {
   // Google's card takes the photo column (left), whole and with its attribution; our facts stay in the middle.
   const strip = el("div", "restaurant-google");
   strip.append(place);
+  const timeout = setTimeout(resolve, 15000); // never hold the queue for a card that never answers
   place.addEventListener("gmp-load", () => {
+   googleFailedCardsInRow = 0;
    strip.classList.add("is-ready");
    const card = frame.closest(".restaurant-card");
-   if (!card) return;
-   card.classList.add("has-google"); // Google's photo is shown: the empty plate steps aside
+   if (card) card.classList.add("has-google"); // Google's photo is shown: the plate steps aside
+   clearTimeout(timeout); resolve();
   }, { once: true });
-  // Google refused (e.g. "API not activated"): stop asking for the rest of this visit, so the daily count isn't wasted.
-  place.addEventListener("gmp-error", () => { strip.remove(); googlePhotoPausedUntil = Infinity; }, { once: true });
-  if (frame.isConnected) frame.after(strip);
- } catch { /* Google didn't load: the placeholder stays */ }
+  place.addEventListener("gmp-error", () => {
+   strip.remove(); // the plate stays
+   // 3 in a row = Google refuses us (e.g. the key's daily quota is used up): stop asking until a reload
+   if (++googleFailedCardsInRow >= GOOGLE_FAILED_CARDS_PAUSE) {
+    googlePhotoPausedUntil = Infinity;
+    document.querySelectorAll(".restaurant-photo.g-waiting").forEach(f => f.classList.remove("g-waiting"));
+   }
+   clearTimeout(timeout); resolve();
+  }, { once: true });
+  frame.after(strip);
+ });
 }
 
 // ---------- Student reviews (GET/POST/DELETE /api/restaurants/{id}/reviews) ----------
@@ -734,7 +894,7 @@ function loadGoogleMaps() {
   if (!k || !k.configured || !k.key) throw new Error("no browser key");
   await new Promise((resolve, reject) => {
    const s = document.createElement("script");
-   s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(k.key) + "&libraries=places&v=weekly&loading=async";
+   s.src = "https://maps.googleapis.com/maps/api/js?key=" + encodeURIComponent(k.key) + "&libraries=places&v=weekly&loading=async&language=en&region=MY";
    s.async = true;
    s.onload = resolve;
    s.onerror = () => reject(new Error("Google Maps didn't load"));
@@ -942,6 +1102,16 @@ function openReviewForm(r, drawer, current) {
  who.append(typeof profileAvatarButton === "function" ? profileAvatarButton(me, { me: true, displayName: meProfile && meProfile.displayName, buttonClass: "review-avatar" }) : el("span"),
   el("p", "review-form-title", current ? "Update your review" : `Rate it${meProfile ? ", " + meProfile.displayName : ""}`));
  form.append(who);
+ if (!meProfile && typeof warmDisplayNameCache === "function") { // not loaded yet: fetch, then show your photo and name
+  warmDisplayNameCache([me]).then(() => {
+   const p = window.fnfProfileCache[me];
+   if (!p) return;
+   const avatar = who.querySelector(".avatar");
+   if (avatar) paintProfileAvatar(avatar, String(me), p);
+   const title = who.querySelector(".review-form-title");
+   if (title && !current && p.displayName) title.textContent = `Rate it, ${p.displayName}`;
+  }).catch(() => { /* keep the ID avatar */ });
+ }
 
  const stars = el("fieldset", "star-picker");
  stars.append(el("legend", "sr-only", "Your rating"));

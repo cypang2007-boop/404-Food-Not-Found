@@ -47,7 +47,7 @@ public class GoogleGuard {
  public GoogleGuard(@Value("${GOOGLE_ENABLED:true}") boolean enabled,
                     @Value("${GOOGLE_CARD_DAILY_LIMIT:250}") int cardDailyLimit,
                     @Value("${GOOGLE_SEARCH_DAILY_LIMIT:200}") int searchDailyLimit,
-                    @Value("${GOOGLE_CARDS_PER_MINUTE:30}") int cardsPerMinute,
+                    @Value("${GOOGLE_CARDS_PER_MINUTE:120}") int cardsPerMinute,
                     @Value("${carpool.data.dir:../data}") String dataDir) {
   this.enabled = enabled;
   this.cardDailyLimit = Math.max(0, cardDailyLimit);

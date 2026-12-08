@@ -107,6 +107,17 @@ public class AuthManager {
   if(dropped) saveTokens();
  }
 
+ private ModerationDesk desk;
+ @org.springframework.beans.factory.annotation.Autowired(required=false)
+ public void setDesk(ModerationDesk d) { this.desk = d; }
+
+ /** A suspended account can't sign in or use its token until the suspension ends (an admin can lift it). */
+ private void refuseIfSuspended(String studentId) {
+  java.time.LocalDateTime until = desk==null ? null : desk.activeUntil(studentId, ModerationDesk.SUSPEND);
+  if(until!=null) throw new ForbiddenException("SUSPENDED", "This account is suspended until "+ModerationDesk.untilLabel(until)
+   +" after a report was reviewed by the team admins. If you think this is a mistake, contact them.");
+ }
+
  /** Sign in with an existing account. #18 an unknown ID is NOT auto-registered any more → 404 NOT_REGISTERED. */
  public synchronized LoginResult login(String studentId, String pin) {
   String id = checkId(studentId);
@@ -115,6 +126,7 @@ public class AuthManager {
   int u = findUser(id);
   if(u<0) throw new NotFoundException("NOT_REGISTERED", "No account for "+id+" yet. Check the number; if it's right, create an account with a code sent to your siswamail");
   if(!pinMatches(u, p, now)) throw wrongPin(u, now, false, "Wrong PIN for "+id);
+  refuseIfSuspended(id);
   return new LoginResult(id, issueToken(id, now), false);
  }
 
@@ -479,15 +491,18 @@ public class AuthManager {
 
  /** The signed-in student for an "Authorization: Bearer ..." header, else 401 AUTH_REQUIRED. */
  public synchronized String requireUser(String authorizationHeader) {
-  String user = optionalUser(authorizationHeader);
-  if(user==null) throw new AuthException("Please sign in with your student ID and PIN");
-  return user;
+  int t = findToken(authorizationHeader);
+  if(t<0) throw new AuthException("Please sign in with your student ID and PIN");
+  refuseIfSuspended(tokenUsers[t]);
+  return tokenUsers[t];
  }
 
  /** Same as requireUser but null when the header is absent/invalid/expired. */
  public synchronized String optionalUser(String authorizationHeader) {
   int t = findToken(authorizationHeader);
-  return t<0 ? null : tokenUsers[t];
+  if(t<0) return null;
+  java.time.LocalDateTime until = desk==null ? null : desk.activeUntil(tokenUsers[t], ModerationDesk.SUSPEND);
+  return until!=null ? null : tokenUsers[t];
  }
 
  public synchronized void logout(String authorizationHeader) {
@@ -567,6 +582,7 @@ public class AuthManager {
  }
 
  private String issueToken(String id, LocalDateTime now) {
+  refuseIfSuspended(id); // also covers register and PIN reset
   if(tokenCount>=MAX_TOKENS) { compactTokens(now); if(tokenCount>=MAX_TOKENS) { removeToken(0); } } // oldest goes
   String token = randomHex(32);
   tokenHashes[tokenCount]=sha256(token); tokenUsers[tokenCount]=id; tokenExpiry[tokenCount]=TimeUtil.stamp(now.plusDays(tokenDays));

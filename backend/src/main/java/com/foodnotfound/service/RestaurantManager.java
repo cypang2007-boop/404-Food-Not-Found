@@ -59,11 +59,17 @@ public class RestaurantManager implements SmartInitializingSingleton {
         }
     }
 
+    private ModerationDesk desk;
+    /** Places an admin hid (closed for good, wrong place…) leave search and lists at once; Details still opens. */
+    @Autowired(required = false)
+    public void setDesk(ModerationDesk d) { this.desk = d; }
+
     public synchronized Restaurant[] getAll() {
         Restaurant[] result = new Restaurant[restaurantCount];
         int count = 0;
         for (int i = 0; i < restaurantCount; i++) {
-            if (isDiscoverable(restaurants[i])) result[count++] = restaurants[i];
+            if (isDiscoverable(restaurants[i]) && (desk == null || !desk.isHidden(restaurants[i].getId())))
+                result[count++] = restaurants[i];
         }
         return Arrays.copyOf(result, count);
     }

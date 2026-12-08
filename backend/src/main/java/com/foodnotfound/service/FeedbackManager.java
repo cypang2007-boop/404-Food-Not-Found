@@ -14,9 +14,12 @@ public class FeedbackManager {
  private static final String SEPARATOR = "|";
  private final Path dataFile = Paths.get("..", "data", "feedback.txt").normalize();
 
- // Each admin receives every notification; fixed list per team decision.
- private final String[] adminIds = {"admin1", "admin2", "admin3", "admin4"};
- private final int adminCount = 4;
+ // Each admin receives every notification; fixed list of student IDs (8-digit, same
+ // namespace as weibin's sign-in system) so reviews/feedback/carpool share one identity.
+ // Real team student IDs — ADMINS ONLY (3): 24223988, 26005359, 26005281.
+ // 25122177 is a normal user and must NOT appear here (privilege separation test).
+ private final String[] adminIds = {"24223988", "26005359", "26005281"};
+ private final int adminCount = 3;
 
  private final Feedback[] feedbacks = new Feedback[500];
  private int feedbackCount = 0;
@@ -94,8 +97,20 @@ public class FeedbackManager {
   return out.toArray(new Feedback[0]);
  }
 
+ private AdminAccess access;
+ /** The one admin list (AdminAccess); the fixed list below is only used when there is none (plain unit tests). */
+ @org.springframework.beans.factory.annotation.Autowired(required = false)
+ public void setAdminAccess(AdminAccess a) { this.access = a; }
+
+ /** One report by its ID, or null. */
+ public Feedback find(String feedbackId) {
+  for (int i = 0; i < feedbackCount; i++) if (feedbacks[i].getFeedbackId().equals(feedbackId)) return feedbacks[i];
+  return null;
+ }
+
  public boolean isAdmin(String id) {
   if (id == null) return false;
+  if (access != null) return access.isAdmin(id);
   for (int i = 0; i < adminCount; i++) if (adminIds[i].equals(id)) return true;
   return false;
  }

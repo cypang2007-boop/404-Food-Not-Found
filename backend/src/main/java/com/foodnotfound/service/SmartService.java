@@ -61,6 +61,8 @@ public class SmartService {
  }
  @Autowired(required=false) public void setChats(ChatManager c) { this.chats = c; }
  @Autowired(required=false) public void setWatches(RideWatches w) { this.watches = w; }
+ private ModerationDesk desk;
+ @Autowired(required=false) public void setDesk(ModerationDesk d) { this.desk = d; }
 
  /** Personalising is on unless the student switched it off in Settings (guests: off). */
  public boolean personalises(String studentId) {
@@ -195,7 +197,11 @@ public class SmartService {
   for(ActivityLog.Event e : ev)
    if(ActivityLog.VIEW.equals(e.kind()) && r.getId().equals(e.restaurantId()) && e.when()!=null && e.when().isAfter(weekAgo)) views++;
   if(views<2) return null;
+  for(ActivityLog.Event e : ev) // already planned this trip this week: done
+   if(ActivityLog.PLAN.equals(e.kind()) && r.getId().equals(e.restaurantId()) && e.when()!=null && e.when().isAfter(weekAgo)) return null;
   String area = areaOf(r);
+  for(CarpoolGroup g : carpools.getGroupsFor(me)) // already in a ride there: done
+   if(g.isActive() && (r.getId().equals(g.getRestaurantId()) || (area!=null && AreaDirectory.sameArea(g.getDestinationArea(), area)))) return null;
   int rides = area==null ? 0 : ridesSoon(area, me, r.getId()).length;
   String text = "You've looked at "+r.getName()+" "+(views==2 ? "twice" : views+" times")+" this week. Want to go?"
    + (rides>0 ? " "+rides+(rides==1 ? " ride goes" : " rides go")+" to "+area+" in the next 6 hours." : "");
@@ -270,6 +276,9 @@ public class SmartService {
   if(usual.length==0) return null;
   String key = "usual:"+usual[0].toLowerCase();
   if(hidden(ev, key)) return null;
+  LocalDateTime recent = TimeUtil.now().minusHours(3);
+  for(ActivityLog.Event e : ev) // just searched it: done
+   if(ActivityLog.SEARCH.equals(e.kind()) && e.detail()!=null && usual[0].equalsIgnoreCase(e.detail().trim()) && e.when()!=null && e.when().isAfter(recent)) return null;
   String meal = mealTitle(TimeUtil.now());
   if(meal.equals("For you")) return null; // only around meal times
   String word = meal.replace("For your ", "").replace("For ", "");
@@ -318,6 +327,8 @@ public class SmartService {
   if(me==null) return new InboxItem[0];
   InboxItem[] out = new InboxItem[40]; int n = 0;
   LocalDateTime now = TimeUtil.now();
+  if(desk!=null) for(ModerationDesk.Notice x : desk.noticesFor(me)) // notes from the team admins
+   if(n<out.length) out[n++] = new InboxItem("notice:"+x.id(), "notice", x.text(), x.at(), null);
   for(CarpoolGroup g : carpools.getGroupsFor(me)) {
    if(!g.isActive()) continue;
    LocalDateTime d = TimeUtil.parseOrNull(g.getDepartureDateTime());
@@ -443,6 +454,12 @@ public class SmartService {
   String a = narrowArea(AreaDirectory.findInText(r.getName()));
   if(a==null) a = narrowArea(AreaDirectory.findInText(r.getAddress()));
   return a;
+ }
+
+ /** How many rides go to this restaurant's area in the next SOON_MINUTES (0 when its area is unknown). */
+ public int ridesSoonCount(String me, Restaurant r) {
+  String area = areaOf(r);
+  return area==null ? 0 : ridesSoon(area, me, r.getId()).length;
  }
 
  /** Rides going to the area in the next SOON_MINUTES, excluding the student's own. */

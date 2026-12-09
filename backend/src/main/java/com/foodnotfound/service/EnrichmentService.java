@@ -1,11 +1,13 @@
 package com.foodnotfound.service;
 
 import java.time.LocalDate;
+import java.util.Arrays;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.foodnotfound.io.EnrichmentFileManager;
+import com.foodnotfound.io.EnrichmentFileManager.OutletLink;
 import com.foodnotfound.model.EnrichmentSummary;
 import com.foodnotfound.model.HalalEvidence;
 import com.foodnotfound.model.MenuAsset;
@@ -75,8 +77,19 @@ public class EnrichmentService {
         out.setMenu(menuFor(restaurantId));
         out.setStorefront(storefrontFor(restaurantId));
         out.setContacts(contactsFor(restaurantId));
+        out.setSocialPages(linksFor(restaurantId, data.socialPages));
+        out.setDeliveryListings(linksFor(restaurantId, data.deliveryListings));
         out.setPrice(priceFor(restaurantId));
         return out;
+    }
+
+    private static EnrichmentSummary.LinkBlock[] linksFor(String restaurantId, OutletLink[] rows) {
+        EnrichmentSummary.LinkBlock[] matches = new EnrichmentSummary.LinkBlock[rows.length];
+        int count = 0;
+        for (OutletLink row : rows) {
+            if (restaurantId.equals(row.restaurantId())) matches[count++] = row.link();
+        }
+        return Arrays.copyOf(matches, count);
     }
 
     /** Halal block: resolve the outlet's evidence rows into one status. */

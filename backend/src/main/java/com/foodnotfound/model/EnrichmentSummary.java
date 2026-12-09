@@ -68,6 +68,11 @@ public class EnrichmentSummary {
     private StorefrontBlock storefront = null;   // null = no photo
     private ContactBlock[] contacts = new ContactBlock[0];
     private PriceBlock price = new PriceBlock();
+    private LinkBlock[] socialPages = new LinkBlock[0];
+    private LinkBlock[] deliveryListings = new LinkBlock[0];
+
+    /** An outbound link and its display platform. */
+    public record LinkBlock(String url, String platform) {}
 
     /** Storefront sub-block. */
     public static class StorefrontBlock {
@@ -90,6 +95,10 @@ public class EnrichmentSummary {
     public void setStorefront(StorefrontBlock v) { this.storefront = v; }
     public ContactBlock[] getContacts() { return contacts; }
     public void setContacts(ContactBlock[] v) { this.contacts = v == null ? new ContactBlock[0] : v; }
+    public LinkBlock[] getSocialPages() { return socialPages; }
+    public void setSocialPages(LinkBlock[] v) { socialPages = v; }
+    public LinkBlock[] getDeliveryListings() { return deliveryListings; }
+    public void setDeliveryListings(LinkBlock[] v) { deliveryListings = v; }
     public PriceBlock getPrice() { return price; }
     public void setPrice(PriceBlock v) { this.price = v; }
 }

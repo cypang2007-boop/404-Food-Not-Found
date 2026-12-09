@@ -46,6 +46,48 @@ class EnrichmentLoaderTest {
         write("menus.txt", schemaMenus(), headerMenus());
     }
 
+    @Test
+    void loadsOutboundLinksAndDeduplicatesOnlyWithinAnOutlet() throws IOException {
+        String header = "restaurantId|url|linkCategory|source|checkedAt|branchEvidence|approvalStatement";
+        String social = "|OFFICIAL_SOCIAL_PAGE|source|UNKNOWN|match|approval";
+        String delivery = "|DELIVERY_REFERENCE_ONLY|source|UNKNOWN|match|approval";
+        String facebook = "https://web.facebook.com/outlet";
+        write("social_pages.txt", "#schema=social_pages.v1|source=t", header,
+                "R00001|" + facebook + social, "R00001|" + facebook + social,
+                "R00002|" + facebook + social, "R00001|http://Instagram.com/outlet" + social,
+                "R00001|https://www.tiktok.com/@outlet" + social,
+                "R00001|https://facebook.com.example.org/outlet" + social,
+                "bad field count", "R00001|javascript:alert(1)" + social,
+                "R00001|https:/no-host" + social, "R00001|https://grab.com/order" + delivery,
+                "R99999|https://www.facebook.com/unknown" + social);
+        write("delivery_references.txt", "#schema=delivery_references.v1|source=t", header,
+                "R00001|https://www.foodpanda.my/restaurant/item?opening_type=pickup" + delivery,
+                "R00001|https://food.grab.com/my/en/restaurant/item" + delivery,
+                "R00001|https://other.example.org/order" + delivery,
+                "R00001|ftp://www.foodpanda.my/restaurant/item" + delivery);
+        var loaded = loadAll();
+        assertEquals(5, loaded.stats.socialRowsLoaded);
+        assertEquals(5, loaded.stats.socialRowsRejected);
+        assertEquals(3, loaded.stats.deliveryRowsLoaded);
+        assertEquals(1, loaded.stats.deliveryRowsRejected);
+        assertEquals(1, loaded.stats.totalOrphans);
+        assertEquals("R00002", loaded.socialPages[1].restaurantId());
+        assertEquals(facebook, loaded.socialPages[0].link().url());
+        assertArrayEquals(new String[]{"FACEBOOK", "FACEBOOK", "INSTAGRAM", "TIKTOK", "OTHER"},
+                java.util.Arrays.stream(loaded.socialPages).map(row -> row.link().platform()).toArray(String[]::new));
+        assertArrayEquals(new String[]{"FOODPANDA", "GRAB", "OTHER"},
+                java.util.Arrays.stream(loaded.deliveryListings).map(row -> row.link().platform()).toArray(String[]::new));
+    }
+
+    @Test
+    void missingOutboundLinkFilesLoadAsEmpty() {
+        var loaded = loadAll();
+        assertEquals(0, loaded.socialPages.length);
+        assertEquals(0, loaded.deliveryListings.length);
+        assertEquals(0, loaded.stats.socialRowsRejected);
+        assertEquals(0, loaded.stats.deliveryRowsRejected);
+    }
+
     // ---- helpers: write a file with schema + header + rows ----
 
     private void write(String name, String schema, String header, String... rows)
@@ -295,8 +337,8 @@ class EnrichmentLoaderTest {
         EnrichmentFileManager.EnrichmentData d = loadAll();
         assertArrayEquals(new int[]{1,1,1,1,1,1,1}, new int[]{d.itemCount,d.profileCount,d.halalCount,
                 d.menuAssetCount,d.photoCount,d.contactCount,d.rangeCount});
-        assertArrayEquals(new int[]{1,1,1,1,1,1,1}, d.stats.rejectedFieldCount);
-        assertArrayEquals(new int[]{1,1,1,1,1,1,1}, d.stats.orphansByFile);
+        assertArrayEquals(new int[]{1,1,1,1,1,1,1,0,0}, d.stats.rejectedFieldCount);
+        assertArrayEquals(new int[]{1,1,1,1,1,1,1,0,0}, d.stats.orphansByFile);
         assertEquals(7, d.stats.orphanCount);
     }
 

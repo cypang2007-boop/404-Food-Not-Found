@@ -560,6 +560,19 @@ function addCatalogFacts(rid, r, info, contact) {
   // the list row's website is already shown in More info; add the catalog's only when the row has none
   const site = !safeUrl(r.website) ? safeUrl(d.website) : null;
   if (site) link(info, "Website", site);
+  for (const page of enr.socialPages || []) {
+   const url = safeUrl(page.url);
+   if (!url) continue;
+   const labels = { FACEBOOK: "Facebook page", INSTAGRAM: "Instagram", TIKTOK: "TikTok" };
+   link(info, labels[page.platform] || "Social page", url);
+  }
+  for (const listing of enr.deliveryListings || []) {
+   const url = safeUrl(listing.url);
+   if (!url) continue;
+   const labels = { FOODPANDA: "Order on foodpanda", GRAB: "Order on Grab" };
+   link(info, labels[listing.platform] || "Order delivery", url);
+   info.append(el("small", "muted", "Delivery prices may differ from dine-in"));
+  }
   const seen = new Set(r.phone ? [digits(r.phone)] : []);
   (enr.contacts || d.contacts || []).filter(x => x && x.type === "PHONE" && x.value).forEach(x => {
    const phone = String(x.value).trim();

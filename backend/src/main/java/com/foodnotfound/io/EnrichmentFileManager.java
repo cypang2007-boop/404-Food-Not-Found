@@ -4,6 +4,12 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.Arrays;
+import java.util.Locale;
+
+import com.foodnotfound.model.EnrichmentSummary.LinkBlock;
 
 import com.foodnotfound.exception.DatasetException;
 import com.foodnotfound.model.HalalEvidence;
@@ -15,7 +21,7 @@ import com.foodnotfound.model.StorefrontPhoto;
 import com.foodnotfound.util.TxtCodec;
 
 /**
- * Loads and validates the seven enrichment files (plan §7 / §14.3), all keyed
+ * Loads and validates the enrichment files (plan §7 / §14.3), all keyed
  * by the permanent restaurantId. Enrichment files are NEVER written by any
  * exporter (re-export safety); this class is read-only.
  *
@@ -25,6 +31,9 @@ import com.foodnotfound.util.TxtCodec;
  * Every rejection is counted; up to 20 orphans are listed in the load report.
  */
 public class EnrichmentFileManager {
+
+    private static final int SOCIAL_FILE = 7;
+    private static final int DELIVERY_FILE = 8;
 
     /** Per-file load statistics (visible to /api/dataset/info coverage). */
     public static class EnrichmentStats {
@@ -42,6 +51,10 @@ public class EnrichmentFileManager {
         public int contactsRejected;
         public int menuRangesLoaded;
         public int menuRangesRejected;
+        public int socialRowsLoaded;
+        public int socialRowsRejected;
+        public int deliveryRowsLoaded;
+        public int deliveryRowsRejected;
         public int totalOrphans;
         public int priceConflicts;
         public String[] orphanIds = new String[20];
@@ -50,11 +63,12 @@ public class EnrichmentFileManager {
         public int conflictCount;
         public int duplicateVariants;
         public int unpriced;
-        public final boolean[] invalidHeader = new boolean[7];
         public String[] halalReviewNotes = new String[0];
-        /** File order follows the seven names below. */
+        /** File order matches the loader headers. */
         public final String[] files = {"price_items", "price_profile", "dietary_evidence",
-                "menu_assets", "storefront_photos", "restaurant_contacts", "menus"};
+                "menu_assets", "storefront_photos", "restaurant_contacts", "menus",
+                "social_pages", "delivery_references"};
+        public final boolean[] invalidHeader = new boolean[files.length];
         public final int[] rejectedFieldCount = new int[files.length];
         public final int[] orphansByFile = new int[files.length];
         public final int[] conflictsByFile = new int[files.length];
@@ -101,6 +115,9 @@ public class EnrichmentFileManager {
         public String checkedBy;
     }
 
+    /** One validated outbound link keyed by the outlet's permanent ID. */
+    public record OutletLink(String restaurantId, LinkBlock link) {}
+
     /** Container for everything loaded in one pass. */
     public static class EnrichmentData {
         public MenuItem[] items = new MenuItem[0];
@@ -117,11 +134,13 @@ public class EnrichmentFileManager {
         public int contactCount;
         public MenuRange[] ranges = new MenuRange[0];
         public int rangeCount;
+        public OutletLink[] socialPages = new OutletLink[0];
+        public OutletLink[] deliveryListings = new OutletLink[0];
         public EnrichmentStats stats = new EnrichmentStats();
     }
 
     /**
-     * Load all seven enrichment files from the data dir (missing file = empty,
+     * Load all enrichment files from the data dir (missing file = empty,
      * not an error: enrichment is optional per file).
      * Precondition: knownIds are the restaurantIds of the loaded restaurants
      * (for orphan detection); mediaDir for path checks.
@@ -144,6 +163,12 @@ public class EnrichmentFileManager {
         data.photoCount = data.photos.length;
         data.contacts = loadContacts(dataDir, knownIds, knownCount, data.stats);
         data.contactCount = data.contacts.length;
+        data.socialPages = loadLinks(dataDir, SOCIAL_FILE, "OFFICIAL_SOCIAL_PAGE", knownIds, knownCount, data.stats);
+        data.deliveryListings = loadLinks(dataDir, DELIVERY_FILE, "DELIVERY_REFERENCE_ONLY", knownIds, knownCount, data.stats);
+        data.stats.socialRowsLoaded = data.socialPages.length;
+        data.stats.deliveryRowsLoaded = data.deliveryListings.length;
+        data.stats.socialRowsRejected = data.stats.rejectedFieldCount[SOCIAL_FILE] + data.stats.orphansByFile[SOCIAL_FILE];
+        data.stats.deliveryRowsRejected = data.stats.rejectedFieldCount[DELIVERY_FILE] + data.stats.orphansByFile[DELIVERY_FILE];
         // Cross-file conflicts: an item priced outside its outlet's range.
         checkItemRangeConflicts(data);
         collectHalalReviews(data, knownIds, knownCount);
@@ -184,6 +209,9 @@ public class EnrichmentFileManager {
         return false;
     }
 
+    private static final String LINK_HEADER =
+            "restaurantId|url|linkCategory|source|checkedAt|branchEvidence|approvalStatement";
+
     private static final String[] HEADERS = {
         "itemId|restaurantId|dishId|dishName|dishType|mealType|variantLabel|portionClass|portionEvidence|servesPeople|priceSen|isPromo|promoUntil|scope|scopeNote|sourceType|sourceRef|menuAssetId|checkedAt|checkedBy",
         "restaurantId|priceCompleteness|serviceChargeMode|serviceChargePct|taxMode|taxPct|sourceRef|checkedAt|checkedBy|note",
@@ -191,7 +219,8 @@ public class EnrichmentFileManager {
         "assetId|restaurantId|menuVersion|pageIndex|pageTotal|assetType|path|sourceType|sourceUrl|permission|displayMode|completeness|branchScope|checkedAt|checkedBy|note",
         "photoId|restaurantId|path|photographer|permission|captureDate|branchVerified|privacyChecked|checkedBy|note",
         "contactId|restaurantId|contactType|valueRaw|valueNormalized|scope|sourceType|sourceRef|checkedAt|checkedBy",
-        "restaurantId|priceBasis|minRM|maxRM|minItemName|maxItemName|rangeScope|sourceType|sourceRef|checkedAt|checkedBy"
+        "restaurantId|priceBasis|minRM|maxRM|minItemName|maxItemName|rangeScope|sourceType|sourceRef|checkedAt|checkedBy",
+        LINK_HEADER, LINK_HEADER
     };
 
     /** Open a UTF-8 file positioned after its verified schema and column names. */
@@ -215,6 +244,82 @@ public class EnrichmentFileManager {
             reader.close();
             throw error;
         }
+    }
+
+    /**
+     * Precondition: index selects an outbound link file and knownIds contains the loaded outlets.
+     * Postcondition: returned rows are valid and unique by outlet and URL, in file order.
+     */
+    private OutletLink[] loadLinks(String dir, int index, String category, String[] knownIds, int knownCount,
+                                    EnrichmentStats stats) {
+        OutletLink[] links = new OutletLink[64];
+        int count = 0;
+        try (BufferedReader reader = open(dir, index, stats)) {
+            if (reader == null) return new OutletLink[0];
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank()) continue;
+                String[] fields = line.split("\\|", -1);
+                if (fields.length != 7 || !category.equals(fields[2]) || fields[0].isBlank()) {
+                    stats.rejectedFieldCount[index]++;
+                    continue;
+                }
+                String id = TxtCodec.unescape(fields[0]);
+                String url = TxtCodec.unescape(fields[1]).strip();
+                String host = webHost(url);
+                if (host.isEmpty()) {
+                    stats.rejectedFieldCount[index]++;
+                    continue;
+                }
+                if (!isKnown(knownIds, knownCount, id)) {
+                    stats.orphansByFile[index]++;
+                    stats.addOrphan(id);
+                    continue;
+                }
+                if (containsLink(links, count, id, url)) continue;
+                if (count == links.length) links = Arrays.copyOf(links, count * 2);
+                links[count++] = new OutletLink(id, new LinkBlock(url, platform(host, index)));
+            }
+        } catch (IOException error) {
+            throw new DatasetException("Cannot read " + stats.files[index] + ".txt", error);
+        }
+        return Arrays.copyOf(links, count);
+    }
+
+    private static boolean containsLink(OutletLink[] links, int count, String id, String url) {
+        for (int i = 0; i < count; i++) {
+            if (id.equals(links[i].restaurantId()) && url.equals(links[i].link().url())) return true;
+        }
+        return false;
+    }
+
+    private static String webHost(String url) {
+        try {
+            URI uri = new URI(url);
+            if (uri.getHost() != null && uri.getRawUserInfo() == null
+                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+                return uri.getHost().toLowerCase(Locale.ROOT).replaceFirst("\\.$", "");
+            }
+        } catch (URISyntaxException invalid) {
+            return "";
+        }
+        return "";
+    }
+
+    private static String platform(String host, int index) {
+        if (index == SOCIAL_FILE) {
+            if (onDomain(host, "facebook.com") || onDomain(host, "fb.com") || onDomain(host, "fb.me")) return "FACEBOOK";
+            if (onDomain(host, "instagram.com")) return "INSTAGRAM";
+            if (onDomain(host, "tiktok.com")) return "TIKTOK";
+        } else {
+            if (onDomain(host, "foodpanda.my") || onDomain(host, "foodpanda.com")) return "FOODPANDA";
+            if (onDomain(host, "grab.com")) return "GRAB";
+        }
+        return "OTHER";
+    }
+
+    private static boolean onDomain(String host, String domain) {
+        return host.equals(domain) || host.endsWith("." + domain);
     }
 
     // ---------- price_items.txt (20 columns) ----------

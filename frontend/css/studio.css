@@ -473,7 +473,9 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
  .craving-form{flex-wrap:wrap;border-radius:14px}
  #craving-input{flex:1 1 100%}
  .craving-form .button{flex:1}
- .craving-chips{flex-wrap:nowrap;overflow-x:auto;margin-inline:calc(-1 * var(--s4));padding:2px var(--s4) 6px;scrollbar-width:none}
+ /* the hero lays its rows out with justify-items:start, which let this row grow as wide as all its chips (so the page clipped it
+    instead of it scrolling): stretch it to the screen and let it scroll sideways */
+ .craving-chips{flex-wrap:nowrap;overflow-x:auto;justify-self:stretch;min-width:0;max-width:calc(100% + 2 * var(--s4));margin-inline:calc(-1 * var(--s4));padding:2px var(--s4) 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}
  .craving-chips .chip{flex:none}
  .search-form{padding:var(--s4)}
  .restaurant-card .card-actions{padding-left:0;border-left:0;padding-top:10px;border-top:1px solid var(--hairline)}
@@ -1595,6 +1597,11 @@ dialog.sheet.admin-sheet{width:min(720px,calc(100vw - 24px));max-height:88dvh;pa
 .way-it-live-line.is-live{color:var(--ok)}
 .way-it-live-line.is-warn,.way-it-live-warn{color:var(--warn)}
 .way-it-live-warn{font-size:var(--t-xs)}
+.way-it-how{margin-top:4px;font-size:var(--t-xs);color:var(--ink-2)}
+.way-it-how summary{cursor:pointer;font-weight:700;color:var(--ink);min-height:28px;display:flex;align-items:center}
+.way-it-how ol{margin:2px 0 4px;padding-left:18px;display:grid;gap:4px;line-height:1.45}
+.way-it-copy{justify-self:start;margin-top:8px}
+.trip-how{margin:6px 0 2px;padding-left:18px;display:grid;gap:4px;font-size:13px;line-height:1.45;color:var(--ink-2)}
 /* Start / Save, between the route list and its steps */
 .trip-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:12px 0 4px;padding:12px;border-radius:var(--r-card);background:var(--soft);border:1px dashed var(--line-strong)}
 .trip-bar .button{display:inline-flex;align-items:center;gap:8px}
@@ -1704,6 +1711,7 @@ body.trip-open{overflow:hidden}
 .trip-mini[hidden]{display:none}
 .trip-mini strong{white-space:nowrap}
 .trip-mini span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+.trip-mini .trip-mini-open{flex:none} .trip-mini strong{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .trip-mini .trip-mini-open{opacity:1;font-weight:700;padding:2px 10px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--paper) 18%,transparent)}
 @media (max-width:700px){
  .trip-mini{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
@@ -1980,3 +1988,89 @@ body:has(#trip-mini:not([hidden])) .app-main{padding-bottom:calc(var(--s6,48px) 
 .trip-when-select{min-height:36px;padding:4px 30px 4px 12px;border-radius:var(--r-pill);font-size:var(--t-sm);font-weight:650}
 /* while the first GPS reading comes in: a quiet line, no button */
 .nav-locate.is-finding p{color:var(--muted);font-size:12.5px}
+
+/* ================= phones: the answer first =================
+   On a small screen people come for the restaurants, the rides, the route. Titles, intros and long forms shrink or
+   fold so that answer is on the first screen; every setting stays one tap away (js/phone.js folds the filters). */
+.phone-fold{display:none}
+/* the page address ends in #food, #rides…: the browser scrolls to that section on load, cutting the title off; this keeps the top */
+[data-view-panel]{scroll-margin-top:100vh}
+/* the starters' arrow shares ::after with the bigger-tap-area rule (absolute): keep it in the row, at the end */
+.a-starters .chip::after{position:static;inset:auto;margin-left:auto;align-self:center}
+@media(max-width:650px){
+ /* phone apps have no header bar, so the page title is the big bold anchor.
+    Same serif as desktop; it has one weight only, so a thin stroke of its own colour makes it bold */
+ .view-head h1,.craving-hero h1{font-size:2.9rem;line-height:.95;letter-spacing:-.01em;
+   -webkit-text-stroke:1.1px currentColor;paint-order:stroke fill}
+ .view-head{margin-bottom:10px}
+ .view-head p{font-size:13px;line-height:1.4;margin-top:4px}
+ /* Food: a short chalkboard: title, search box, quick chips */
+ .craving-hero{gap:10px;padding:14px 14px 10px}
+ .craving-sub{display:none}
+ /* the cup sits in the title row, above the search box (the box would hide it) */
+ .craving-hero::before{width:36px;height:36px;top:20px;right:16px}
+ /* small steam above the bowl */
+ .craving-hero::after{display:block;width:20px;height:22px;top:2px;bottom:auto;right:24px}
+ .craving-form{padding:6px;gap:6px}
+ .craving-form .button{min-height:40px}
+ #food-head h2{font-size:15px} #food-scope-note{display:none}
+ .food-search-type{display:flex;align-items:center;gap:8px;font-size:13px}
+ .food-search-type select{min-height:38px;width:auto}
+ /* the filter forms fold behind one button */
+ .phone-fold{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;margin:2px 0 10px;border:1.5px solid var(--line-strong);
+  border-radius:999px;background:var(--surface);color:var(--ink);font:700 14px/1 var(--font-ui);cursor:pointer}
+ .phone-fold::before{content:"";width:16px;height:16px;background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M7 12h10M10 18h4'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M4 6h16M7 12h10M10 18h4'/%3E%3C/svg%3E") center/contain no-repeat}
+ .phone-fold b{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--ink);color:var(--surface);font-size:12px;display:inline-grid;place-items:center}
+ .phone-fold.is-on{border-color:var(--ink)}
+ .search-form.is-foldable:not(.is-open){display:none}
+ .search-form,.plan-form{padding:14px;gap:10px}
+ /* restaurant cards: smaller price, the contact line on its own row, links never split */
+ .restaurant-fact.fact-price dd{font-size:1.25rem}
+ .restaurant-fact.fact-contact,.restaurant-fact.fact-menu,.restaurant-fact.fact-hours{grid-column:1/-1}
+ .restaurant-fact dd a{white-space:nowrap}
+ .restaurant-card .card-actions{gap:6px}
+ .restaurant-card .card-actions .button{flex:1 1 auto;justify-content:center;min-height:40px;padding:0 10px;font-size:13px}
+ /* the Assistant's starters: full width, the arrow at the end and never on the words */
+ .a-starters .chip{width:100%;min-width:0;font-size:1.05rem;text-align:left}
+ .a-starters .chip::after{margin-left:auto}
+ .a-empty h3{font-size:1.5rem}
+ .a-empty{margin:0}  /* the starters right under the header, not floating mid-screen */
+ /* the restaurant panel: its title stays above the map's buttons while you scroll */
+ .rs-head{z-index:700}
+ /* the minimised trip: Open always fits; a long restaurant name shortens before the next bus time does */
+ .trip-mini{gap:8px;padding:9px 12px;width:calc(100vw - 24px)}
+ .trip-mini strong{max-width:42%}
+ .trip-mini>span:not(.trip-mini-open){flex:1;min-width:0}
+ /* full-screen Plan map: the plan covers the whole screen, its "Map" button sits in its own corner, not on the map's buttons */
+ .way-map-wrap.is-full{--side-w:100vw}
+ .way-map-wrap.is-full:not(.side-closed) .way-side-toggle{left:auto;right:12px;top:12px}
+ .way-side-head{padding-right:96px}
+}
+.way-side-toggle[aria-expanded="true"] .way-side-map{display:none}
+@media(max-width:650px){.way-side-toggle[aria-expanded="true"] .way-side-map{display:inline}}
+
+/* ================= the driver's view (Drive, motorbike, Bike): the map turns with you and tilts back ================= */
+.trip-map.is-drive{transform-origin:50% 50%;transition:transform .6s linear;will-change:transform}
+.trip-map.is-drive .me-arrow{transition-duration:.6s} /* the arrow and the map turn together: it keeps pointing up */
+.trip-map.is-drive .leaflet-control-attribution{display:none} /* turned away with the map: shown upright below instead */
+.trip-sheet.is-drive{background:linear-gradient(#cfd9e2,#e9edf0 40%)} /* past the map's far edge: a soft sky */
+.nav-credit{display:none}
+.trip-sheet.is-drive .nav-credit{display:block;position:absolute;z-index:1000;top:4px;right:8px;margin:0;padding:1px 6px;border-radius:4px;
+ background:rgba(255,255,255,.82);font-size:10.5px;color:#333}
+.nav-credit a{color:inherit}
+@media (prefers-reduced-motion:reduce){.trip-map.is-drive,.trip-map.is-drive .me-arrow{transition:none}}
+
+/* ================= the page's own width (js/phone.js sets these) =================
+   A wide screen with the sidebar and a wide Assistant can leave the page as narrow as a tablet: stack like one. */
+body.main-narrow .plan-layout,body.main-narrow .tastes-layout,body.main-narrow .rides-layout{grid-template-columns:minmax(0,1fr)}
+body.main-narrow .taste-profile{position:static;order:-1}
+body.main-narrow .search-form.ride-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.main-narrow .view-head h1{font-size:clamp(2.2rem,5vw,3.2rem)}
+body.main-tight .search-form.ride-filters{grid-template-columns:minmax(0,1fr)}
+body.main-tight .plan-form .grid3{grid-template-columns:1fr 1fr}
+/* who wrote an Assistant reply */
+.a-by{font-size:11px;font-weight:650;color:var(--muted);letter-spacing:.01em}
+.a-by.is-ai{color:var(--bronze-700,#8a5a2b)}
+.a-by.is-ai::before{content:"✦ "}

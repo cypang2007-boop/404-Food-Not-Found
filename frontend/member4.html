@@ -2,6 +2,14 @@
 <html lang="en">
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+ <link rel="manifest" href="manifest.json">
+ <meta name="theme-color" content="#1A1816">
+ <meta name="mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-capable" content="yes">
+ <meta name="apple-mobile-web-app-title" content="Food Not Found">
+ <meta name="apple-mobile-web-app-status-bar-style" content="default">
+ <link rel="icon" type="image/png" sizes="192x192" href="img/app/icon-192.png">
+ <link rel="apple-touch-icon" href="img/app/icon-192.png">
  <title>404 Food Not Found</title>
  <meta name="description" content="Food and shared rides for Universiti Malaya students.">
  <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10,7 +18,7 @@
  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4">
  <link rel="stylesheet" href="css/styles.css?v=20261203-25">
  <link rel="stylesheet" href="css/member1-theme.css?v=20261208-1">
- <link rel="stylesheet" href="css/studio.css?v=20261209-1">
+ <link rel="stylesheet" href="css/studio.css?v=20261209-12">
  <script>
   /* theme before first paint (no light flash when dark is saved) */
   (function(){ try { var t = localStorage.getItem("fnf_theme"); if (t === "dark" || t === '"dark"') document.documentElement.dataset.theme = "dark"; } catch (e) {} })();
@@ -801,25 +809,26 @@
   <option value="Fast food"></option>
  </datalist>
 
- <script src="js/config.js" defer></script>
+ <script src="js/config.js?v=20261209-1" defer></script>
  <script src="js/core.js?v=20261207-2" defer></script>
  <script src="js/shell.js?v=20261208-2" defer></script>
  <script src="js/auth.js?v=20261204-6" defer></script>
  <script src="js/carpool.js?v=20261207-1" defer></script>
  <script src="js/chat.js?v=20261206-2" defer></script>
  <script src="vendor/leaflet/leaflet.js?v=1.9.4" defer></script>
- <script src="js/travel.js?v=20261209-2" defer></script>
+ <script src="js/travel.js?v=20261209-4" defer></script>
  <script src="js/plan.js?v=20261207-1" defer></script>
- <script src="js/trip-live.js?v=20261208-25" defer></script>
+ <script src="js/trip-live.js?v=20261209-5" defer></script>
  <script src="js/prefs.js?v=20261204-1" defer></script>
- <script src="js/assistant.js?v=20261207-1" defer></script>
+ <script src="js/assistant.js?v=20261209-2" defer></script>
  <script src="js/social.js?v=20261208-6" defer></script>
  <script src="js/settings.js?v=20261208-2" defer></script>
  <script src="js/malls.js?v=20261208-2" defer></script>
- <script src="js/app.js?v=20261209-1" defer></script>
- <script src="js/smart.js?v=20261207-4" defer></script>
+ <script src="js/app.js?v=20261209-4" defer></script>
+ <script src="js/smart.js?v=20261209-1" defer></script>
  <script src="js/assistant-plus.js?v=20261207-1" defer></script>
  <script src="js/admin.js?v=20261208-1" defer></script>
- <script src="js/resume.js?v=20261209-1" defer></script>
+ <script src="js/resume.js?v=20261209-2" defer></script>
  <script src="js/studio-fx.js?v=20261203-1" defer></script>
+ <script src="js/phone.js?v=20261209-4" defer></script>
 </body></html>

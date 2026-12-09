@@ -17,6 +17,15 @@
     <targetPath>mall-data</targetPath>
     <includes><include>malls.json</include></includes>
    </resource>
+   <!-- the web pages, served by the backend itself (https://<app>/member4.html): one address when hosted -->
+   <resource>
+    <directory>../frontend</directory>
+    <targetPath>static</targetPath>
+    <excludes>
+     <exclude>js/maps.local.json</exclude>
+     <exclude>**/*.md</exclude>
+    </excludes>
+   </resource>
   </resources>
   <plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
   <plugin><groupId>org.codehaus.mojo</groupId><artifactId>exec-maven-plugin</artifactId><version>3.5.0</version>

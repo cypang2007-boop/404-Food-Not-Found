@@ -46,7 +46,7 @@ public class SmalltalkSpecialist {
   String expr = Arithmetic.expressionIn(" "+ctx.text.toLowerCase(Locale.ROOT)+" ");
   if(expr!=null) {
    String a = Arithmetic.answer(expr);
-   if(a!=null) return Draft.text(a);
+   if(a!=null) { Draft d = Draft.text(a); d.javaOnly = true; return d; }
    return Draft.text("I can't work that one out (dividing by zero, maybe?). I'm best at food and ride-buddy questions.");
   }
   return Draft.text("That's outside what I can help with — I only answer from this app's own data, not general knowledge. I can:\n"+capabilities());
@@ -58,7 +58,9 @@ public class SmalltalkSpecialist {
   String again = pendingSlot==null ? "" : "time".equals(pendingSlot)
    ? "\n\nAnd for your trip — what time do you want to leave? (e.g. 7pm)"
    : "\n\nWhenever you're ready, carry on with your trip details.";
-  return Draft.text("It's "+now+" (Malaysia time)."+again);
+  Draft d = Draft.text("It's "+now+" (Malaysia time)."+again);
+  d.javaOnly = true;
+  return d;
  }
 
  /**

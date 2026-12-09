@@ -67,13 +67,32 @@ public class FoodSpecialist {
    d.suggestions = new String[]{"Carpool to "+(area!=null ? area : "SS2")+" tonight 8pm",
     ctx.signedIn() ? "What do you remember about me?" : "Plan my trip to Mid Valley Friday 7pm"};
   } else {
-   if(cuisine==null && budget==null && !spicy && dietary==null && taste==null && !wantNew && !ctx.session.askedFoodQuestion) {
+   if(cuisine==null && budget==null && area==null && !spicy && dietary==null && taste==null && !wantNew && !ctx.session.askedFoodQuestion) {
     ctx.session.askedFoodQuestion = true; // asked once per session, then we just rank (#77 no loops)
     ctx.session.pendingSlot = "cuisine"; // Suggestions offers "Japanese" / "Malay" / "Under RM15" chips
     return Draft.text("What are you in the mood for — a cuisine (Malay, Chinese, Indian, Japanese…) or a budget (e.g. under RM15)?");
    }
-   Recommender.Scored[] ranked = recommender.rank(all, new Recommender.Intent(cuisine,
-     budget!=null ? Double.valueOf(budget) : null, null, false, taste), signalsFor(all));
+   // the area and the budget the student asked for are hard limits: only places in that area, never one whose
+   // known price is above the budget (an unknown price stays, ranked lower and marked "menu price unknown")
+   Restaurant[] pool = all;
+   String areaNote = "";
+   if(area!=null) {
+    Restaurant[] near = inArea(all, area);
+    if(near.length>0) pool = near;
+    else areaNote = " None of our places is marked as in "+area+", so these are from all areas.";
+   }
+   if(budget!=null) pool = withinBudget(pool, budget);
+   if(pool.length==0) {
+    String text = "I couldn't find a place "+(understood.isEmpty() ? "for that" : "for "+understood)+" in our list."
+     + " Try a higher budget"+(area!=null ? " or a nearby area" : "")+".";
+    d = Draft.text(text).compose("RESULT: no restaurant in our list matches\nUNDERSTOOD: "+understood+"\n"+notesForAi,
+     "Say kindly that nothing in our list matches what they asked, and suggest one change (a higher budget or another area). Name no restaurant.");
+    d.maxWords = 50;
+    d.suggestions = new String[]{"Under RM25", "Somewhere near SS2"};
+    return d;
+   }
+   Recommender.Scored[] ranked = recommender.rank(pool, new Recommender.Intent(cuisine,
+     budget!=null ? Double.valueOf(budget) : null, null, false, taste), signalsFor(pool));
    if(wantNew) ranked = skipKnown(ranked, me);
    String caveats = caveats(recommender.tasteCaveats(taste, all), honesty);
    int n = Math.min(5, ranked.length);
@@ -93,7 +112,6 @@ public class FoodSpecialist {
     if(sc.misses.length>0) list.append(" (note: ").append(String.join("; ", sc.misses)).append(")");
     list.append('\n');
    }
-   String areaNote = area==null ? "" : " I can't filter by area yet, so these aren't sorted by distance from "+area+".";
    String head = wantNew ? "Somewhere new for you (not in your Saved or ride history)" : "Top picks from our list";
    String text = head+(understood.isEmpty() ? "" : " for "+understood)+":\n"+list+honesty+caveats+areaNote;
    d = Draft.text(text.trim()).compose("RANKED RESTAURANTS (Java-scored, best first):\n"+list+"UNDERSTOOD: "+understood+"\n"
@@ -111,6 +129,36 @@ public class FoodSpecialist {
   memory.offer(ctx, d);                         // "I'm vegetarian" → a "Remember this" button
   memory.offerCuisine(ctx, d, cuisine, taste);  // the same cuisine twice → ask once
   return d;
+ }
+
+ /** "SS 2", "ss2" and "SS2" are the same place. */
+ private static String squash(String s) { return s==null ? "" : s.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", ""); }
+
+ /** The places whose zone or address names the area (plain array, counted first). */
+ static Restaurant[] inArea(Restaurant[] all, String area) {
+  String a = squash(area);
+  if(a.length()<2) return all;
+  int n = 0;
+  for(Restaurant r : all) if(squash(r.getZoneName()).contains(a) || squash(r.getAddress()).contains(a)) n++;
+  Restaurant[] out = new Restaurant[n];
+  int k = 0;
+  for(Restaurant r : all) if(squash(r.getZoneName()).contains(a) || squash(r.getAddress()).contains(a)) out[k++] = r;
+  return out;
+ }
+
+ /** Drops places whose known price (the same price the Recommender scores) is above the budget; unknown prices stay. */
+ static Restaurant[] withinBudget(Restaurant[] all, int budget) {
+  int n = 0;
+  for(Restaurant r : all) if(knownPrice(r)<=0 || knownPrice(r)<=budget) n++;
+  Restaurant[] out = new Restaurant[n];
+  int k = 0;
+  for(Restaurant r : all) if(knownPrice(r)<=0 || knownPrice(r)<=budget) out[k++] = r;
+  return out;
+ }
+ private static double knownPrice(Restaurant r) {
+  if(r.getPriceLevel()>0) return r.getPriceLevel();
+  Double max = r.getMaxPriceRM();
+  return max!=null && max>0 ? max : 0;
  }
 
  /** "you saved it" / "you rode there on Fri 27 Nov" for one of the student's own places, else null. */

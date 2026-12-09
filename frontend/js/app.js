@@ -4,7 +4,9 @@
 let foodAutoLoaded = false;
 const FOOD_PAGE_SIZE = 24;
 
-window.addEventListener("load", () => {
+// Starts as soon as the page's code is ready (all deferred scripts ran), not after every image and font ("load"):
+// the restaurant list is the first thing people wait for.
+document.addEventListener("DOMContentLoaded", () => {
  const embedded = document.documentElement.dataset.embedded;
  if (embedded === "account" && !currentUser() && !authPanelOpen()) openAuthPanel();
  if (embedded === "assistant" && document.getElementById("assistant-toggle").getAttribute("aria-expanded") !== "true") document.getElementById("assistant-toggle").click();
@@ -340,6 +342,18 @@ function hoursFact(raw) {
  * Phone, menu, website and hours for a page of cards, in ONE request (Member 2's dataset and enrichment files).
  * Only facts we have are added; a card with none stays as it is. Optional: a failed call changes nothing.
  */
+/**
+ * A Malaysian number the way people write it: "+60377811743" -> "03-7781 1743", "+60123456789" -> "012-345 6789".
+ * Anything else is shown as it came. The tel: link always keeps the full number.
+ */
+function prettyPhone(raw) {
+ let d = String(raw || "").replace(/[^\d]/g, "");
+ if (d.startsWith("60")) d = "0" + d.slice(2);
+ if (/^03\d{8}$/.test(d)) return `03-${d.slice(2, 6)} ${d.slice(6)}`;
+ if (/^0[4-9]\d{7}$/.test(d)) return `${d.slice(0, 2)}-${d.slice(2, 5)} ${d.slice(5)}`;
+ if (/^01\d{8,9}$/.test(d)) return `${d.slice(0, 3)}-${d.slice(3, d.length - 4)} ${d.slice(-4)}`;
+ return String(raw);
+}
 async function fillCardFacts(cards) {
  const ids = cards.map(c => c.dataset.rid).filter(Boolean).slice(0, 60);
  if (!ids.length) return;
@@ -362,7 +376,7 @@ async function fillCardFacts(cards) {
   const site = safeUrl(f.website);
   const socials = (Array.isArray(f.social) ? f.social : []).map(safeUrl).filter(Boolean);
   const parts = [];
-  if (f.phone) parts.push(link(f.phone, "tel:" + String(f.phone).replace(/[^\d+]/g, "")));
+  if (f.phone) parts.push(link(prettyPhone(f.phone), "tel:" + String(f.phone).replace(/[^\d+]/g, "")));
   if (site) parts.push(link("Website", site, true));
   socials.forEach(u => {
    const a = link(/facebook\.com|fb\.com/i.test(u) ? "Facebook" : /instagram\.com/i.test(u) ? "Instagram" : "Social page", u, true);
@@ -565,7 +579,7 @@ function addCatalogFacts(rid, r, info, contact) {
    const phone = String(x.value).trim();
    if (seen.has(digits(phone))) return;
    seen.add(digits(phone));
-   const a = el("a", "link", phone);
+   const a = el("a", "link", prettyPhone(phone));
    a.href = "tel:" + phone.replace(/[^\d+]/g, "");
    contact.append(a);
   });
@@ -638,7 +652,7 @@ function openRestaurantDetails(r) {
  const ours = rsSection("Hours and contact", "rs-if-no-google");
  const hours = ourHours(r);
  if (hours) ours.append(el("p", null, hours));
- if (r.phone) { const a = el("a", "link", String(r.phone)); a.href = "tel:" + String(r.phone).replace(/[^\d+]/g, ""); ours.append(a); }
+ if (r.phone) { const a = el("a", "link", prettyPhone(r.phone)); a.href = "tel:" + String(r.phone).replace(/[^\d+]/g, ""); ours.append(a); }
  if (ours.childNodes.length <= 1) ours.style.display = "none";
  if (!isDemo && rid) addCatalogFacts(rid, r, ourData, ours);
 
@@ -705,6 +719,7 @@ function openRestaurantDetails(r) {
  sheet.replaceChildren(inner);
  if (!sheet.open) { if (typeof sheet.showModal === "function") sheet.showModal(); else sheet.setAttribute("open", ""); }
  sheet.scrollTop = 0;
+ sheet._r = r; // so a trip can put this panel back after it closes
  if (typeof rememberOpenRestaurant === "function") rememberOpenRestaurant(rid);
  if (typeof decorateDetails === "function") decorateDetails(r, sheet);
 }

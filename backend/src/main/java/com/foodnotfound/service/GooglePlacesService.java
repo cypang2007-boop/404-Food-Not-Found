@@ -29,8 +29,7 @@ public class GooglePlacesService {
  /** The same key from backend/config.txt, next to the other keys (Spring imports that file). */
  @org.springframework.beans.factory.annotation.Value("${GOOGLE_PLACES_API_KEY:}")
  private String springKey;
- // App-side daily quota caps (defence against runaway loops / leaked keys).
- private static final int PLACES_DAILY_LIMIT = 200;
+ // Calls per day are still counted; the daily stop is GoogleGuard's (GOOGLE_SEARCH_DAILY_LIMIT) and Google's quota.
  private int dailyCount = 0;
  private String dailyDate = "";
 
@@ -51,15 +50,11 @@ public class GooglePlacesService {
 
  public boolean isConfigured() { return configured; }
 
- /** True once per calendar day; resets the counter when the date rolls over. */
+ /** Always true now (no daily cap of ours here); starts a new count when the date rolls over. */
  private synchronized boolean quotaAvailable() {
   String today = java.time.LocalDate.now().toString();
   if (!today.equals(dailyDate)) { dailyDate = today; dailyCount = 0; }
-  if (dailyCount >= PLACES_DAILY_LIMIT) {
-   System.err.println("Google Places daily limit (" + PLACES_DAILY_LIMIT + ") reached; external reviews disabled until tomorrow.");
-   return false;
-  }
-  return true;
+  return true; // no daily cap here: GoogleGuard's settings and Google's own quota decide (owner decision, 9 Dec)
  }
 
  private synchronized void countCall() {

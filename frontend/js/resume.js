@@ -121,7 +121,7 @@ document.addEventListener("fnf:auth", () => {
  if (!currentUser()) Object.values(RESUME_KEYS).forEach(resumeClear);
 });
 
-window.addEventListener("load", async () => {
+document.addEventListener("DOMContentLoaded", async () => {
  resuming = true;
  try {
   await restorePlan();

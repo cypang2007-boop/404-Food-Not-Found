@@ -410,9 +410,10 @@ class AssistantOrchestratorTest {
   assertFalse(ai.lastSystem.contains("You may add"), "#67 the old 'general-knowledge asides' permission is gone");
   assertTrue(ai.lastSystem.contains("Do not add places, prices"));
   assertTrue(ai.lastPrompt.contains("VERIFIED DATA"));
-  // greetings and maths never cost an AI call (#65)
+  // a greeting is worded by the AI too; an exact answer (maths) never costs an AI call
   withAi.chat(ME, null, "hi");
+  assertEquals(2, ai.calls);
   withAi.chat(ME, null, "what is 2+2");
-  assertEquals(1, ai.calls);
+  assertEquals(2, ai.calls);
  }
 }

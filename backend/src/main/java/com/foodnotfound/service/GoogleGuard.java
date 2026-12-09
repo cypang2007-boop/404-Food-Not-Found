@@ -12,13 +12,13 @@ import java.time.LocalDate;
  * Protects the Google Maps Platform free amounts (about 10,000 Google cards a month). Every Google card the app hands
  * out and every Place ID search is counted per Malaysian day; the counts live in data/google_usage.txt so a restart
  * doesn't reset them. When a limit is reached the caller gets a "no", and the page falls back to the placeholder and
- * the "Open in Google Maps" link. Our limits sit below the daily quotas set in Google Cloud, so Google's own limit is
- * never the one that stops us.
+ * the "Open in Google Maps" link. A daily limit of 0 means no daily limit of ours: Google's own quota (set in Google
+ * Cloud) is then the only daily stop; the day's counts are still kept and printed.
  *
  * Settings (defaults in application.properties; config.txt can override them):
  *   GOOGLE_ENABLED             true / false: one line turns every Google call off
- *   GOOGLE_CARD_DAILY_LIMIT    Google cards (browser key) per day
- *   GOOGLE_SEARCH_DAILY_LIMIT  Place ID searches (server key) per day
+ *   GOOGLE_CARD_DAILY_LIMIT    Google cards (browser key) per day; 0 = no limit of ours
+ *   GOOGLE_SEARCH_DAILY_LIMIT  Place ID searches (server key) per day; 0 = no limit of ours
  *   GOOGLE_CARDS_PER_MINUTE    Google cards one visitor may open per minute
  *
  * Visitors are told apart by their network address, kept in memory for one minute only and never written down.
@@ -69,7 +69,7 @@ public class GoogleGuard {
  public synchronized Verdict tryCard(String visitorKey) {
   if (!enabled) return Verdict.OFF;
   rollDay();
-  if (cardsToday >= cardDailyLimit) return Verdict.DAILY_LIMIT;
+  if (cardDailyLimit > 0 && cardsToday >= cardDailyLimit) return Verdict.DAILY_LIMIT;
   int v = visitorSlot(visitorKey == null ? "?" : visitorKey);
   if (windowCount[v] >= cardsPerMinute) return Verdict.TOO_FAST;
   windowCount[v]++;
@@ -83,7 +83,7 @@ public class GoogleGuard {
  public synchronized Verdict trySearch() {
   if (!enabled) return Verdict.OFF;
   rollDay();
-  if (searchesToday >= searchDailyLimit) return Verdict.DAILY_LIMIT;
+  if (searchDailyLimit > 0 && searchesToday >= searchDailyLimit) return Verdict.DAILY_LIMIT;
   searchesToday++;
   save();
   report("Place ID searches", searchesToday, searchDailyLimit);
@@ -120,7 +120,7 @@ public class GoogleGuard {
 
  /** Prints the day's count every 25 and at the limit: no keys, no visitors. */
  private static void report(String what, int n, int limit) {
-  if (n % 25 == 0 || n == limit) System.out.println(what + " today: " + n + " / " + limit);
+  if (n % 25 == 0 || n == limit) System.out.println(what + " today: " + n + (limit > 0 ? " / " + limit : " (no daily limit of ours)"));
  }
 
  private void load() {

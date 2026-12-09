@@ -37,6 +37,14 @@ class GoogleProtectionTest {
   assertEquals(0, g.cardsToday());
  }
 
+ @Test void zeroMeansNoDailyLimitOfOursButStillCounts() {
+  GoogleGuard g = guard(true, 0, 0, 1000);
+  for (int i = 0; i < 400; i++) assertEquals(GoogleGuard.Verdict.OK, g.tryCard("v" + (i % 50)));
+  for (int i = 0; i < 300; i++) assertEquals(GoogleGuard.Verdict.OK, g.trySearch());
+  assertEquals(400, g.cardsToday());
+  assertEquals(300, g.searchesToday());
+ }
+
  @Test void theDailyLimitsStopAndResetTheNextDay() {
   GoogleGuard g = guard(true, 3, 2, 100);
   for (int i = 0; i < 3; i++) assertEquals(GoogleGuard.Verdict.OK, g.tryCard("v" + i));

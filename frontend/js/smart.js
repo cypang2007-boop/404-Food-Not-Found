@@ -181,7 +181,7 @@ function refreshFoodSmart() {
 }
 document.addEventListener("fnf:view", e => { if (e.detail && e.detail.view === "food") refreshFoodSmart(); });
 document.addEventListener("fnf:auth", () => { refreshFoodSmart(); refreshInbox(); });
-window.addEventListener("load", () => { if (typeof viewIsVisible === "function" && viewIsVisible("food")) refreshFoodSmart(); });
+document.addEventListener("DOMContentLoaded", () => { if (typeof viewIsVisible === "function" && viewIsVisible("food")) refreshFoodSmart(); });
 
 // ---------- Details: why this suits you, you may also like, the nudge ----------
 /** Called by openRestaurantDetails after the sheet is drawn. Records the look first, so "twice" counts this one. */

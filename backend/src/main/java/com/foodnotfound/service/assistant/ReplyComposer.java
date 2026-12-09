@@ -29,7 +29,18 @@ public class ReplyComposer {
 
  /** {text, "ai"|"java"}. */
  public String[] compose(TurnContext ctx, Draft d) {
-  if(d.data==null) return new String[]{d.fallback, "java"};
+  boolean reword = false;
+  if(d.data==null) {
+   if(d.fallback==null || d.fallback.isBlank() || d.javaOnly) return new String[]{d.fallback, "java"};
+   // the AI words every reply: a plain Java sentence (a question, a "no ride yet") is re-worded too, with that
+   // sentence as its only facts; Java still decided what it says
+   d.data = "THE REPLY TO RE-WORD:\n"+d.fallback;
+   d.instruction = "Re-word THE REPLY TO RE-WORD as a warm, natural reply to the student's latest message, the way a helpful friend "
+    + "would say it, and connect it to what the student just said. Keep every place, day, time, number and RM amount exactly, and keep "
+    + "any button name in quotes exactly as written. Add no new facts, places, prices or advice.";
+   d.maxWords = Math.max(30, Math.min(90, d.fallback.split("\\s+").length + 25));
+   reword = true;
+  }
   String language = language(ctx.text);
   if(d.javaWhenEnglish && language.equals("English")) return new String[]{d.fallback, "java"};
   if(ai==null) {
@@ -46,12 +57,28 @@ public class ReplyComposer {
   String reply = AIHelper.stripCodeFence(raw).trim();
   String why = gate(reply, d.data, d.mustMention, d.noPick);
   if(why==null) why = wrongLanguage(reply, language);
+  if(why==null && reword) why = keptEverything(d.fallback, reply);
   if(why!=null) { d.aiDiagnostic = "AI reply rejected by grounding or language checks"; lastRejection = why; log.info("AI reply rejected by the grounding gate ({}), Java reply used", why); return new String[]{d.fallback, "java"}; }
   lastRejection = null;
   return new String[]{reply, "ai"};
  }
 
  public String lastRejection() { return lastRejection; }
+
+ private static final Pattern NUMBER = Pattern.compile("\\d+(?:[.:]\\d+)?");
+ private static final Pattern QUOTED = Pattern.compile("[“\"]([^”\"]{2,60})[”\"]");
+
+ /**
+  * A re-worded reply must keep every number of the Java reply (times, counts, RM) and every quoted button name;
+  * null when it did, else the reason. Precondition: both non-null.
+  */
+ static String keptEverything(String java, String reply) {
+  Matcher m = NUMBER.matcher(java);
+  while(m.find()) if(!reply.contains(m.group())) return "re-word dropped "+m.group();
+  m = QUOTED.matcher(java);
+  while(m.find()) if(!reply.contains(m.group(1))) return "re-word dropped the button name "+m.group(1);
+  return null;
+ }
 
  private static final Pattern HTTP_STATUS = Pattern.compile("\\bHTTP\\s+(\\d{3})\\b", Pattern.CASE_INSENSITIVE);
 

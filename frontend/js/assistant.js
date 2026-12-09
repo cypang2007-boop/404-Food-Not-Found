@@ -91,6 +91,8 @@ function renderEntry(entry, isLast) {
  const undo = actions.find(a => a.type === "undo_pref");
  const meta = el("div", "a-meta");
  if (undo) meta.append(undoControl(entry, undo)); // before the hover-only time so it never floats
+ // who wrote it: ILMU AI wording our checked facts, or our own text when the AI was off or its wording failed the checks
+ if (entry.role === "ai" && typeof entry.by === "string") meta.append(el("span", "a-by" + (entry.by === "ai" ? " is-ai" : ""), entry.by === "ai" ? "ILMU AI · from our data" : "From our data"));
  if (entry.at) {
   const t = el("time", "a-time", shortTime(entry.at));
   t.dateTime = entry.at;
@@ -423,7 +425,7 @@ async function sendToAssistant(preset) {
     console.warn("[404 Food Not Found] AI fallback used:", r.aiDiagnostic);
    }
    if (typeof r.sessionId === "string") assistant.data.sessionId = r.sessionId;
-   addEntry({ role: "ai", text: r.reply || "(no reply)", actions: cleanActions(r.actions), suggestions: strList(r.suggestions), usedNotes: strList(r.usedNotes) });
+   addEntry({ role: "ai", by: r.aiComposed === true ? "ai" : "java", text: r.reply || "(no reply)", actions: cleanActions(r.actions), suggestions: strList(r.suggestions), usedNotes: strList(r.usedNotes) });
    if (cleanActions(r.actions).some(a => a.type === "undo_pref") && typeof refreshPrefs === "function") refreshPrefs();
    if ($("assistant-panel").hidden) setAssistantDot(true);
    renderHistorySidebar(); // new conversation or new title may have appeared
@@ -600,7 +602,9 @@ $("assistant-panel").addEventListener("keydown", e => { if (e.key === "Escape") 
 
  function limits() {
   const width = document.documentElement.clientWidth, standard = defaultWidth();
-  return { min: Math.min(320, standard), standard, max: Math.max(standard, Math.min(width * 0.7, 900)) };
+  // the page beside it keeps at least 640 px, so its forms and cards never squeeze into one word per line
+  const side = document.getElementById("sidebar"), sideW = side ? side.getBoundingClientRect().width : 0;
+  return { min: Math.min(320, standard), standard, max: Math.max(standard, Math.min(width * 0.7, 900, width - sideW - 640)) };
  }
 
  function currentWidth() {

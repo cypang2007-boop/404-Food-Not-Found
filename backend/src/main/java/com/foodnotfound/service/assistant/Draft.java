@@ -12,6 +12,7 @@ public class Draft {
  int maxWords = 120;
  String mustMention;       // e.g. the top match's destination area — the AI reply must keep it (never an ID)
  boolean noPick;           // #53 only "other times" groups: the AI may not call anything a pick/match
+ boolean javaOnly;         // an exact answer (a sum, the clock): never sent to the AI to re-word
  boolean javaWhenEnglish;  // #65 the Java text is already complete in English → skip the AI call (saves ~5–8 s)
  String suffix = "";       // Java text always appended after the reply (join rule, sign-in hint)
  String[] listed;          // #61 group IDs shown, in display order (null = keep the previous list)

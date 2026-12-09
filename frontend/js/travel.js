@@ -287,7 +287,7 @@ function openJourneySide(wrap) {
   toggle.setAttribute("aria-expanded", String(open));
   toggle.setAttribute("aria-label", open ? "Hide the journey plan" : "Show the journey plan");
   toggle.title = toggle.getAttribute("aria-label");
-  toggle.innerHTML = open ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>'
+  toggle.innerHTML = open ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg><span class="way-side-map">Map</span>'
    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span>Plan</span>'; // constant markup only
  };
  toggle.addEventListener("click", () => setOpen(wrap.classList.contains("side-closed")));
@@ -411,6 +411,56 @@ function optionChips(o) {
 /** 180 → "RM 1.80"; unknown (-1 or missing) → null. */
 function fareRm(sen) { return typeof sen === "number" && sen >= 0 ? `RM ${(sen / 100).toFixed(2)}` : null; }
 
+/**
+ * Plain steps for someone who has never taken this bus or train: where to stand, what to look for, how to pay,
+ * how to know where to get off. Only general Rapid KL practice; a price is named only when the fare file knows it.
+ * Precondition: l is a BUS or RAIL leg of legs (index i); fares may be null. Postcondition: 4 or 5 sentences.
+ */
+function rideHowTo(l, i, legs, fares) {
+ const f = fares && fares.perLeg ? fares.perLeg[i] : null;
+ const same = k => !!(fares && fares.sameTicketAsPrevious && fares.sameTicketAsPrevious[k]);
+ const q = s => `"${String(s || "the stop").replace(/\s*\(.*\)$/, "")}"`;
+ const n = `${l.stops} ${l.stops === 1 ? "stop" : "stops"} (about ${l.rideMin} min)`;
+ if (l.mode === "RAIL") {
+  const card = f && fareRm(f.cashlessSen), token = f && fareRm(f.cashSen);
+  return [
+   same(i) ? `Stay inside the station and follow the signs to the ${l.line} platform. Your ticket still works.`
+    : `Go into ${q(l.fromName)} station. At the gate, tap your Touch 'n Go card${card ? ` (${card})` : ""}, or buy a token at the machine: choose ${q(l.toName)}${token ? ` (${token})` : ""}.`,
+   `Go to the platform whose sign says towards ${q(l.towards || "your stop")}. Trains the other way go to the wrong place.`,
+   `Ride ${n}. Each station is announced and shown on the screen inside the train.`,
+   same(i + 1) ? `Get off at ${q(l.toName)} and stay inside the gates to change trains.`
+    : `Get off at ${q(l.toName)}. Tap the same card (or put the token in the slot) at the exit gate.`
+  ];
+ }
+ const pay = f && f.cashlessSen === 0 ? "This bus is free." : `Tap your Touch 'n Go card on the reader next to the driver${f && fareRm(f.cashlessSen) ? ` (${fareRm(f.cashlessSen)})` : ""}.`;
+ return [
+  `Wait at the bus stop ${q(l.fromName)} (the pin on the map), on the side of the road where buses go towards ${q(l.towards || "your stop")}.`,
+  `Read the number on the front of each bus. When ${l.line} comes, wave your hand so the driver stops.`,
+  `Get on at the front door. ${pay}`,
+  `Ride ${n}. During your trip this app counts the stops and tells you when yours is next.`,
+  `Press the STOP bell just before ${q(l.toName)}, then get off.`
+ ];
+}
+
+/**
+ * The whole way there as plain text, one numbered line per step, so it can be read aloud, sent to a friend or
+ * pasted into any assistant. Precondition: o is a route option, place the restaurant's name.
+ */
+function stepsText(o, place) {
+ const out = [`How to get to ${place}${o.arriveAround ? ` (arrive about ${o.arriveAround})` : ""}:`];
+ let k = 1;
+ o.legs.forEach((l, i) => {
+  if (l.mode === "WALK") out.push(`${k++}. Walk ${l.walkMeters} m (about ${walkMin(l)} min) from ${l.fromName} to ${i === o.legs.length - 1 ? place : l.toName}.`);
+  else {
+   out.push(`${k++}. Take ${l.mode === "RAIL" ? l.line : "bus " + l.line} towards ${l.towards || "?"}, from ${l.fromName} to ${l.toName}${l.departs ? `, leaving about ${l.departs}` : l.everyMin ? `, one every ${l.everyMin} min` : ""}.`);
+   rideHowTo(l, i, o.legs, o.fares).forEach(s => out.push(`   - ${s}`));
+  }
+ });
+ const t = o.fares && o.fares.total;
+ if (t && fareRm(t.cashlessSen)) out.push(`Fare: ${fareRm(t.cashlessSen)} with Touch 'n Go.`);
+ return out.join("\n");
+}
+
 /** "2026-12-04" → "4 Dec". */
 function shortDate(iso) {
  const d = iso ? new Date(iso + "T00:00:00") : null;
@@ -432,7 +482,7 @@ function changesOnSameTicket(legs, fares, i) {
  * One way there as places on a line, like a transit app: start, where to get on, where to get off, the restaurant.
  * Between them: the walk, or the ride (line, direction, stops, minutes, how often). Fares go to one receipt below.
  */
-function optionTimeline(o) {
+function optionTimeline(o, place) {
  const wrap = el("div", "way-itin");
  const ol = el("ol", "way-it");
  ol.setAttribute("aria-label", "Step by step");
@@ -478,6 +528,13 @@ function optionTimeline(o) {
     l.firstService && l.lastService ? `runs ${l.firstService}–${l.lastService}` : null].filter(Boolean);
    if (small.length) body.append(el("span", "way-it-small", small.join(" · ")));
    if (l.mode === "BUS") { const live = el("span", "way-it-live"); live.dataset.leg = i; body.append(live); } // trip-live.js fills it
+   // for a first ride: where to stand, how to stop the bus, how to pay, when to get off
+   const how = el("details", "way-it-how");
+   how.append(el("summary", null, l.mode === "RAIL" ? "First time on this train? How to do it" : "First time on a bus? How to do it"));
+   const hl = el("ol");
+   rideHowTo(l, i, legs, fares).forEach(t => hl.append(el("li", null, t)));
+   how.append(hl);
+   body.append(how);
   }
   li.append(g, body);
   return li;
@@ -493,6 +550,16 @@ function optionTimeline(o) {
  wrap.append(ol);
  if (o.minutesHigh > o.minutesLow) wrap.append(el("p", "way-it-note", `Waits make this ${o.minutesLow}–${o.minutesHigh} min (timetable). Live bus times show here when you leave within the hour.`));
  if (!walkOnly(o)) wrap.append(fareReceipt(o));
+ // every step as plain text: to send to a friend, or paste into any assistant
+ const copy = el("button", "button outline small way-it-copy", "Copy all steps");
+ copy.type = "button";
+ copy.addEventListener("click", async () => {
+  const text = stepsText(o, place || "the restaurant");
+  try { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; }
+  catch { window.prompt("Copy these steps:", text); }
+  setTimeout(() => { copy.textContent = "Copy all steps"; }, 2000);
+ });
+ wrap.append(copy);
  return wrap;
 }
 
@@ -556,7 +623,7 @@ function routeList(travel, req, target) {
    b.addEventListener("click", () => {
     cards.forEach((c, j) => c.setAttribute("aria-pressed", j === i ? "true" : "false"));
     picked = i;
-    steps.replaceChildren(optionTimeline(o));
+    steps.replaceChildren(optionTimeline(o, target && target.name));
     showRoute("transit", i);
     if (box._syncTripBar) box._syncTripBar();
    });
@@ -570,7 +637,7 @@ function routeList(travel, req, target) {
   b.addEventListener("click", () => {
    cards.forEach((c, j) => c.setAttribute("aria-pressed", j === i ? "true" : "false"));
    picked = i;
-   steps.replaceChildren(optionTimeline(o));
+   steps.replaceChildren(optionTimeline(o, target && target.name));
    showRoute("transit", i);
    if (box._syncTripBar) box._syncTripBar();
    if (typeof fillSteps === "function" && leavesSoon(req)) fillSteps(box, o, untilLeave(req));
@@ -578,7 +645,7 @@ function routeList(travel, req, target) {
   return b;
  });
  list.append(...cards);
- steps.append(optionTimeline(routes.options[0]));
+ steps.append(optionTimeline(routes.options[0], target && target.name));
  box.append(list, steps,
   el("p", "way-train-src", "Times: Rapid KL timetable (data.gov.my, CC BY 4.0). Buses marked Live use Rapid KL's GPS feed; trains stay timetable. Fares: MyRapid, checked on the date shown."));
  if (typeof tripLiveAttach === "function") tripLiveAttach(box, cards, routes.options, req, target, travel, () => picked);

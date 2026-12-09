@@ -65,3 +65,6 @@ test-*.log
 /data/saved_routes.txt
 # the AI key file (course rule: read the key from config.txt, never commit it)
 config.txt
+
+# built files for hosting (docs/DEPLOY_AZURE.md): rebuilt from the code, never committed
+/deploy/

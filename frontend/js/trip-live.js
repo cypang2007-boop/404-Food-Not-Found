@@ -142,7 +142,7 @@ function fillChip(card, o, k, data, offset) {
  chip.className = "way-opt-live" + (a.live ? " is-live" : "");
  chip.replaceChildren();
  if (a.live) chip.append(liveDot());
- const when = offset > 1 ? `Catch ${l.line} ~${clockIn(a.minutes)}` : a.minutes <= 0 ? `${l.line} due now` : `${l.line} in ${a.minutes} min`;
+ const when = offset > 1 ? `Catch ${l.line} ~${clockIn(a.minutes)}` : a.minutes <= 0 ? `${l.line} due now` : `${l.line} at ${clockIn(a.minutes)} (in ${a.minutes} min)`;
  chip.append(document.createTextNode(when + (a.live ? (a.delayMin >= 2 ? ` · ${a.delayMin} min late` : " · Live") : " · timetable")));
  const fromNow = Math.max(a.minutes, offset) + l.rideMin + minutesBefore(o, o.legs.length, k + 1);
  const time = card.querySelector(".way-opt-time");
@@ -171,9 +171,9 @@ async function fillSteps(box, o, wait) {
   if (next.length) {
    const line = el("span", "way-it-live-line" + (next[0].live ? " is-live" : ""));
    if (next[0].live) line.append(liveDot());
-   const first = offset > 1 ? `You'd catch the ${clockIn(next[0].minutes)} bus` : next[0].minutes <= 0 ? "Next bus due now" : `Next bus in ${next[0].minutes} min`;
+   const first = offset > 1 ? `You'd catch the ${clockIn(next[0].minutes)} bus` : next[0].minutes <= 0 ? "Next bus due now" : `Next bus at ${clockIn(next[0].minutes)} (in ${next[0].minutes} min)`;
    line.append(document.createTextNode([first + ` (${lateWords(next[0])})`,
-    next.length > 1 ? `then ${next.slice(1).map(a => offset > 1 ? clockIn(a.minutes) : a.minutes <= 0 ? "due" : a.minutes + " min").join(", ")}` : null].filter(Boolean).join(" · ")));
+    next.length > 1 ? `then ${next.slice(1).map(a => a.minutes <= 0 ? "due" : clockIn(a.minutes)).join(", ")}` : null].filter(Boolean).join(" · ")));
    slot.append(line);
   } else slot.append(el("span", "way-it-live-line is-warn", "No bus on this line in the next 3 hours"));
   problemsOf(data).forEach(p => slot.append(el("span", "way-it-live-warn", p)));
@@ -477,9 +477,13 @@ function tripSheet() {
  const src = el("p", "trip-src"); src.id = "trip-src";
  details.append(h, sub, now, steps, src);
  bottom.append(eta, action, details);
+ const credit = el("p", "nav-credit");
+ credit.append("© ");
+ const osm = el("a", null, "OpenStreetMap"); osm.href = "https://www.openstreetmap.org/copyright"; osm.target = "_blank"; osm.rel = "noopener";
+ credit.append(osm, " contributors");
  const speed = el("div", "nav-speed"); speed.id = "nav-speed"; speed.hidden = true;
  speed.append(el("strong", null, "0"), el("span", null, "km/h"));
- s.append(map, top, side, speed, bottom);
+ s.append(map, top, side, speed, credit, bottom);
  document.body.append(s);
  s.addEventListener("keydown", e => { if (e.key === "Escape") tripMinimise(); });
  return s;
@@ -505,8 +509,7 @@ function tripMini() {
 function tripOpen() {
  if (!trip) return;
  const s = tripSheet();
- // one panel on the right at a time: the trip replaces the Assistant (it comes back with its own button)
- if (document.body.classList.contains("assistant-open") && typeof assistantToggle === "function") assistantToggle(false);
+ tripCoverOthers(); // the trip comes first: the restaurant panel, the Assistant and other pop-ups step aside
  s.hidden = false;
  tripMini().hidden = true;
  document.body.classList.add("trip-open");
@@ -518,12 +521,36 @@ function tripOpen() {
  tripWatchStart();
  setTimeout(() => { const b = s.querySelector("#nav-action .button"); (b || s.querySelector(".nav-min")).focus({ preventScroll: true }); }, 50);
 }
+/**
+ * What the trip screen covered when it opened, to put back when it is made small or ended.
+ * Pop-up panels (dialogs) must close: an open one makes everything else, the trip too, untouchable.
+ */
+let tripCovered = null;
+function tripCoverOthers() {
+ if (tripCovered) return;
+ const rs = document.querySelector("dialog.restaurant-sheet[open]");
+ tripCovered = { restaurant: rs && rs._r ? rs._r : null, scroll: rs ? rs.scrollTop : 0, assistant: document.body.classList.contains("assistant-open") };
+ document.querySelectorAll("dialog[open]").forEach(d => d.close());
+ if (tripCovered.assistant && typeof assistantToggle === "function") assistantToggle(false, { noFocus: true });
+}
+function tripUncoverOthers() {
+ const c = tripCovered;
+ tripCovered = null;
+ if (!c) return;
+ if (c.restaurant && typeof openRestaurantDetails === "function") {
+  openRestaurantDetails(c.restaurant);
+  const rs = document.querySelector("dialog.restaurant-sheet[open]");
+  if (rs) setTimeout(() => { rs.scrollTop = c.scroll; }, 400); // back to where you were (the trip part loads a moment later)
+ }
+ if (c.assistant && typeof assistantToggle === "function") assistantToggle(true, { noFocus: true });
+}
 function tripMinimise() {
  const s = $("trip-sheet");
  if (s) s.hidden = true;
  document.body.classList.remove("trip-open");
  if (tripArea) { tripArea.stop(); tripArea = null; } // no bus updates while the map is out of sight
  if (trip) { const m = tripMini(); m.hidden = false; tripMiniText(); m.focus({ preventScroll: true }); }
+ tripUncoverOthers();
 }
 function tripMiniText() {
  const m = $("trip-mini");
@@ -542,6 +569,10 @@ function tripEnd() {
  const m = $("trip-mini"); if (m) m.hidden = true;
  document.body.classList.remove("trip-open");
  if (tripMapObj) { tripMapObj.remove(); tripMapObj = null; }
+ driveOn = false;
+ const tm = $("trip-map"); if (tm) { tm.style.cssText = ""; tm.classList.remove("is-drive"); tm._side = 0; }
+ if (s) s.classList.remove("is-drive");
+ tripUncoverOthers();
  document.dispatchEvent(new CustomEvent("fnf:trip"));
 }
 
@@ -606,13 +637,65 @@ function navGaps() {
 /** Centres the map on you in the space between the two cards (like Waze, your arrow sits low, the road ahead shows). */
 function navFollow(p, animate = true) {
  if (!tripMapObj) return;
+ driveViewSync();
  const l = trip && trip.option.legs[trip.step];
  const minZ = l && (l.mode === "DRIVE" || l.mode === "CAR") ? 15 : l && l.mode === "CYCLE" ? 16 : 17;
+ if (driveOn) { tripMapObj.setView(p, Math.max(tripMapObj.getZoom() || 16, 16), { animate }); return; } // the map's centre sits under your arrow
  const z = Math.max(tripMapObj.getZoom() || minZ, minZ), g = navGaps();
  const shift = (g.top - g.bottom) / 2 + 40; // your arrow sits this far below the map's centre: a little low, more road ahead
  const c = tripMapObj.unproject(tripMapObj.project(p, z).subtract([0, shift]), z);
  tripMapObj.setView(c, z, { animate });
 }
+
+/*
+ * Driving and cycling: the driver's view, like Waze. The map turns so the way you're going is always up, and tilts
+ * back so you see more road ahead; your arrow sits low on the screen. (Walking, buses and trains keep north up:
+ * a passenger or a walker reads the map, a driver follows the arrow.)
+ * Leaflet can't turn a map, so the map's box itself is turned and tilted (CSS). The box is made bigger than the
+ * screen, centred on your arrow, so its turned corners never show. While it is on, dragging is off; "See the whole
+ * trip" goes back to the flat map, and "Follow me" comes back to this view.
+ */
+let driveOn = false;
+const DRIVE_TILT = 34, DRIVE_MAX_SIDE = 2600; // how far the map leans back (degrees), and the biggest map box (px) worth loading
+function driveWanted() {
+ const l = trip && trip.option.legs[trip.step];
+ return !!(l && isNav(l) && l.mode !== "WALK" && meFollow && meSeen && tripMapObj && !$("trip-sheet").hidden);
+}
+/** Turns the driver's view on or off as needed, sizes the map's box, and turns it to your heading. */
+function driveViewSync() {
+ const m = $("trip-map"), sheet = $("trip-sheet");
+ if (!m || !sheet || !tripMapObj) return;
+ const want = driveWanted();
+ if (want !== driveOn) {
+  driveOn = want;
+  m.classList.toggle("is-drive", want);
+  sheet.classList.toggle("is-drive", want);
+  ["dragging", "touchZoom", "doubleClickZoom", "scrollWheelZoom", "boxZoom", "keyboard"].forEach(k => { const h = tripMapObj[k]; if (h) want ? h.disable() : h.enable(); });
+  if (!want) { m.style.cssText = ""; m._side = 0; tripMapObj.invalidateSize({ pan: false }); return; }
+ }
+ if (!want) return;
+ const s = sheet.getBoundingClientRect(), g = navGaps();
+ const px = s.width / 2, py = Math.round(s.height - g.bottom - (s.height - g.bottom - g.top) * 0.2); // your arrow: low, mid-width
+ const far = Math.max(Math.hypot(px, py), Math.hypot(px, s.height - py)); // the screen corner furthest from your arrow
+ // Tilted by t with the eye d px away, a point h px up the map shows h·cos t·d / (d + h·sin t) px up the screen.
+ // Solving for the corner gives the half-size the box needs; a wide screen needs a huge box, so it leans back less.
+ const d = s.height * 1.6;
+ let tilt = DRIVE_TILT, half = Infinity;
+ for (; tilt > 0; tilt -= 2) {
+  const r = tilt * Math.PI / 180, den = d * Math.cos(r) - far * Math.sin(r);
+  if (den > 0) { half = far * d / den * 1.08; if (half * 2 <= DRIVE_MAX_SIDE) break; }
+ }
+ if (tilt <= 0) { tilt = 0; half = far * 1.08; }
+ const side = Math.ceil(half * 2);
+ if (m._side !== side || m._py !== py) {
+  Object.assign(m.style, { inset: "auto", left: `${Math.round(px - side / 2)}px`, top: `${py - side / 2}px`, width: `${side}px`, height: `${side}px` });
+  m._side = side; m._py = py;
+  tripMapObj.invalidateSize({ pan: false });
+  if (meFix) tripMapObj.setView(meFix, tripMapObj.getZoom(), { animate: false });
+ }
+ m.style.transform = `perspective(${Math.round(d)}px) rotateX(${tilt}deg) rotate(${-Math.round(meShown)}deg)`;
+}
+window.addEventListener("resize", () => { if (driveOn) { const m = $("trip-map"); if (m) m._side = 0; driveViewSync(); } });
 
 // Trip settings (Settings › Trips), kept on this device. All on unless switched off.
 const TRIP_NOTIFY_KEY = "fnf.trip.notify", TRIP_LOCATION_KEY = "fnf.trip.location";
@@ -684,6 +767,7 @@ function tripNext() {
 let tripAgain = false;
 async function tripUpdate() {
  if (!trip) return;
+ driveViewSync(); // a new step: driving or cycling turns the view on, walking or a ride turns it off
  if (tripBusy) { tripAgain = true; return; } // one more pass once this one is done (a GPS fix or a step changed meanwhile)
  const s = $("trip-sheet");
  if (!s) return;
@@ -872,7 +956,14 @@ function navPath(l) { return navWalk && navWalk.walk && navWalk.key === walkKey(
 /** You're more than 60 m from the blue line: find a walking route from your area to the same place (at most every 45 s). */
 async function navMaybeReroute(me, acc) {
  const l = trip && trip.option.legs[trip.step];
- if (!isNav(l) || acc > 100 || Date.now() - navRerouteAt < 45000 || typeof L === "undefined") return;
+ if (!isNav(l) || acc > 100 || typeof L === "undefined") return;
+ // back on the planned route after a detour: follow the plan again (its turns), not the detour's
+ if (navWalk && navWalk.rerouted && navWalk.key === walkKey(l) && nearOnLine(asLL(legPoints(l)), me).d <= 40) {
+  navWalk = null; navRerouteAt = 0;
+  navWalkLoad(l); navGuideDraw(); navTopDraw(); navEtaDraw();
+  return;
+ }
+ if (Date.now() - navRerouteAt < 45000) return;
  if (nearOnLine(navPath(l), me).d <= 60) return;
  navRerouteAt = Date.now();
  const key = walkKey(l), step = trip.step;
@@ -1132,7 +1223,7 @@ function tripOverviewDraw() {
  const plan = k < legs.length ? navPlan() : null;
  const total = o.fares && o.fares.total, fare = total && typeof fareRm === "function" ? fareRm(total.cashlessSen) : null;
  const head = el("div", "trip-ov-head");
- head.append(el("strong", null, plan ? durWords(plan.min) : "Arrived"), el("span", null, [plan ? `arrive ${clockIn(plan.min)}` : "", fare].filter(Boolean).join(" · ")));
+ head.append(el("strong", null, plan ? durWords(plan.min) : "Arrived"), el("span", null, [plan ? `arrive ${plan.est ? "about " : ""}${clockIn(plan.min)}` : "", fare].filter(Boolean).join(" · ")));
  // the chain of chips: walk › bus › train › walk
  const chain = el("div", "trip-ov-chain");
  chain.setAttribute("aria-label", "The steps");
@@ -1141,7 +1232,7 @@ function tripOverviewDraw() {
   const chip = el("span", "trip-ov-chip" + (l.mode === "WALK" ? " is-walk" : " is-ride") + (i < k ? " is-done" : i === k ? " is-now" : ""));
   if (l.color && /^#[0-9a-f]{3,8}$/i.test(l.color)) chip.style.setProperty("--ln", l.color);
   chip.innerHTML = iconSvg(l.mode === "WALK" ? WALK_SVG : l.mode === "RAIL" ? TRAIN_SVG : BUS_GLYPH.replace(/^<svg[^>]*>|<\/svg>$/g, "")); // constant markup only
-  chip.append(el("b", null, l.mode === "WALK" ? String(walkMinsFor(l.walkMeters)) : lineShort(l)));
+  chip.append(el("b", null, l.mode === "WALK" ? String(i === k && meNow() ? walkLeftNow(l).min : walkMinsFor(l.walkMeters)) : lineShort(l)));
   chain.append(chip);
  });
  // "Leaves 4 min, 12 min from …": the next bus or train you're heading for
@@ -1154,7 +1245,7 @@ function tripOverviewDraw() {
   if (arr.length) {
    leaves.append(document.createTextNode("Leaves "));
    if (arr[0].live) leaves.append(liveDot(), document.createTextNode(" "));
-   leaves.append(el("strong", null, arr.map(a => a.minutes <= 0 ? "now" : `${a.minutes} min`).join(", ")), document.createTextNode(` from ${shortStop(nl.fromName)}`));
+   leaves.append(el("strong", null, busClocks(arr)), document.createTextNode(` from ${shortStop(nl.fromName)}`));
   } else leaves.append(document.createTextNode(nl.everyMin ? `${nl.line}: every ${nl.everyMin} min from ${shortStop(nl.fromName)}` : `${busName(nl)} from ${shortStop(nl.fromName)}`));
  }
  // one row per step: its icon, what, where, when (clock times), and what's live now
@@ -1171,20 +1262,21 @@ function tripOverviewDraw() {
   const tm = times[i];
   let title, sub, when = "", live = "";
   if (l.mode === "WALK") {
-   title = `Walk ${walkMinsFor(l.walkMeters)} min · ${fmtDist(l.walkMeters)}`;
+   // the step you're on counts from where you are now, so the title, the clock times and the total all agree
+   const left = i === k && meNow() ? walkLeftNow(l) : null;
+   title = left ? `Walk ${left.min} min · ${fmtDist(left.metres)}` : `Walk ${walkMinsFor(l.walkMeters)} min · ${fmtDist(l.walkMeters)}`;
    sub = `to ${where}`;
    if (tm) when = `${clock(tm.start)} – ${clock(tm.end)}`;
-   if (i === k && meNow()) {
-    const left = walkLeftNow(l);
-    live = left.metres > l.walkMeters * 1.3 + 100 ? `You're ${fmtDist(left.metres)} away · about ${left.min} min on foot` : `${fmtDist(left.metres)} to go · ${left.min} min`;
-   }
+   if (left && left.metres > l.walkMeters * 1.3 + 100) live = `From where you are now. The plan was ${walkMinsFor(l.walkMeters)} min (${fmtDist(l.walkMeters)}) from ${shortStop(l.fromName)}`;
+   else if (left) live = "From where you are now";
   } else {
    title = `${busName(l)} towards ${shortStop(l.towards) || "?"}`;
    sub = `${countOf(l.stops, "stop")} · about ${l.rideMin} min · get off at ${shortStop(l.toName)}`;
-   if (tm) when = tm.riding ? `Off at ${clock(tm.end)}` : `${l.mode === "RAIL" ? "Train" : "Bus"} at ${clock(tm.start)} → off ${clock(tm.end)}`;
+   const ab = tm && tm.est ? "about " : "";
+   if (tm) when = tm.riding ? `Off at ${clock(tm.end)}` : `${l.mode === "RAIL" ? "Train" : "Bus"} ${ab}${clock(tm.start)} → off ${ab}${clock(tm.end)}`;
    if (i === k && trip.phase === "ride") { const r = rideLeftNow(l); live = r.stopsLeft != null ? `${countOf(r.stopsLeft, "stop")} left · ${r.min} min` : `${r.min} min left`; }
-   else if (l.mode === "BUS") { const arr = arrivalsNow(l).slice(0, 2); live = arr.length ? `Next ${arr.map(x => x.minutes <= 0 ? "now" : x.minutes + " min").join(", ")}${arr[0].live ? " · live" : " · timetable"}` : ""; }
-   else live = l.everyMin ? `Every ${l.everyMin} min (timetable)` : "";
+   else if (l.mode === "BUS") { const arr = arrivalsNow(l).slice(0, 2); live = arr.length ? `Next ${busClocks(arr)}${arr[0].live ? " · live" : " · timetable"}` : ""; }
+   else live = tm && !tm.est ? "Timetable time" : l.everyMin ? `Every ${l.everyMin} min, so times are a guess` : "";
   }
   const words = el("div", "trip-ov-words");
   const top = el("div", "trip-ov-top");
@@ -1210,6 +1302,8 @@ function arrivalsNow(l) {
  const gone = (Date.now() - hit.at) / 60000;
  return hit.data.arrivals.map(a => Object.assign({}, a, { minutes: Math.round(a.minutes - gone) })).filter(a => a.minutes >= -1);
 }
+/** Bus times as clock times (what people check against their watch), the first also in minutes: "1:08 pm (in 4 min), 1:44 pm". */
+const busClocks = arr => arr.map((a, i) => a.minutes <= 0 ? "due now" : clockIn(a.minutes) + (i === 0 ? ` (in ${a.minutes} min)` : "")).join(", ");
 /** The first bus of a leg you can still catch if you reach its stop in inMin minutes. */
 const catchFor = (l, inMin) => arrivalsNow(l).find(a => a.minutes >= inMin) || null;
 /** The walk you're on: metres and minutes left from your GPS (else the whole walk). */
@@ -1270,19 +1364,44 @@ function legTimes() {
   }
   if (cur && trip.phase === "ride") { const r = rideLeftNow(l); out[i] = { start: 0, end: t + r.min, metres: r.metres, riding: true }; t += r.min; continue; }
   const pts = asLL(legPoints(l)), metres = pathLen(pts, 0, pts.length - 1);
-  let wait;
+  let wait, est = false;
   if (l.mode === "CAR") wait = Math.max(0, l.meetAt ? minsUntil(l.meetAt) - t : 0); // the carpool leaves at its time
-  else { const a = catchFor(l, t); wait = Math.max(0, a ? a.minutes - t : l.everyMin ? Math.round(l.everyMin / 2) : 0); }
-  out[i] = { start: t + wait, end: t + wait + l.rideMin, metres, wait }; t += wait + l.rideMin;
+  else {
+   const a = catchFor(l, t);
+   if (a) { wait = Math.max(0, a.minutes - t); est = !a.live; }
+   else { const tw = timetableWait(l, t); wait = tw.wait; est = !tw.exact; }
+  }
+  out[i] = { start: t + wait, end: t + wait + l.rideMin, metres, wait, est }; t += wait + l.rideMin;
  }
  return out;
+}
+/** Minutes from now to a clock time like "12:09 pm" (today, or just after midnight); null when unreadable. */
+function minsToClock(s) {
+ const m = /^(\d{1,2}):(\d{2})\s*([ap]m)$/i.exec(String(s || "").trim());
+ if (!m) return null;
+ const at = new Date();
+ at.setHours((Number(m[1]) % 12) + (m[3].toLowerCase() === "pm" ? 12 : 0), Number(m[2]), 0, 0);
+ let d = Math.ceil((at.getTime() - Date.now()) / 60000); // up, so clockIn(d) shows the same minute
+ if (d < -720) d += 1440; // "12:10 am" seen late at night is tomorrow
+ return d;
+}
+/**
+ * The wait for a train (or a bus with no live times yet) if you reach its stop in t minutes.
+ * exact: the planner's own timetable time is still ahead of you. Otherwise an estimate: the next one a gap later
+ * (when that time was missed by under an hour), else half a gap, the average wait when trains come every N min.
+ */
+function timetableWait(l, t) {
+ const d = l.departs ? minsToClock(l.departs) : null;
+ if (d != null && d >= t) return { wait: d - t, exact: true };
+ if (d != null && l.everyMin && t - d <= 60) { let m = d; while (m < t) m += l.everyMin; return { wait: m - t, exact: false }; }
+ return { wait: l.everyMin ? Math.ceil(l.everyMin / 2) : 0, exact: false };
 }
 /** Minutes and metres from now to the restaurant (the end of the timeline). */
 function navPlan() {
  const times = legTimes();
- let metres = 0, end = 0;
- times.forEach(x => { if (x) { metres += x.metres; end = Math.max(end, x.end); } });
- return { min: Math.max(1, Math.round(end)), metres };
+ let metres = 0, end = 0, est = false;
+ times.forEach(x => { if (x) { metres += x.metres; end = Math.max(end, x.end); est = est || !!x.est; } });
+ return { min: Math.max(1, Math.round(end)), metres, est };
 }
 const countOf = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const busName = l => l.mode === "RAIL" ? l.line : "Bus " + l.line;
@@ -1349,8 +1468,10 @@ function navTopDraw(card) {
    } else if (liveLast[stepId(l)]) { big = "No bus"; text = `No ${l.line} in the next 3 hours`; urgent = true; next = "Open Plan for another way"; }
    else { big = l.everyMin ? `every ${l.everyMin} min` : l.line; text = `${busName(l)} at ${shortStop(l.fromName)}`; small = "Loading bus times…"; }
   } else if (trip.phase === "go") { // trains: timetable only (Rapid KL has no live train data)
-   big = l.departs || (l.everyMin ? `every ${l.everyMin} min` : l.line);
-   text = `${l.line} towards ${l.towards || "?"}`; small = "Timetable";
+   const tw = timetableWait(l, 0);
+   big = tw.exact ? (tw.wait <= 0 ? "Due now" : `${tw.wait} min`) : l.everyMin ? `every ${l.everyMin} min` : l.line;
+   text = `${l.line} towards ${l.towards || "?"}`;
+   small = tw.exact ? `Leaves ${l.departs} (timetable)` : l.everyMin ? `Next one in about ${tw.wait} min (timetable, no live train data)` : "Timetable";
    next = `Then ride ${countOf(l.stops, "stop")} to ${shortStop(l.toName)}`;
   } else {
    const r = rideLeftNow(l);
@@ -1359,11 +1480,12 @@ function navTopDraw(card) {
    text = off ? `at ${shortStop(l.toName)}` : `Get off at ${shortStop(l.toName)}`;
    small = off ? "" : `${r.stopsLeft != null ? r.min + " min · " : ""}there about ${clockIn(r.min)} · from ${r.how}`;
    live = r.how === "bus GPS";
+   if (l.mode === "BUS" && r.stopsLeft === 1) small = "Press the STOP bell now, so the bus stops at yours";
    const ns = navCard && [...navCard.querySelectorAll(".trip-line")].find(p => p.textContent.startsWith("Next stop"));
    if (ns && !off) next = ns.textContent.replace(/\.$/, "");
    urgent = off;
    if (r.stopsLeft === 2) alertOnce(`two-${k}`, "Two stops to go", `Get off at ${shortStop(l.toName)}`);
-   if (r.stopsLeft === 1) alertOnce(`one-${k}`, "Get off at the next stop", shortStop(l.toName));
+   if (r.stopsLeft === 1) alertOnce(`one-${k}`, "Get off at the next stop", l.mode === "BUS" ? `Press the STOP bell now for ${shortStop(l.toName)}` : shortStop(l.toName));
    if (off) alertOnce(`off-${k}`, "Get off now", shortStop(l.toName));
    trip.mini = off ? `Get off at ${shortStop(l.toName)}` : `${big} to ${shortStop(l.toName)}`;
   }
@@ -1417,10 +1539,10 @@ async function tripWalkCard(l, next, last) {
   if (tripBusLayer) drawBusMarkers(tripBusLayer, data && data.buses ? data.buses : [], can && can.live ? can.vehicleId : null); // your bus, coming
   if (can) {
    const slack = can.minutes - mins;
-   const missed = all[0] && all[0] !== can ? ` The ${all[0].minutes <= 0 ? "bus due now" : `bus in ${all[0].minutes} min`} is too soon on foot.` : "";
+   const missed = all[0] && all[0] !== can ? ` The ${all[0].minutes <= 0 ? "bus due now" : `${clockIn(all[0].minutes)} bus`} is too soon on foot.` : "";
    lines.unshift(el("p", "trip-advice" + (slack <= 2 ? " is-urgent" : ""), slack <= 2 ? `Leave now to catch ${next.line}.` : `Leave within ${slack} min to catch ${next.line}.`));
-   lines.push(`${next.line} reaches ${shortStop(next.fromName)} in ${can.minutes} min (${lateWords(can)}).${missed}`);
-   trip.mini = slack <= 2 ? `Leave now · ${next.line} in ${can.minutes} min` : `${next.line} in ${can.minutes} min`;
+   lines.push(`${next.line} reaches ${shortStop(next.fromName)} at ${clockIn(can.minutes)} (in ${can.minutes} min, ${lateWords(can)}).${missed}`);
+   trip.mini = slack <= 2 ? `Leave now · ${next.line} at ${clockIn(can.minutes)}` : `${next.line} at ${clockIn(can.minutes)}`;
    if (slack <= 2) alertOnce(`leave-${trip.step}`, "Time to go", `Walk to ${shortStop(l.toName)} now for ${next.line}`);
   } else trip.mini = `Walk to ${shortStop(l.toName)}`;
  } else if (next && next.mode === "RAIL") {
@@ -1458,12 +1580,21 @@ function tripCarCard(l) {
  return nowCard(kickerOf(), `${r.min} min`, `to ${trip.target.name}`, [`${fmtDist(r.metres)} to go, there about ${clockIn(r.min)} (from ${r.how}).`], "I've arrived");
 }
 
+/** "First time?" steps for the ride you're waiting for (see rideHowTo in travel.js). */
+function howList(l) {
+ const d = el("details", "way-it-how"), ol = el("ol", "trip-how");
+ d.append(el("summary", null, l.mode === "RAIL" ? "First time on this train?" : "First time on a bus?"));
+ rideHowTo(l, trip.step, trip.option.legs, trip.option.fares).forEach(t => ol.append(el("li", null, t)));
+ d.append(ol);
+ return d;
+}
 async function tripBoardCard(l) {
  if (l.mode === "RAIL") {
   trip.mini = `Take ${l.line}`;
-  return nowCard(kickerOf(), l.departs ? l.departs : l.everyMin ? `every ${l.everyMin} min` : l.line, l.departs ? `${l.line} leaves` : `${l.line} trains`,
+  const tw = timetableWait(l, 0); // the planned time only while it is still ahead
+  return nowCard(kickerOf(), tw.exact ? l.departs : l.everyMin ? `every ${l.everyMin} min` : l.line, tw.exact ? `${l.line} leaves` : `${l.line} trains`,
    [`Towards ${l.towards || "?"} from ${shortStop(l.fromName)}.`, `Ride ${l.stops} stop${l.stops === 1 ? "" : "s"} (about ${l.rideMin} min) and get off at ${shortStop(l.toName)}.`,
-    el("p", "trip-note", "Train times are the timetable: Rapid KL has no live train data.")], "I'm on the train");
+    el("p", "trip-note", "Train times are the timetable: Rapid KL has no live train data."), howList(l)], "I'm on the train");
  }
  const data = await stepLive(l);
  const all = data && data.arrivals ? data.arrivals : [];
@@ -1473,16 +1604,18 @@ async function tripBoardCard(l) {
  if (a) {
   big = a.minutes <= 0 ? "Due" : `${a.minutes} min`;
   label = a.live ? lateWords(a) : "timetable time";
-  if (all.length > 1) lines.push(`Then ${all.slice(1, 3).map(x => x.minutes <= 0 ? "another due now" : x.minutes + " min").join(", ")}.`);
+  if (all.length > 1) lines.push(`Comes at ${clockIn(Math.max(0, a.minutes))}. After that: ${all.slice(1, 3).map(x => x.minutes <= 0 ? "another due now" : clockIn(x.minutes)).join(", ")}.`);
+  else lines.push(`Comes at ${clockIn(Math.max(0, a.minutes))}.`);
   if (a.live && a.stopsAway != null) lines.push(`It's ${a.stopsAway} stop${a.stopsAway === 1 ? "" : "s"} away.`);
   if (a.minutes <= 3) alertOnce(`near-${trip.step}-${a.vehicleId || a.at}`, `${l.line} is almost here`, `About ${Math.max(0, a.minutes)} min to ${shortStop(l.fromName)}`);
-  trip.mini = a.minutes <= 0 ? `${l.line} due now` : `${l.line} in ${a.minutes} min`;
+  trip.mini = a.minutes <= 0 ? `${l.line} due now` : `${l.line} at ${clockIn(a.minutes)} (in ${a.minutes} min)`;
  } else {
   lines.push(data ? "No bus on this line in the next 3 hours. Check Plan for another way." : "Offline or no live data: timetable only.");
   trip.mini = `Wait for ${l.line}`;
  }
  if (data) problemsOf(data).forEach(p => lines.push(el("p", "trip-warn", p)));
  if (tripBusLayer) drawBusMarkers(tripBusLayer, data && data.buses ? data.buses : [], a && a.live ? a.vehicleId : null);
+ lines.push(howList(l));
  const card = nowCard(kickerOf(), big, label, lines, "I'm on the bus");
  if (a && a.live) card.querySelector(".trip-big").prepend(liveDot());
  return card;
@@ -1598,12 +1731,13 @@ function meTurn(deg) {
  meShown += d;
  const a = meMarker && meMarker.getElement() && meMarker.getElement().querySelector(".me-arrow");
  if (a) a.style.transform = `rotate(${Math.round(meShown)}deg)`;
+ if (driveOn) driveViewSync(); // the map turns the same way, so the arrow stays pointing up
 }
 function onCompass(e) {
  let h = null;
  if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading; // iPhone
  else if (e.absolute && typeof e.alpha === "number") h = 360 - e.alpha; // Android: alpha counts the other way
- if (h == null) return;
+ if (h == null || driveOn) return; // driving: the phone sits in a holder at any angle; the GPS direction of travel leads
  const screenTurn = (screen.orientation && screen.orientation.angle) || Number(window.orientation) || 0; // phone held sideways
  meCompass = (h + screenTurn + 360) % 360;
  meTurn(meCompass);
@@ -1646,7 +1780,7 @@ function tripShowMe(pos) {
   meMarker = L.marker(p, { icon: meIcon(meShown), keyboard: false, zIndexOffset: 1000, interactive: false }).addTo(tripMapObj);
  } else {
   meHalo.setLatLng(p).setRadius(Math.min(pos.coords.accuracy, 300));
-  if (meCompass == null) meTurn(meHeading); // no compass: point where you're walking
+  if (meCompass == null || driveOn) meTurn(meHeading); // no compass (or driving): point where you're going
   glide(meMarker, p);
  }
  const first = !meSeen;
@@ -1662,13 +1796,13 @@ function tripShowMe(pos) {
  navEtaDraw();
  navMaybeReroute(p, pos.coords.accuracy);
  navSpeedDraw(pos.coords.speed);
- navAutoStep(p, pos.coords.accuracy);
+ navAutoStep(p, pos.coords.accuracy, pos.coords.speed);
 }
 /**
  * Moves the trip on from your GPS, so you never have to tap: at the stop you start waiting; once you've moved
  * 150 m along the bus or train's route you're on it; near your stop it tells you to get off and the walk starts.
  */
-function navAutoStep(p, acc) {
+function navAutoStep(p, acc, speed) {
  const l = trip && trip.option.legs[trip.step];
  if (!l || acc > 300 || typeof L === "undefined") return; // too rough to tell where you are
  const slack = Math.min(150, Math.max(0, acc - 30)); // a rough fix gets a wider circle
@@ -1695,7 +1829,8 @@ function navAutoStep(p, acc) {
  }
  if (trip.phase === "go") {
   const pts = asLL(legPoints(l)), len = pathLen(pts, 0, pts.length - 1), n = nearOnLine(pts, p);
-  if (n.d < 60 + slack && len - aheadTo(pts, n, pts.length - 1) > 150 + slack) { alertOnce(`on-${trip.step}`, `You're on ${l.line}`, `Get off at ${shortStop(l.toName)}`); tripNext(); }
+  const walking = speed != null && speed >= 0 && speed < 2; // under 7 km/h: on foot beside the route, not on board yet
+  if (!walking && n.d < 60 + slack && len - aheadTo(pts, n, pts.length - 1) > 150 + slack) { alertOnce(`on-${trip.step}`, `You're on ${l.line}`, `Get off at ${shortStop(l.toName)}`); tripNext(); }
   return;
  }
  if (toStop < 60 + slack) { alertOnce(`off-${trip.step}`, "Get off now", shortStop(l.toName)); tripNext(); }
@@ -1714,6 +1849,7 @@ function tripRecenter(on) {
  meFollow = on;
  const b = $("trip-recenter");
  if (b) { b.classList.toggle("is-on", on && meSeen); b.setAttribute("aria-pressed", String(on && meSeen)); }
+ driveViewSync(); // off: back to the flat map before showing the whole trip
  if (!on || !tripMapObj || !trip) return;
  if (meMarker) navFollow(meMarker.getLatLng());
  else tripFocus(trip.option.legs[trip.step]); // no location yet: show the step you're on

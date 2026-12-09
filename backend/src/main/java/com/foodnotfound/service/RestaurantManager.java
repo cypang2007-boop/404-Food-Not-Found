@@ -11,6 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+/**
+ * All restaurants in memory (a plain Restaurant[] array + counter) and the Food page's search: filters by
+ * cuisine, budget, rating, distance, area and halal, with exact matches first and close alternatives after.
+ */
 @Service
 public class RestaurantManager implements SmartInitializingSingleton {
     private Restaurant[] restaurants;
@@ -140,8 +144,8 @@ public class RestaurantManager implements SmartInitializingSingleton {
             }
             StringBuilder reason = new StringBuilder();
             if (!cuisine) reason.append("Cuisine differs from your selection. ");
-            if (!overlap || !maxBudget) reason.append(high == null ? "Price unavailable. " : "Price does not satisfy your budget. ");
-            if (!rated) reason.append(rating > 0 ? "Rating is below your minimum. " : "Rating unavailable. ");
+            if (!overlap || !maxBudget) reason.append(high == null ? "No price listed yet, so your budget can't be checked. " : "Price does not satisfy your budget. ");
+            if (!rated) reason.append(rating > 0 ? "Rating is below your minimum. " : "No reviews or ratings yet, so your minimum rating can't be checked. ");
             boolean closeBudget = cuisine && overlap && rated && !maxBudget && high != null
                     && high <= criteria.maxBudget() + 5;
             boolean closeRating = cuisine && overlap && maxBudget && !rated && rating > 0

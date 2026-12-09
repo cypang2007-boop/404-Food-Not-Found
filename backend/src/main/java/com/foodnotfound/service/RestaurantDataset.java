@@ -6,15 +6,32 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * Reads the bundled restaurant list (restaurant-data/restaurants.txt, one restaurant per "|" line after a header)
+ * into a plain Restaurant[] array. Lines that are blank or start with "#" are comments.
+ */
 final class RestaurantDataset {
     private RestaurantDataset() {}
 
+    /**
+     * Loads every restaurant. Precondition: the file is on the classpath. Postcondition: one Restaurant per data
+     * line, in file order (the first non-comment line is the header and is skipped).
+     */
     static Restaurant[] load() {
         var stream = RestaurantDataset.class.getResourceAsStream("/restaurant-data/restaurants.txt");
         if (stream == null) throw new IllegalStateException("Missing restaurant dataset");
         try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-            return reader.lines().filter(line -> !line.isBlank() && !line.startsWith("#"))
-                    .skip(1).map(RestaurantDataset::parse).toArray(Restaurant[]::new);
+            Restaurant[] rows = new Restaurant[2048]; // plain array + counter, grown when full
+            int count = 0;
+            boolean header = true;
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.isBlank() || line.startsWith("#")) continue;
+                if (header) { header = false; continue; } // the column names
+                if (count == rows.length) rows = java.util.Arrays.copyOf(rows, rows.length * 2);
+                rows[count++] = parse(line);
+            }
+            return java.util.Arrays.copyOf(rows, count);
         } catch (IOException e) {
             throw new IllegalStateException("Could not read restaurant dataset", e);
         }

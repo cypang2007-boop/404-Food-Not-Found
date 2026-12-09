@@ -5,7 +5,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Who may use the admin endpoints (Member 3's restaurant removal, feedback inbox, GTFS refresh).
- * An admin is a signed-in student whose ID is listed in admin.student-ids (config.properties,
+ * An admin is a signed-in student whose ID is listed in admin.student-ids (config.txt,
  * comma-separated). It defaults to the team's three admins (24223988, 26005359, 26005281); this is the ONE admin
  * list: FeedbackManager and the admin desk ask here too.
  */

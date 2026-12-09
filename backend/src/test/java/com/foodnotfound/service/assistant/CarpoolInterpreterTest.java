@@ -1,6 +1,6 @@
 package com.foodnotfound.service.assistant;
 
-import com.foodnotfound.service.AiHelper;
+import com.foodnotfound.service.AIHelper;
 import com.foodnotfound.service.CarpoolManager;
 import com.foodnotfound.util.TimeUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -23,7 +23,7 @@ class CarpoolInterpreterTest {
  @AfterEach void unfreeze() { TimeUtil.resetClock(); }
 
  private CarpoolInterpreter with(String aiJson) {
-  AiHelper ai = aiJson==null ? new AiHelper("http://x", "m", "") : new AiHelper("http://x", "m", "k") {
+  AIHelper ai = aiJson==null ? new AIHelper("http://x", "m", "") : new AIHelper("http://x", "m", "k") {
    @Override public String ask(String system, String prompt) { return aiJson; }
   };
   return new CarpoolInterpreter(ai, new CarpoolManager(30, dir.toString()));

@@ -6,6 +6,11 @@ import org.springframework.stereotype.Service;
 import jakarta.annotation.PostConstruct;
 import java.nio.file.Path;
 
+/**
+ * Friends on the Social page: friend requests (PENDING) and friendships (ACCEPTED) between two students.
+ * Business rules: no request to yourself, no duplicate, at most 20 pending requests each. Parallel arrays
+ * (requester, recipient, state) + counter; saved to and reloaded from data/social_connections.txt.
+ */
 @Service
 public class FriendManager {
  private static final int MAX_RELATIONSHIPS = 20000;
@@ -17,10 +22,12 @@ public class FriendManager {
  private int count;
  private final Path file;
 
+ /** Uses data/social_connections.txt in the data folder. */
  public FriendManager(@Value("${carpool.data.dir:../data}") String dataDir) {
   file = Path.of(dataDir, "social_connections.txt");
  }
 
+ /** Reloads the file; broken, duplicate or self-friend lines are skipped. Postcondition: count = rows kept. */
  @PostConstruct
  public synchronized void load() {
   count = 0;
@@ -36,6 +43,10 @@ public class FriendManager {
   }
  }
 
+ /**
+  * Sends a friend request. Precondition: two different 8-digit student IDs. Postcondition: a PENDING row is saved;
+  * throws ConflictException when they are already friends, a request is pending, or the 20-request limit is hit.
+  */
  public synchronized void request(String requester, String recipient) {
   requireId(requester);
   requireId(recipient);
@@ -56,6 +67,7 @@ public class FriendManager {
   persist();
  }
 
+ /** Accepts a request sent to you. Postcondition: the pair is ACCEPTED (friends); ConflictException if there is none. */
  public synchronized void accept(String recipient, String requester) {
   requireId(recipient);
   requireId(requester);
@@ -66,6 +78,7 @@ public class FriendManager {
   persist();
  }
 
+ /** Declines an incoming request or cancels your own. Postcondition: the pending row is removed and saved. */
  public synchronized void dismissRequest(String actor, String other) {
   requireId(actor);
   requireId(other);
@@ -76,6 +89,7 @@ public class FriendManager {
   persist();
  }
 
+ /** Ends a friendship. Postcondition: the ACCEPTED row is removed and saved; ConflictException if not friends. */
  public synchronized void removeFriend(String actor, String other) {
   requireId(actor);
   requireId(other);
@@ -99,20 +113,24 @@ public class FriendManager {
   if(changed) persist();
  }
 
+ /** True when the two students are friends (accepted). */
  public synchronized boolean areFriends(String first, String second) {
   int pair = findPair(first, second);
   return pair >= 0 && "ACCEPTED".equals(states[pair]);
  }
 
+ /** True when a request between them is waiting, in either direction. */
  public synchronized boolean hasPendingRequest(String first, String second) {
   int pair = findPair(first, second);
   return pair >= 0 && "PENDING".equals(states[pair]);
  }
 
+ /** True when they are friends or a request is pending. */
  public synchronized boolean hasRelationship(String first, String second) {
   return findPair(first, second) >= 0;
  }
 
+ /** How "other" relates to "actor": NONE, FRIEND, OUTGOING (actor asked) or INCOMING (other asked). */
  public synchronized String requestState(String actor, String other) {
   int pair = findPair(actor, other);
   if(pair < 0) return "NONE";
@@ -120,14 +138,17 @@ public class FriendManager {
   return requesters[pair].equals(actor) ? "OUTGOING" : "INCOMING";
  }
 
+ /** The student IDs of a student's friends. */
  public synchronized String[] friendIds(String user) {
   return idsFor(user, "FRIEND");
  }
 
+ /** Who has asked this student to be friends. */
  public synchronized String[] incomingRequestIds(String user) {
   return idsFor(user, "INCOMING");
  }
 
+ /** Whom this student has asked (still waiting). */
  public synchronized String[] outgoingRequestIds(String user) {
   return idsFor(user, "OUTGOING");
  }

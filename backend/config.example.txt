@@ -1,4 +1,7 @@
-# Copy to config.properties locally. Never commit real secrets.
+# Copy this file to config.txt (same folder: backend/) and fill in your own keys.
+# config.txt is git-ignored: never commit real keys. Empty or replace_me = that feature is off (the app still works).
+# Spring reads config.txt through application.properties (spring.config.import); AIHelper reads ai.api.key from it too.
+
 GOOGLE_PLACES_API_KEY=replace_me
 GOOGLE_MAPS_API_KEY=replace_me
 AI_API_KEY=replace_me

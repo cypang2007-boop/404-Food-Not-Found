@@ -21,7 +21,7 @@ class AuthDemoModeApiTest {
  @DynamicPropertySource
  static void props(DynamicPropertyRegistry r) {
   r.add("carpool.data.dir", () -> dataDir.toString());
-  r.add("mail.smtp.host", () -> "");   // even if a local config.properties has SMTP, this test never sends
+  r.add("mail.smtp.host", () -> "");   // even if a local config.txt has SMTP, this test never sends
  }
  @Autowired MockMvc mvc;
 

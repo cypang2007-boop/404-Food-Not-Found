@@ -66,6 +66,12 @@ async function loadSettings() {
     $("st-email").value = v.email || (s.studentId ? s.studentId + "@siswa.um.edu.my" : "");
     avatarFileName = v.avatar || "";
     $("st-personalise").checked = v.personalise !== "no"; // on unless switched off
+    $("st-searchable").checked = v.searchable !== "no";   // Social search: found unless switched off
+    // Trips: device settings, on unless switched off
+    const dev = k => { try { return localStorage.getItem(k); } catch { return null; } };
+    $("st-trip-notify").checked = dev("fnf.trip.notify") !== "off";
+    $("st-trip-voice").checked = dev("fnf.voice") !== "off";
+    $("st-trip-location").checked = dev("fnf.trip.location") !== "off";
     $("st-theme").value = v.theme || localStorage.getItem(THEME_KEY) || "light";
     $("st-dynamic").checked = localStorage.getItem("fnf_dynamic_greetings") !== "off";
   } catch (err) {
@@ -99,6 +105,7 @@ $("settings-form").addEventListener("submit", async e => {
     avatar: avatarFileName,
     theme: $("st-theme").value,
     personalise: $("st-personalise").checked ? "yes" : "no",
+    searchable: $("st-searchable").checked ? "yes" : "no",
   };
   await withBusy($("settings-save"), "Saving…", async () => {
     try {
@@ -111,6 +118,13 @@ $("settings-form").addEventListener("submit", async e => {
       }
       applyTheme(settings.theme);
       localStorage.setItem("fnf_dynamic_greetings", $("st-dynamic").checked ? "on" : "off");
+      // Trips (this device): off is remembered; on goes back to the default
+      const keep = (k, on) => on ? localStorage.removeItem(k) : localStorage.setItem(k, "off");
+      keep("fnf.trip.notify", $("st-trip-notify").checked);
+      keep("fnf.voice", $("st-trip-voice").checked);
+      keep("fnf.trip.location", $("st-trip-location").checked);
+      // alerts on: ask the browser now (this tap counts as permission to ask)
+      if ($("st-trip-notify").checked && "Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
       if (typeof renderShellAuth === "function") renderShellAuth();
       if (profileError) {
         say(st, `Settings saved, but the display name could not be updated: ${profileError.message}`, "error");

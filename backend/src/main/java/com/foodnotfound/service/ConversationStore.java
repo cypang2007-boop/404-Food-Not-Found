@@ -7,8 +7,6 @@ import org.springframework.stereotype.Service;
 import jakarta.annotation.PostConstruct;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Conversation history (spec v3 §3): every assistant conversation — wherever it started
@@ -93,26 +91,31 @@ public class ConversationStore {
  }
 
  /** The student's conversations, newest first. */
- public synchronized List<ConversationSummary> listFor(String userId) {
-  List<ConversationSummary> out = new ArrayList<>();
+ public synchronized ConversationSummary[] listFor(String userId) {
+  ConversationSummary[] out = new ConversationSummary[convCount];
+  int n = 0;
   for(int i=0;i<convCount;i++) {
    if(!userIds[i].equals(userId)) continue;
-   out.add(new ConversationSummary(sessionIds[i], titles[i], origins[i],
-    TimeUtil.stamp(createdAt[i]), TimeUtil.stamp(lastAt[i])));
+   ConversationSummary c = new ConversationSummary(sessionIds[i], titles[i], origins[i],
+    TimeUtil.stamp(createdAt[i]), TimeUtil.stamp(lastAt[i]));
+   // insertion sort, newest first (a newer one moves up past older ones; equal times keep their order)
+   int k = n++;
+   while(k>0 && out[k-1].lastAt().compareTo(c.lastAt())<0) { out[k] = out[k-1]; k--; }
+   out[k] = c;
   }
-  out.sort((a,b)->b.lastAt().compareTo(a.lastAt()));
-  return out;
+  return java.util.Arrays.copyOf(out, n);
  }
 
- public synchronized List<MessageView> messagesOf(String sessionId, String userId) {
-  List<MessageView> out = new ArrayList<>();
+ public synchronized MessageView[] messagesOf(String sessionId, String userId) {
   int c = findConv(sessionId);
-  if(c<0 || !userIds[c].equals(userId)) return out; // not yours → empty (no leak)
+  if(c<0 || !userIds[c].equals(userId)) return new MessageView[0]; // not yours → empty (no leak)
+  MessageView[] out = new MessageView[msgCount];
+  int n = 0;
   for(int i=0;i<msgCount;i++) {
    if(!msgSessions[i].equals(sessionId)) continue;
-   out.add(new MessageView(msgRoles[i], msgTexts[i], TimeUtil.stamp(msgAt[i])));
+   out[n++] = new MessageView(msgRoles[i], msgTexts[i], TimeUtil.stamp(msgAt[i]));
   }
-  return out;
+  return java.util.Arrays.copyOf(out, n);
  }
 
  /** Delete private assistant threads and their messages while leaving shared ride chats untouched. */

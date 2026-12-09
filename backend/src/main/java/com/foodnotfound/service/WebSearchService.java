@@ -23,7 +23,7 @@ import java.time.LocalDateTime;
  * - Limits: 5 searches per student per day, 30 for the whole app per day (≈ 900 a month); a query asked again
  *   within 24 h is answered from the cache and costs nothing.
  * - Every result keeps its link; the assistant shows them as "check before you buy". Nothing is stored on disk.
- * - #97 java.net.HttpURLConnection and util.JsonText, like AiHelper. The key is never logged or shown.
+ * - #97 java.net.HttpURLConnection and util.JsonText, like AIHelper. The key is never logged or shown.
  */
 @Service
 public class WebSearchService {

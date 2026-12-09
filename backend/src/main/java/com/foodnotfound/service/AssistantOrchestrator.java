@@ -38,14 +38,14 @@ public class AssistantOrchestrator {
  @Autowired(required=false) public void setWatches(RideWatches w) { this.watches = w; }
 
  /** Tests: default estimates, 200 sessions. */
- public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
+ public AssistantOrchestrator(AIHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
                               PreferenceManager preferences, Recommender recommender) {
   this(ai, carpools, restaurants, reviews, preferences, recommender, null, null, null,
    "RM2-4 per person per trip", "RM1.5-2.5 per km", "30-60 minutes typical", 200);
  }
 
  /** Tests of AI plan B: a student context from these sources. */
- public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
+ public AssistantOrchestrator(AIHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
                               PreferenceManager preferences, Recommender recommender, ProfileStore profiles,
                               AuthManager auth, RideHistory history) {
   this(ai, carpools, restaurants, reviews, preferences, recommender, profiles, auth, history,
@@ -53,7 +53,7 @@ public class AssistantOrchestrator {
  }
 
  @Autowired
- public AssistantOrchestrator(AiHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
+ public AssistantOrchestrator(AIHelper ai, CarpoolManager carpools, RestaurantManager restaurants, ReviewManager reviews,
                               PreferenceManager preferences, Recommender recommender, ProfileStore profiles,
                               AuthManager auth, RideHistory history,
                               @Value("${assistant.estimates.transit-fare:RM2-4 per person per trip}") String transitFare,

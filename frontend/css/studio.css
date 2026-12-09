@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap");
+/* fonts: loaded from member4.html <head> (with preconnect), not @import, so they download alongside the CSS */
 /* 404 Food Not Found — "Ink & Bronze, evening light".
    Builds on Member 1's identity (ink actions, bronze accents, Plus Jakarta Sans) and adds what it lacked:
    depth (ambient light, layered surfaces, an elevation scale), a real type scale, refined controls and motion.
@@ -933,7 +933,7 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 #saved-trips .saved-card h3{font-family:var(--font-display);font-weight:400;font-size:1.5rem}
 
 /* ================= sign-in: a student pass with a punched slot ================= */
-.auth-pop{padding-top:30px;overflow:hidden}
+.auth-pop{padding-top:30px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;max-height:calc(100vh - var(--topbar,56px) - 16px);max-height:calc(100dvh - var(--topbar,56px) - 16px)} /* phones: the whole form scrolls instead of being cut off */
 .auth-pop::before{content:"";position:absolute;left:50%;top:11px;width:46px;height:8px;translate:-50% 0;border-radius:5px;
  background:var(--paper);box-shadow:inset 0 1px 2px rgba(0,0,0,.25)}
 .auth-pop-head h2{font-family:var(--font-display);font-weight:400;font-size:1.55rem;letter-spacing:-.008em;line-height:1.05}
@@ -1259,6 +1259,7 @@ input[list]:hover::-webkit-calendar-picker-indicator{opacity:.9}
 .way-opt-chips{display:flex;flex-wrap:wrap;align-items:center;gap:4px 5px;min-width:0}
 .way-opt-sep{color:var(--muted);font-size:var(--t-xs)}
 .way-opt-walk{display:inline-flex;align-items:center;gap:3px;font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums}
+.way-opt-walk.is-all{gap:6px;font-size:var(--t-sm);font-weight:650;color:var(--ink)}
 .way-opt-line{display:inline-flex;align-items:center;gap:4px;padding:2px 8px 2px 5px;border-radius:7px;background:var(--ln,#256A3E);color:#fff;font-size:var(--t-xs);font-weight:750;letter-spacing:.01em}
 .way-opt-line[style*="#FFCD00"],.way-opt-line[style*="#84BD00"]{color:#1A1816}
 .way-opt-walk svg,.way-opt-line svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
@@ -1579,3 +1580,403 @@ dialog.sheet.admin-sheet{width:min(720px,calc(100vw - 24px));max-height:88dvh;pa
 .a-photo-preview img{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:none}
 .a-photo-preview .fine{flex:1;font-size:var(--t-2xs)}
 .a-bubble .a-photo{display:block;max-width:160px;max-height:160px;border-radius:12px;margin-bottom:6px}
+#food-scope-note{margin:2px 0 0;font-size:var(--t-xs);color:var(--muted)}
+
+/* ===================== Live buses in Plan + the live trip ===================== */
+.live-dot{position:relative;flex:none;width:8px;height:8px;border-radius:50%;background:var(--ok)}
+.live-dot::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ok);opacity:0;animation:live-ping 1.8s var(--ease) infinite}
+@keyframes live-ping{0%{transform:scale(.5);opacity:.7}100%{transform:scale(1.4);opacity:0}}
+@media (prefers-reduced-motion:reduce){.live-dot::after{animation:none}}
+.way-opt-live{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:var(--r-pill);background:var(--sunken);color:var(--ink-2);font-size:var(--t-xs);font-weight:650;font-variant-numeric:tabular-nums}
+.way-opt-live.is-live{background:var(--ok-soft);color:var(--ok)}
+.way-it-live{display:grid;gap:3px;margin-top:2px}
+.way-it-live:empty{display:none}
+.way-it-live-line{display:inline-flex;align-items:center;gap:6px;font-size:var(--t-xs);font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.way-it-live-line.is-live{color:var(--ok)}
+.way-it-live-line.is-warn,.way-it-live-warn{color:var(--warn)}
+.way-it-live-warn{font-size:var(--t-xs)}
+/* Start / Save, between the route list and its steps */
+.trip-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:12px 0 4px;padding:12px;border-radius:var(--r-card);background:var(--soft);border:1px dashed var(--line-strong)}
+.trip-bar .button{display:inline-flex;align-items:center;gap:8px}
+.trip-start{flex:1 1 160px;justify-content:center}
+.trip-save.is-done{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.trip-bar-hint{flex-basis:100%;margin:0;font-size:var(--t-xs);color:var(--muted)}
+.trip-ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* the live trip, Waze-style: the map fills the screen; the next move top-left on a dark card,
+   the arrival on a paper card at the bottom (tap it for the details), map buttons on the right */
+.trip-sheet{position:fixed;inset:0;z-index:1100;background:#E6E3DC;overflow:hidden}
+.trip-sheet[hidden]{display:none}
+body.trip-open{overflow:hidden}
+.trip-map{position:absolute;inset:0}
+.trip-sheet .leaflet-control-attribution{margin:calc(env(safe-area-inset-top,0px) + 4px) 4px 0 0;font-size:10px;max-width:46vw}
+.nav-top{position:absolute;z-index:1000;top:calc(env(safe-area-inset-top,0px) + 12px);left:12px;width:min(400px,calc(100% - 88px));display:grid;justify-items:start;gap:6px;pointer-events:none}
+.nav-turn{--ln:#2F8F5B;width:100%;box-sizing:border-box;display:grid;grid-template-columns:56px 1fr;align-items:center;gap:14px;padding:14px 18px 14px 14px;border-radius:20px;
+ background:#22272B;color:#fff;box-shadow:0 10px 28px -10px rgba(0,0,0,.55);pointer-events:auto}
+.nav-ico{position:relative;display:grid;place-items:center;width:56px;height:56px;border-radius:16px}
+.nav-ico svg{width:46px;height:46px;fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.nav-turn[data-kind="ride"] .nav-ico{background:var(--ln)}
+.nav-turn[data-kind="ride"] .nav-ico svg{width:34px;height:34px;stroke-width:2}
+.nav-turn[data-kind="done"] .nav-ico svg{stroke:#7BD88F}
+.nav-ico.is-live::after{content:"";position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;background:#7BD88F;border:2px solid #22272B;animation:nav-pulse 1.6s ease-in-out infinite}
+@keyframes nav-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.nav-ico.is-live::after{animation:none}}
+.nav-txt{display:grid;gap:2px;min-width:0}
+.nav-txt strong{font:800 clamp(26px,4.2vw,32px)/1.05 var(--font-board,var(--font-ui));font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.nav-txt span{font-size:17px;font-weight:600;line-height:1.3;color:#E9ECEF;overflow-wrap:anywhere}
+.nav-txt small{font-size:13px;color:#AEB5BC}
+.nav-then{margin:0;max-width:100%;padding:8px 14px;border-radius:14px;background:#343B41;color:#E9ECEF;font-size:14px;font-weight:600;box-shadow:0 6px 18px -8px rgba(0,0,0,.5);pointer-events:auto}
+.nav-then[hidden]{display:none}
+.nav-then.is-urgent{background:#B3261E;color:#fff}
+.nav-side{position:absolute;z-index:1000;right:12px;top:calc(env(safe-area-inset-top,0px) + 40px);display:grid;gap:10px}
+.nav-btn{display:grid;place-items:center;width:48px;height:48px;padding:0;border-radius:50%;border:0;background:var(--surface);color:var(--ink);box-shadow:0 4px 14px -4px rgba(0,0,0,.4);cursor:pointer}
+.nav-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.nav-btn:hover{background:var(--soft)}
+.nav-btn:focus-visible{outline:3px solid #1A73E8;outline-offset:2px}
+.nav-me svg{fill:currentColor;stroke-width:1.6}
+.nav-me.is-on{color:#1A73E8}
+.nav-me:not(.is-on){background:#1A73E8;color:#fff} /* not following you: this brings the map back */
+.nav-bottom{position:absolute;z-index:1000;left:50%;bottom:16px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));box-sizing:border-box;display:grid;gap:12px;
+ padding:12px 14px 14px;border-radius:24px;background:var(--paper);color:var(--ink);box-shadow:0 14px 36px -12px rgba(28,25,21,.55)}
+.nav-eta{display:grid;grid-template-columns:48px 1fr;align-items:center;gap:12px}
+.nav-end{background:var(--bad);color:#fff;box-shadow:none}
+.nav-end:hover{background:color-mix(in srgb,var(--bad) 85%,#000)}
+.nav-eta-main{position:relative;display:grid;justify-items:center;gap:2px;padding:4px 40px 4px 0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;border-radius:14px}
+.nav-eta-main:focus-visible{outline:3px solid #1A73E8}
+.nav-eta-main strong{font:800 30px/1.05 var(--font-board,var(--font-ui));font-variant-numeric:tabular-nums}
+.nav-eta-main>span:not(.nav-more){font-size:var(--t-sm);font-weight:600;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.nav-more{position:absolute;right:4px;top:50%;margin-top:-17px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--soft)}
+.nav-more svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform var(--fast) var(--ease)}
+.nav-eta-main[aria-expanded="true"] .nav-more svg{transform:rotate(180deg)}
+.nav-action:empty{display:none}
+.nav-action .trip-next{margin:0;min-height:50px;font-size:var(--t-md)}
+.nav-action .trip-done-row{margin:0}
+.trip-title{margin:0;font-size:var(--t-md);line-height:1.25}
+.trip-sub{margin:-10px 0 0;font-size:var(--t-xs);color:var(--muted)}
+.trip-scroll{overflow:auto;max-height:min(46vh,420px);padding:12px 2px 2px;display:grid;align-content:start;gap:14px;border-top:1px dashed var(--line-strong)}
+.trip-scroll[hidden]{display:none}
+@media (max-width:700px){
+ .nav-top{left:10px;width:calc(100% - 80px)}
+ .nav-side{right:10px}
+ .nav-bottom{left:0;bottom:0;transform:none;width:100%;border-radius:24px 24px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+ .nav-turn{grid-template-columns:48px 1fr;gap:12px;padding:12px 14px 12px 12px}
+ .nav-ico{width:48px;height:48px}
+ .nav-ico svg{width:40px;height:40px}
+}
+/* the step you're on: a ticket with a perforated edge */
+.trip-card{position:relative;padding:16px 16px 14px;border-radius:var(--r-card);background:var(--surface);box-shadow:var(--e1);
+ -webkit-mask:radial-gradient(circle 7px at 0 64px,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 7px at 100% 64px,#0000 98%,#000) right/51% 100% no-repeat;
+ mask:radial-gradient(circle 7px at 0 64px,#0000 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 7px at 100% 64px,#0000 98%,#000) right/51% 100% no-repeat}
+.trip-kicker{margin:0;font-size:var(--t-2xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.trip-big{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;margin:6px 0 10px;padding-bottom:12px;border-bottom:2px dashed var(--line)}
+.trip-big strong{font:750 var(--t-xl)/1.1 var(--font-board,var(--font-ui));font-variant-numeric:tabular-nums;color:var(--ink)}
+.trip-big span{font-weight:600;color:var(--ink-2)}
+.trip-big .live-dot{align-self:center}
+.trip-line{margin:0 0 6px;color:var(--ink-2)}
+.trip-advice{margin:0 0 8px;font-weight:700;color:var(--ok)}
+.trip-advice.is-urgent{color:var(--bad)}
+.trip-warn{margin:0 0 6px;padding:6px 10px;border-radius:var(--r-input);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent);background:var(--warn-soft);color:var(--ink);font-size:var(--t-sm)}
+.trip-note{margin:0 0 6px;font-size:var(--t-xs);color:var(--muted)}
+.trip-next{width:100%;margin-top:8px}
+.trip-crowd{display:grid;gap:6px;margin-top:10px}
+.trip-crowd-q{font-size:var(--t-sm);font-weight:600;color:var(--ink-2)}
+.trip-crowd-row{display:flex;flex-wrap:wrap;gap:6px}
+.trip-crowd-row .chip{min-height:32px;padding:3px 12px;font-size:var(--t-sm)}
+.trip-done-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.trip-done-row .button{flex:1 1 120px}
+/* the whole trip as a rail */
+.trip-steps{list-style:none;margin:0;padding:0;display:grid}
+.trip-step{--ln:var(--muted);position:relative;padding:6px 0 10px 26px;font-size:var(--t-sm);color:var(--ink-2)}
+.trip-step::before{content:"";position:absolute;left:5px;top:8px;width:12px;height:12px;border-radius:50%;border:3px solid var(--ln);background:var(--paper);box-sizing:border-box}
+.trip-step::after{content:"";position:absolute;left:10px;top:22px;bottom:-6px;width:2px;background:var(--ln)}
+.trip-step[data-kind="walk"]::after{background:repeating-linear-gradient(var(--muted) 0 3px,transparent 3px 7px)}
+.trip-step:last-child::after{display:none}
+.trip-step.is-done{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
+.trip-step.is-done::before{background:var(--ln)}
+.trip-step.is-now{font-weight:700;color:var(--ink)}
+.trip-step.is-now::before{box-shadow:0 0 0 4px color-mix(in srgb,var(--ln) 25%,transparent)}
+.trip-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:4px;border-top:1px solid var(--line)}
+.trip-src{margin:0;flex:1 1 200px;font-size:var(--t-xs);color:var(--muted)}
+.button.danger-outline{background-image:none;background:transparent;color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);box-shadow:none}
+.button.danger-outline:hover{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
+/* the small bar while a trip runs and the sheet is closed */
+.trip-mini{position:fixed;z-index:var(--z-pop);left:50%;bottom:20px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:calc(100vw - 24px);
+ padding:10px 14px;border:0;border-radius:var(--r-pill);background:var(--ink);color:var(--paper);box-shadow:var(--e2);font:inherit;font-size:var(--t-sm);cursor:pointer}
+.trip-mini[hidden]{display:none}
+.trip-mini strong{white-space:nowrap}
+.trip-mini span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
+.trip-mini .trip-mini-open{opacity:1;font-weight:700;padding:2px 10px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--paper) 18%,transparent)}
+@media (max-width:700px){
+ .trip-mini{bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+}
+/* bus markers (Plan map and the live trip): a bus in its line's colour with its number, an arrow for its heading */
+.bus-marker{background:none;border:0;display:grid;place-items:center}
+.busm{position:relative;z-index:1;display:inline-flex;align-items:center;gap:3px;height:24px;padding:0 7px 0 5px;border-radius:12px;background:var(--c);color:#fff;
+ border:2px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.25),0 3px 8px -2px rgba(0,0,0,.35);font:700 11px/1 var(--font-ui);white-space:nowrap}
+.busm svg{width:15px;height:15px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.busm-arrow{position:absolute;left:50%;top:50%;width:42px;height:42px;margin:-21px 0 0 -21px;pointer-events:none}
+.busm-arrow::before{content:"";position:absolute;left:50%;top:0;margin-left:-6px;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:8px solid #1C1915}
+.bus-marker.is-mine .busm{height:28px;font-size:12px;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 30%,transparent),0 3px 10px -2px rgba(0,0,0,.45)}
+.bus-marker.is-stale .busm{filter:grayscale(.7);opacity:.7}
+/* stop names on the map: where you get on and off */
+.leaflet-tooltip.stop-tag{padding:2px 7px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);
+ font:650 11px/1.3 var(--font-ui);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.leaflet-tooltip.stop-tag::before{display:none}
+.map-live-badge{position:absolute;z-index:500;left:10px;top:10px;display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:var(--r-pill);
+ background:var(--surface);color:var(--ok);font:650 var(--t-xs) var(--font-ui);box-shadow:var(--e1)}
+.map-live-badge[hidden]{display:none}
+/* Saved: what kind of trip a card is */
+.saved-kind{justify-self:start;display:inline-block;margin-bottom:4px;padding:2px 9px;border-radius:var(--r-pill);background:var(--bronze-100);color:var(--bronze-700);font-size:var(--t-2xs);font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.saved-kind.is-transit{background:var(--ok-soft);color:var(--ok)}
+.saved-kind.is-now{background:var(--ink);color:var(--paper)}
+/* you, on the trip map: a navigation arrow that turns with you */
+.me-marker{background:none;border:0}
+.me-arrow{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,#1A73E8 18%,transparent);transition:transform .2s linear}
+.me-arrow svg{width:26px;height:26px;fill:#1A73E8;stroke:#fff;stroke-width:2;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+@media (prefers-reduced-motion:reduce){.me-arrow{transition:none}}
+/* every other bus on the map (Moovit-style): small, in its line's colour, a notch for where it's heading */
+.bus-marker.is-other{z-index:auto}
+.busd{position:relative;z-index:1;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--c);border:2px solid #fff;box-sizing:border-box;
+ box-shadow:0 1px 2px rgba(0,0,0,.25),0 2px 6px -2px rgba(0,0,0,.35)}
+.busd svg{width:14px;height:14px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.busd-arrow{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;pointer-events:none}
+.busd-arrow::before{content:"";position:absolute;left:50%;top:0;margin-left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:6px solid #1C1915}
+.bus-marker.is-other.is-stale .busd{filter:grayscale(.8);opacity:.6}
+/* a calmer base map on the trip and Plan maps, so the line to follow and the buses stand out */
+.trip-map .leaflet-tile-pane,.way-map .leaflet-tile-pane{filter:saturate(.4) brightness(1.04) contrast(.9)}
+/* with location on the trip moves on by itself; the manual step is a quiet link in the details */
+.trip-next.is-quiet{width:auto;min-height:36px;margin-top:10px;padding:4px 14px;font-size:var(--t-sm);color:var(--ink-2)}
+/* Rides follows its own width, not the window's: with the Assistant (and its history) open it gets narrow,
+   so the board and "Your trips" stack, and the filters drop to fewer columns before labels can collide */
+#rides{container-type:inline-size;container-name:rides}
+@container rides (max-width:860px){ #rides .rides-layout{grid-template-columns:minmax(0,1fr)} }
+@container rides (max-width:720px){ #rides .search-form.ride-filters{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@container rides (max-width:480px){ #rides .search-form.ride-filters{grid-template-columns:minmax(0,1fr)} }
+/* Social search, Instagram-style: a soft rounded field; results as rows (photo, bold name, grey details, one action) */
+.social-search{margin:0 0 var(--s4)}
+.social-search-field{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 6px 0 14px;border-radius:12px;background:var(--soft);
+ border:1px solid transparent;transition:border-color var(--fast) var(--ease),background var(--fast) var(--ease)}
+.social-search-field:focus-within{background:var(--surface);border-color:var(--line-strong);box-shadow:var(--e1)}
+.social-search-field>svg{flex:none;width:18px;height:18px;fill:none;stroke:var(--muted);stroke-width:2;stroke-linecap:round}
+.social-search-field input{flex:1;min-width:0;height:42px;padding:0;border:0;background:none;box-shadow:none;outline:none;color:var(--ink);font:inherit;font-size:16px}
+.social-search-field input::-webkit-search-cancel-button{display:none}
+.social-search-clear{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:50%;background:var(--line);color:var(--ink-2);cursor:pointer}
+.social-search-clear svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.social-search-clear[hidden],.social-search-panel[hidden]{display:none}
+.social-search-panel{margin-top:8px;border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface);box-shadow:var(--e2);overflow:hidden}
+.social-search-status{margin:0;padding:12px 16px;font-size:var(--t-sm);color:var(--muted)}
+.social-search-status:empty{display:none}
+.social-search-results{list-style:none;margin:0;padding:4px 0;max-height:min(420px,55vh);overflow:auto}
+.social-search-results:empty{display:none}
+.social-hit{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:12px;padding:8px 16px}
+.social-hit:hover{background:var(--soft)}
+.social-hit-avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;overflow:hidden;border:0;color:var(--ink);font-weight:700;font-size:var(--t-sm)}
+.social-hit-avatar .avatar-img{width:100%;height:100%;object-fit:cover}
+.social-hit-text{display:grid;gap:1px;min-width:0}
+.social-hit-name{justify-self:start;max-width:100%;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:700;font-size:var(--t-sm);
+ text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button.social-hit-name{cursor:pointer}
+button.social-hit-name:hover{text-decoration:underline}
+.social-hit-meta{font-size:var(--t-xs);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.social-hit-tag{justify-self:start;margin-top:2px;padding:1px 8px;border-radius:var(--r-pill);background:var(--bronze-100,var(--soft));color:var(--ink-2);font-size:var(--t-2xs);font-weight:700}
+.social-hit-action .button{min-width:88px;min-height:34px;padding:4px 14px}
+.social-hit-state{font-size:var(--t-sm);font-weight:600;color:var(--muted)}
+.social-nearby-toggle{flex:none;white-space:nowrap}
+.social-nearby-toggle[hidden]{display:none}
+@media (max-width:520px){ .social-hit{padding:8px 12px;gap:10px} .social-hit-action .button{min-width:76px} }
+/* touch screens: small text links and buttons get a 32 px+ tap area without moving anything (padding in, margin out) */
+@media (pointer:coarse){
+ .restaurant-title-btn,.restaurant-map-link,.link-btn,#plan .link{padding-block:7px;margin-block:-7px}
+ .avatar-profile-button{min-width:36px;min-height:36px;display:inline-grid;place-items:center}
+ .restaurant-facts{row-gap:14px} /* room for the links' 7 px tap edges, so two rows never share a tap */
+ .fare-open{min-height:32px}
+}
+/* the small trip bar floats over the page: leave room for it so the last lines can scroll above it */
+body:has(#trip-mini:not([hidden])) .app-main{padding-bottom:calc(var(--s6,48px) + 64px)}
+/* the buses of your trip stand out: bigger pills with the line number; the one you're catching or riding
+   pulses and is labelled "Your bus". Other lines (only with "All buses" on) stay small. */
+.bus-marker:not(.is-other) .busm{height:28px;padding:0 9px 0 6px;gap:4px;font-size:12.5px;border-width:2.5px}
+.bus-marker:not(.is-other) .busm svg{width:17px;height:17px}
+.bus-marker.is-mine .busm{height:34px;padding:0 12px 0 8px;font-size:14px;
+ box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 30%,transparent),0 6px 16px -4px rgba(0,0,0,.5)}
+.bus-marker.is-mine .busm svg{width:20px;height:20px}
+.bus-marker.is-mine .busm::after{content:"";position:absolute;inset:-5px;border-radius:999px;border:3px solid var(--c);opacity:0;animation:busm-ping 1.8s ease-out infinite;pointer-events:none}
+@keyframes busm-ping{0%{transform:scale(.92);opacity:.75}100%{transform:scale(1.5);opacity:0}}
+@media (prefers-reduced-motion:reduce){.bus-marker.is-mine .busm::after{animation:none}}
+.busm-you{position:absolute;z-index:2;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);padding:2px 8px;border-radius:var(--r-pill);
+ background:#1C1915;color:#fff;font:700 11px/1.4 var(--font-ui);white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);pointer-events:none}
+/* the map toggles: "All buses" on the trip map (filled when on) and next to the Plan map's live badge */
+.nav-buses.is-on{background:#1A73E8;color:#fff}
+.map-bus-toggle{margin-left:4px;padding:3px 10px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--surface);color:var(--ink);
+ font:600 var(--t-xs) var(--font-ui);cursor:pointer}
+.map-bus-toggle[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.map-bus-toggle:focus-visible{outline:3px solid #1A73E8;outline-offset:2px}
+/* "Start trip" on the Bike tab: the main action among the chips (filled), the app links stay outlined */
+.way-chip.way-chip-go{background:var(--ink);color:var(--paper);border-color:var(--ink);font-family:inherit}
+.way-chip.way-chip-go:hover{background:color-mix(in srgb,var(--ink) 86%,#fff)}
+.way-chip.way-chip-go:focus-visible{outline:3px solid #1A73E8;outline-offset:2px}
+/* full-screen Plan map: the plan panel's "<" button takes the top-left corner, so the live-bus badge moves to the bottom-left */
+.way-map-wrap.is-full .map-live-badge{top:auto;bottom:16px;left:12px}
+/* no location yet: ask for it (the trip then follows you) instead of "I'm at …" */
+.nav-locate{display:grid;gap:8px}
+.nav-locate p{margin:0;font-size:var(--t-sm);color:var(--ink-2);text-align:center}
+.nav-locate .button{width:100%;min-height:46px}
+/* Waze-style warning under the dark card: icon, what, how far */
+.nav-alert{display:inline-flex;align-items:center;gap:8px;margin:0;max-width:100%;padding:8px 14px 8px 8px;border-radius:14px;color:#fff;font-size:14px;
+ box-shadow:0 6px 18px -8px rgba(0,0,0,.5);pointer-events:auto}
+.nav-alert[hidden]{display:none}
+.nav-alert.is-warn{background:#C46A00}
+.nav-alert.is-bad{background:#B3261E}
+.nav-alert strong{font-weight:750;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-alert span{white-space:nowrap;font-variant-numeric:tabular-nums}
+.nav-alert-ico{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.2);flex:none}
+.nav-alert-ico svg,.road-alert svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* the same warnings on the map, on the road */
+.road-alert-wrap{background:none;border:0}
+.road-alert{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2px solid #fff;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.road-alert.is-warn{background:#C46A00}
+.road-alert.is-bad{background:#B3261E}
+/* your speed, bottom left while driving or cycling; red over a camera's limit */
+.nav-speed{position:absolute;z-index:1000;left:14px;bottom:calc(var(--nav-bottom-h,150px) + 14px);display:grid;place-items:center;align-content:center;width:64px;height:64px;
+ border-radius:50%;background:var(--surface);color:var(--ink);border:3px solid var(--line-strong);box-shadow:0 6px 16px -6px rgba(0,0,0,.45);line-height:1}
+.nav-speed[hidden]{display:none}
+.nav-speed strong{font:800 22px/1 var(--font-board,var(--font-ui));font-variant-numeric:tabular-nums}
+.nav-speed span{font-size:10px;font-weight:700;color:var(--muted)}
+.nav-speed.is-over{border-color:#B3261E;color:#B3261E}
+/* voice off: the speaker button looks switched off */
+.nav-voice.is-muted{color:var(--muted)}
+.nav-voice.is-muted svg path:last-child{opacity:.25}
+@media (max-width:700px){ .nav-speed{width:56px;height:56px;left:10px} .nav-speed strong{font-size:19px} }
+/* the open panel stays short: the map must stay visible (about a third of the screen at most) */
+.trip-scroll{max-height:min(32vh,320px);gap:10px}
+.trip-steps[hidden]{display:none}
+/* the directions list (car, motorbike, bicycle, walk): arrow, words, distance from you; the next turn highlighted */
+.nav-dirs-title{margin:0;font-size:var(--t-sm);font-weight:750;color:var(--ink-2)}
+.nav-dirs{list-style:none;margin:0;padding:0;display:grid}
+.nav-dir{display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid var(--line)}
+.nav-dir:last-child{border-bottom:0}
+.nav-dir-ico{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--soft);color:var(--ink)}
+.nav-dir-ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.nav-dir-text{font-size:var(--t-sm);line-height:1.3;color:var(--ink)}
+.nav-dir-dist{font-size:var(--t-sm);font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.nav-dir.is-next{border-radius:12px;background:#22272B;border-bottom-color:transparent;margin-bottom:4px}
+.nav-dir.is-next .nav-dir-ico{background:rgba(255,255,255,.14);color:#fff}
+.nav-dir.is-next .nav-dir-text{color:#fff;font-weight:700}
+.nav-dir.is-next .nav-dir-dist{color:#fff}
+.nav-dir-wait{padding:8px 4px;font-size:var(--t-sm);color:var(--muted)}
+.nav-btn[hidden]{display:none}
+@media (max-width:700px){
+ .nav-side{gap:8px}
+ .nav-btn{width:44px;height:44px}
+ .nav-btn svg{width:20px;height:20px}
+ .trip-scroll{max-height:30vh}
+}
+/* ===== compact trip screen: everything smaller so the map stays clear (overrides the sizes above) ===== */
+.nav-top{width:min(340px,calc(100% - 72px));gap:5px;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px}
+.nav-turn{grid-template-columns:40px 1fr;gap:10px;padding:9px 14px 9px 9px;border-radius:16px}
+.nav-ico{width:40px;height:40px;border-radius:12px}
+.nav-ico svg{width:32px;height:32px}
+.nav-turn[data-kind="ride"] .nav-ico svg{width:24px;height:24px}
+.nav-txt strong{font-size:22px}
+.nav-txt span{font-size:14px}
+.nav-txt small{font-size:11.5px}
+.nav-then{padding:5px 11px;border-radius:11px;font-size:12.5px}
+.nav-alert{gap:6px;padding:5px 11px 5px 5px;border-radius:11px;font-size:12.5px}
+.nav-alert-ico{width:22px;height:22px;border-radius:6px}
+.nav-alert-ico svg{width:15px;height:15px}
+.nav-side{right:10px;top:calc(env(safe-area-inset-top,0px) + 34px);gap:7px}
+.nav-btn{width:40px;height:40px}
+.nav-btn svg{width:19px;height:19px}
+.nav-bottom{bottom:12px;width:min(460px,calc(100% - 20px));gap:8px;padding:8px 12px 10px;border-radius:20px}
+.nav-eta{grid-template-columns:40px 1fr;gap:10px}
+.nav-end{width:40px;height:40px}
+.nav-eta-main{padding:2px 34px 2px 0}
+.nav-eta-main strong{font-size:22px}
+.nav-eta-main>span:not(.nav-more){font-size:12px}
+.nav-more{width:28px;height:28px;margin-top:-14px}
+.nav-locate p{font-size:12.5px}
+.nav-locate .button{min-height:38px}
+.nav-action .trip-next{min-height:40px;font-size:var(--t-sm)}
+.trip-scroll{max-height:min(28vh,280px);padding-top:8px}
+.nav-dir{padding:6px 4px;gap:8px;grid-template-columns:28px minmax(0,1fr) auto}
+.nav-dir-ico{width:28px;height:28px;border-radius:8px}
+.nav-dir-ico svg{width:17px;height:17px}
+.nav-dir-text,.nav-dir-dist{font-size:13px}
+.nav-speed{width:50px;height:50px;left:10px;border-width:2px}
+.nav-speed strong{font-size:17px}
+.nav-speed span{font-size:9px}
+@media (max-width:700px){
+ .nav-top{width:calc(100% - 64px);left:8px}
+ .nav-turn{grid-template-columns:34px 1fr;padding:8px 12px 8px 8px}
+ .nav-ico{width:34px;height:34px}
+ .nav-ico svg{width:28px;height:28px}
+ .nav-txt strong{font-size:20px}
+ .nav-txt span{font-size:13.5px}
+ .nav-side{right:8px}
+ .nav-btn{width:38px;height:38px}
+ .nav-bottom{left:0;bottom:0;width:100%;transform:none;border-radius:18px 18px 0 0;padding:8px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+ .nav-speed{width:46px;height:46px}
+ .nav-speed strong{font-size:16px}
+ .trip-scroll{max-height:26vh}
+}
+/* the road ahead: each row = icon · words (+ a small second line) · distance; warnings coloured; the next item dark */
+.nav-dir-words{display:grid;gap:1px;min-width:0}
+.nav-dir-sub{font-size:11.5px;color:var(--muted)}
+.nav-dir.is-alert.is-warn .nav-dir-ico{background:#C46A00;color:#fff}
+.nav-dir.is-alert.is-bad .nav-dir-ico{background:#B3261E;color:#fff}
+.nav-dir.is-alert .nav-dir-text{font-weight:700}
+.nav-dir.is-over .nav-dir-sub{color:#B3261E;font-weight:700}
+.nav-dir.is-weather .nav-dir-ico{background:#1A73E8;color:#fff}
+.nav-dir.is-weather .nav-dir-text{font-weight:700}
+.nav-dir.is-next .nav-dir-sub{color:rgba(255,255,255,.75)}
+.nav-dir.is-next.is-alert.is-warn{background:#8A4A00}
+.nav-dir.is-next.is-alert.is-bad{background:#8C1D18}
+.nav-dir.is-arrive .nav-dir-ico{background:var(--ink);color:var(--paper)}
+
+/* the bus & train overview (Moovit-style): total and fare, the chain of steps, when it leaves, one row per step */
+.trip-ov{display:grid;gap:8px}
+.trip-ov-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.trip-ov-head strong{font:800 18px/1.1 var(--font-board,var(--font-ui));font-variant-numeric:tabular-nums}
+.trip-ov-head span{font-size:12.5px;font-weight:650;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.trip-ov-chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.trip-ov-chip{--ln:var(--ink-2);display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 7px;border-radius:8px;font-size:12px;color:var(--ink)}
+.trip-ov-chip svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.trip-ov-chip b{font-weight:750;font-variant-numeric:tabular-nums}
+.trip-ov-chip.is-now{outline:2px solid var(--ln);outline-offset:1px;background:color-mix(in srgb,var(--ln) 12%,transparent)}
+.trip-ov-chip.is-done{opacity:.45}
+.trip-ov-sep{color:var(--muted);font-size:13px}
+.trip-ov-leaves{margin:0;display:flex;align-items:center;flex-wrap:wrap;gap:2px;font-size:12.5px;color:var(--ink-2)}
+.trip-ov-leaves strong{color:var(--ok);font-weight:750}
+.trip-ov-legs{list-style:none;margin:0;padding:0;display:grid}
+.trip-ov-leg{--ln:var(--muted);position:relative;padding:6px 0 8px 22px}
+.trip-ov-leg::before{content:"";position:absolute;left:3px;top:9px;width:11px;height:11px;border-radius:50%;border:3px solid var(--ln);background:var(--paper);box-sizing:border-box}
+.trip-ov-leg::after{content:"";position:absolute;left:7.5px;top:22px;bottom:-5px;width:2px;background:var(--ln)}
+.trip-ov-leg[data-kind="walk"]::after{background:repeating-linear-gradient(var(--muted) 0 3px,transparent 3px 7px)}
+.trip-ov-leg:last-child::after{display:none}
+.trip-ov-leg.is-done{opacity:.5}
+.trip-ov-leg.is-done::before{background:var(--ln)}
+.trip-ov-leg.is-now::before{box-shadow:0 0 0 4px color-mix(in srgb,var(--ln) 25%,transparent)}
+.trip-ov-words{display:grid;gap:1px}
+.trip-ov-words strong{font-size:13px;font-weight:750;color:var(--ink)}
+.trip-ov-words span{font-size:12px;color:var(--muted)}
+.trip-ov-words .trip-ov-live{color:var(--ok);font-weight:700}
+.trip-ov-leg.is-now .trip-ov-words strong::after{content:"Now";margin-left:6px;padding:0 6px;border-radius:var(--r-pill);background:var(--ink);color:var(--paper);font-size:10px;vertical-align:2px}
+.trip-ov-chip.is-ride{--ln:#256A3E;background:var(--ln);color:#fff}
+.trip-ov-chip.is-ride.is-now{background:var(--ln);outline-color:var(--ink)}
+/* overview rows: an icon per step (walk grey; bus and train in their line colour) joined by the line; times on the right */
+.trip-ov-leg{padding:6px 0 10px 38px}
+.trip-ov-leg::before{display:none}
+.trip-ov-leg::after{left:13px;top:34px;bottom:-4px;width:3px;border-radius:2px}
+.trip-ov-ico{position:absolute;left:0;top:5px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--ink-2);border:1px solid var(--line)}
+.trip-ov-ico svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.trip-ov-ico.is-ride{background:var(--ln);border-color:var(--ln);color:#fff}
+.trip-ov-leg.is-now .trip-ov-ico{box-shadow:0 0 0 4px color-mix(in srgb,var(--ln) 25%,transparent)}
+.trip-ov-leg.is-done .trip-ov-ico::after{content:"✓";position:absolute;right:-4px;bottom:-4px;width:14px;height:14px;border-radius:50%;background:var(--ok);color:#fff;font:700 9px/14px var(--font-ui);text-align:center}
+.trip-ov-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.trip-ov-when{flex:none;font-size:12px;font-weight:700;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* Settings: small group titles (Trips, Privacy) */
+.settings-group-title{margin:14px 0 2px;font-size:var(--t-2xs);font-weight:750;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+/* Details › Getting there: "Leaving [Now ▾]" re-plans the journey for later */
+.trip-when{display:inline-flex;align-items:center;gap:8px;margin:0 0 10px;font-size:var(--t-sm);font-weight:650;color:var(--ink-2)}
+.trip-when-select{min-height:36px;padding:4px 30px 4px 12px;border-radius:var(--r-pill);font-size:var(--t-sm);font-weight:650}
+/* while the first GPS reading comes in: a quiet line, no button */
+.nav-locate.is-finding p{color:var(--muted);font-size:12.5px}

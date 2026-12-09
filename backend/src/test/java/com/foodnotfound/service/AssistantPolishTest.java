@@ -32,16 +32,16 @@ class AssistantPolishTest {
  private CarpoolManager cp;
  private PreferenceManager prefs;
 
- static class StubAi extends AiHelper {
+ static class StubAi extends AIHelper {
   String answer; int calls;
   StubAi(String answer) { super("http://localhost/x", "m", "test-key"); this.answer = answer; }
   @Override public String ask(String system, String prompt) { calls++; return answer; }
  }
 
- private AssistantOrchestrator orchestrator(AiHelper ai) {
+ private AssistantOrchestrator orchestrator(AIHelper ai) {
   cp = new CarpoolManager(30, dir.toString()); cp.load();
   prefs = new PreferenceManager(dir.toString()); prefs.load();
-  return new AssistantOrchestrator(ai==null ? new AiHelper("http://x", "m", "") : ai, cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]), new ReviewManager(), prefs, new Recommender());
+  return new AssistantOrchestrator(ai==null ? new AIHelper("http://x", "m", "") : ai, cp, new RestaurantManager(new com.foodnotfound.model.Restaurant[0]), new ReviewManager(), prefs, new Recommender());
  }
  @BeforeEach void freeze() { TimeUtil.useClock(Clock.fixed(LocalDateTime.of(2026, 11, 28, 12, 0).atZone(KL).toInstant(), KL)); }
  @AfterEach void reset() { TimeUtil.resetClock(); }

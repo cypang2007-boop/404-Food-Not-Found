@@ -9,15 +9,11 @@ let nearbyWatchId = null;
 let nearbyResultsRefresh = null;
 let lastGpsSentAt = 0;
 let nearbyPermissionDenied = false;
-let nearbyManuallyStopped = false;
-const NEARBY_OPT_IN_KEY = "fnf.nearbyOptIn";
-// Sharing starts only after the student clicks "Share my approximate location"; the choice lasts for this browser session.
-function nearbyOptedIn() {
-  try { return sessionStorage.getItem(NEARBY_OPT_IN_KEY) === "1"; } catch { return false; }
-}
-function setNearbyOptIn(on) {
-  try { if (on) sessionStorage.setItem(NEARBY_OPT_IN_KEY, "1"); else sessionStorage.removeItem(NEARBY_OPT_IN_KEY); } catch { /* private mode: opt-in lasts for this page only */ }
-}
+// "Hide me from Nearby": remembered on this device until the student turns it back on
+const NEARBY_HIDDEN_KEY = "fnf.nearby.hidden";
+let nearbyManuallyStopped = (() => { try { return localStorage.getItem(NEARBY_HIDDEN_KEY) === "1"; } catch { return false; } })();
+// Nearby starts by itself when Social opens. The browser asks for location only if it hasn't been allowed yet;
+// the server keeps a rough ~500 m area, and presence stops when Social is closed or the tab is hidden.
 let nearbyLocationMessage = "";
 let nearbyLocationReady = false;
 let socialHighlightGroups = { friends: [], peers: [], suggestions: [], nearby: [] };
@@ -56,13 +52,15 @@ async function loadSocial() {
     renderSocialHighlights();
     renderHiddenPeople();
     say($("social-status"), "");
-    if (!nearbySharingMode) {
-      const locationMessage = nearbyLocationMessage || (nearbyManuallyStopped
-        ? "Nearby sharing is off."
-        : "Location will be requested when Social is open.");
-      say($("social-location-status"), locationMessage, nearbyLocationMessage ? "info" : "");
-      updateSharingControls();
-      $("social-nearby").replaceChildren(el("p", "list-empty", "Nearby matches appear when you allow location access and other students are sharing."));
+    updateSharingControls();
+    if (nearbyManuallyStopped) {
+      say($("social-location-status"), "");
+      $("social-nearby").replaceChildren(el("p", "list-empty", "You're hidden from Nearby: no one sees you, and you don't see them. Tap \u201cShow me in Nearby\u201d to turn it back on."));
+    } else if (!nearbySharingMode) {
+      say($("social-location-status"), nearbyLocationMessage, nearbyLocationMessage ? "error" : "");
+      $("social-nearby").replaceChildren(el("p", "list-empty", nearbyLocationMessage
+        ? "No people nearby to show without your location."
+        : "Looking for people near you…"));
     } else {
       refreshNearbyMatches();
     }
@@ -269,7 +267,7 @@ async function refreshNearbyMatches() {
   if (!currentUser() || !nearbySharingMode || !nearbyLocationReady || !viewIsVisible("social")) return;
   try {
     const people = await api("/social/nearby");
-    renderSocialCards($("social-nearby"), people, "nearby", "No one nearby is sharing right now.");
+    renderSocialCards($("social-nearby"), people, "nearby", "No one nearby right now.");
     socialHighlightGroups.nearby = Array.isArray(people) ? people : [];
     renderSocialHighlights();
   } catch (err) {
@@ -307,14 +305,31 @@ async function stopNearbySharing(silent) {
   }
 }
 
+/** The "Hide me from Nearby" / "Show me in Nearby" link follows the current state. */
 function updateSharingControls() {
-  $("social-stop-sharing").hidden = !nearbySharingMode;
-  $("social-start-sharing").hidden = !!nearbySharingMode;
+  const b = $("social-nearby-toggle");
+  if (!b) return;
+  b.textContent = nearbyManuallyStopped ? "Show me in Nearby" : "Hide me from Nearby";
+  b.className = "button small social-nearby-toggle " + (nearbyManuallyStopped ? "outline" : "quiet"); // turning it back on is the action to see
+  b.setAttribute("aria-pressed", String(nearbyManuallyStopped));
+  b.hidden = nearbyPermissionDenied && !nearbyManuallyStopped; // location blocked: there is nothing to hide
+}
+async function toggleNearbyHidden() {
+  nearbyManuallyStopped = !nearbyManuallyStopped;
+  try { if (nearbyManuallyStopped) localStorage.setItem(NEARBY_HIDDEN_KEY, "1"); else localStorage.removeItem(NEARBY_HIDDEN_KEY); } catch { /* storage blocked */ }
+  if (nearbyManuallyStopped) {
+    await stopNearbySharing(true);
+    $("social-nearby").replaceChildren(el("p", "list-empty", "You're hidden from Nearby: no one sees you, and you don't see them. Tap \u201cShow me in Nearby\u201d to turn it back on."));
+    say($("social-location-status"), "");
+  } else {
+    say($("social-location-status"), "");
+    startNearbySharing();
+  }
+  updateSharingControls();
 }
 
 function startNearbySharing() {
   if (!currentUser() || nearbySharingMode || nearbyPermissionDenied || nearbyManuallyStopped || !viewIsVisible("social")) return;
-  if (!nearbyOptedIn()) { updateSharingControls(); return; }
   if (!navigator.geolocation) {
     nearbyLocationMessage = "This browser doesn't support location sharing.";
     say($("social-location-status"), nearbyLocationMessage, "error");
@@ -325,7 +340,8 @@ function startNearbySharing() {
   nearbyLocationReady = false;
   nearbySharingMode = "gps";
   updateSharingControls();
-  say($("social-location-status"), "Asking your browser for location permission…", "info");
+  say($("social-location-status"), "");
+  $("social-nearby").replaceChildren(el("p", "list-empty", "Looking for people near you…"));
   try {
     nearbyWatchId = navigator.geolocation.watchPosition(async position => {
       if (!viewIsVisible("social") || nearbySharingMode !== "gps") { stopNearbySharing(true); return; }
@@ -343,7 +359,7 @@ function startNearbySharing() {
         }
         nearbyLocationReady = true;
         nearbyLocationMessage = "";
-        say($("social-location-status"), "Nearby location is on while Social is open. Other students see only an approximate distance, never your coordinates.", "ok");
+        say($("social-location-status"), "");
         startNearbyRefresh();
         await refreshNearbyMatches();
       } catch (err) {
@@ -354,10 +370,11 @@ function startNearbySharing() {
     }, async error => {
       nearbyPermissionDenied = error.code === 1;
       nearbyLocationMessage = nearbyPermissionDenied
-        ? "Location permission was denied. Allow location for this site in your browser settings, then refresh this page to try again."
+        ? "Location is blocked for this site, so people nearby can't be shown. Allow location in your browser settings, then refresh."
         : "Your location couldn't be read. Check your device and browser location settings, then reopen Social.";
       await stopNearbySharing(true);
       say($("social-location-status"), nearbyLocationMessage, "error");
+      $("social-nearby").replaceChildren(el("p", "list-empty", "No people nearby to show without your location."));
     }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 15000 });
   } catch (err) {
     nearbyLocationMessage = `Location access couldn't start: ${err.message}`;
@@ -529,17 +546,6 @@ document.addEventListener("fnf:profile-updated", event => {
   if ($("social-profile-dialog").open && detail.studentId === $("social-profile-dialog").dataset.studentId)
     openSocialProfile(detail.studentId, socialProfileTrigger);
 });
-$("social-start-sharing").addEventListener("click", () => {
-  setNearbyOptIn(true);
-  nearbyManuallyStopped = false;
-  nearbyPermissionDenied = false;
-  startNearbySharing();
-});
-$("social-stop-sharing").addEventListener("click", () => {
-  setNearbyOptIn(false);
-  nearbyManuallyStopped = true;
-  stopNearbySharing(false);
-});
 $("social-profile-close").addEventListener("click", () => $("social-profile-dialog").close());
 $("social-profile-dialog").addEventListener("close", () => {
   const trigger = socialProfileTrigger;
@@ -595,15 +601,48 @@ async function loadSaved() {
     });
     const tBox = $("saved-trips"); tBox.replaceChildren();
     const trips = Array.isArray(page.trips) ? page.trips : [];
-    if (trips.length === 0) tBox.append(el("p", "", "No trips yet. Join or start one in Rides."));
+    const routes = Array.isArray(page.routes) ? page.routes : [];
+    const going = typeof tripActive === "function" ? tripActive() : null;
+    if (trips.length === 0 && routes.length === 0 && !going) tBox.append(el("p", "", "No trips yet. Join a ride in Rides, or save a bus or train route in Plan."));
+    if (going) { // the live trip on this device comes first
+      const card = el("article", "card saved-card saved-trip-now");
+      card.append(el("span", "saved-kind is-now", "In progress"), el("h3", null, "To " + going.target.name),
+        el("p", null, going.mini || going.option.legs.filter(l => l.mode !== "WALK").map(l => l.line).join(" › ")));
+      const open = el("button", "button", "Resume"); open.type = "button";
+      open.addEventListener("click", () => tripOpen());
+      const actions = el("div", "card-actions");
+      actions.append(open);
+      card.append(actions);
+      tBox.append(card);
+    }
     trips.forEach(t => {
       const card = el("article", "card saved-card");
-      card.append(el("h3", null, t.destinationArea),
+      card.append(el("span", "saved-kind", "Carpool"), el("h3", null, t.destinationArea),
         el("p", null, "Departs " + t.departureDateTime + " · " + t.memberCount + "/" + t.capacity + " members · " + t.status));
       const open = el("button", "button", "Open in Rides"); open.type = "button";
       open.addEventListener("click", () => showView("rides"));
       const actions = el("div", "card-actions");
       actions.append(open);
+      card.append(actions);
+      tBox.append(card);
+    });
+    routes.forEach(r => { // bus and train routes kept from Plan (saved_routes.txt)
+      const card = el("article", "card saved-card");
+      const facts = [r.lines.join(" › "), "~" + r.minutes + " min", r.fareSen >= 0 ? "RM " + (r.fareSen / 100).toFixed(2) : null, r.origin ? "from " + r.origin : null];
+      card.append(el("span", "saved-kind is-transit", "Bus & train"), el("h3", null, r.placeName), el("p", null, facts.filter(Boolean).join(" · ")));
+      const again = el("button", "button", "Plan again"); again.type = "button";
+      again.addEventListener("click", () => {
+        if (r.restaurantId && typeof prefillPlanFromRestaurant === "function") prefillPlanFromRestaurant({ id: r.restaurantId, name: r.placeName, destinationArea: r.destinationArea });
+        else { $("plan-destination").value = r.destinationArea || r.placeName; showView("plan"); }
+      });
+      const remove = el("button", "button danger-outline", "Remove"); remove.type = "button";
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try { await api("/saved/routes/" + encodeURIComponent(r.id), { method: "DELETE" }); card.remove(); toast("Removed from your trips."); }
+        catch (err) { remove.disabled = false; toast(err.message); }
+      });
+      const actions = el("div", "card-actions");
+      actions.append(again, remove);
       card.append(actions);
       tBox.append(card);
     });
@@ -629,7 +668,7 @@ async function loadSaved() {
       card.append(actions);
       hBox.append(card);
     });
-    say(status, favs.length + " favourite(s), " + trips.length + " trip(s), " + past.length + " past ride(s)");
+    say(status, favs.length + " favourite(s), " + (trips.length + routes.length) + " trip(s), " + past.length + " past ride(s)");
   } catch (err) { say(status, err.message, "error"); }
 }
 
@@ -637,4 +676,88 @@ async function loadSaved() {
 document.addEventListener("fnf:view", e => {
   if (e.detail.view === "saved") loadSaved();
 });
+document.addEventListener("fnf:trip", () => { if (currentView === "saved") loadSaved(); }); // a trip ended
 if (currentView === "saved") loadSaved();
+
+
+// ---------- Social search (Instagram-style): find students by name or student ID ----------
+// Only students who let others find them are listed (friends and ride mates are always found); each student
+// chooses that in Settings ("Let other students find me"). Strangers see
+// a name, photo, student ID and faculty only; the full profile opens for friends and people you rode with.
+let socialSearchTimer = null, socialSearchSeq = 0;
+
+function socialSearchRun() {
+  const input = $("social-search-input"), q = input.value.trim();
+  const panel = $("social-search-panel"), list = $("social-search-results"), status = $("social-search-status");
+  $("social-search-clear").hidden = !input.value;
+  clearTimeout(socialSearchTimer);
+  socialSearchSeq++;
+  if (!q) { panel.hidden = true; list.replaceChildren(); return; }
+  panel.hidden = false;
+  if (q.length < 2) { list.replaceChildren(); status.textContent = "Type at least 2 letters or digits."; return; }
+  status.textContent = "Searching…";
+  const seq = socialSearchSeq;
+  socialSearchTimer = setTimeout(async () => {
+    let page;
+    try { page = await api(`/social/search?q=${encodeURIComponent(q)}`); }
+    catch (err) { if (seq === socialSearchSeq) { status.textContent = err.message; list.replaceChildren(); } return; }
+    if (seq !== socialSearchSeq) return; // a newer search is on its way
+    const hits = page && Array.isArray(page.results) ? page.results : [];
+    list.replaceChildren(...hits.map(socialSearchHit));
+    status.textContent = hits.length ? "" : `No students match “${q}”.`;
+  }, 250);
+}
+
+/** One row: photo, name, student ID · faculty, and one action (Add / Requested / Accept / Friends). */
+function socialSearchHit(hit) {
+  const id = String(hit.studentId || ""), name = String(hit.displayName || "").trim() || "UM student";
+  const li = el("li", "social-hit");
+  const avatar = el("span", "avatar social-hit-avatar");
+  paintSocialAvatar(avatar, id, hit.avatarFile, name);
+  const text = el("div", "social-hit-text");
+  const canOpen = hit.connectionStatus === "FRIEND" || hit.sharedRide;
+  if (canOpen) {
+    const nameBtn = el("button", "social-hit-name", name); nameBtn.type = "button";
+    nameBtn.addEventListener("click", () => openSocialProfile(id, nameBtn));
+    text.append(nameBtn);
+  } else text.append(el("span", "social-hit-name", name));
+  text.append(el("span", "social-hit-meta", [id, hit.faculty].filter(Boolean).join(" · ")));
+  if (hit.sharedRide) text.append(el("span", "social-hit-tag", "Rode with you"));
+  li.append(avatar, text, socialHitAction(hit));
+  return li;
+}
+
+function socialHitAction(hit) {
+  const id = encodeURIComponent(String(hit.studentId || ""));
+  const wrap = el("div", "social-hit-action");
+  const draw = state => {
+    wrap.replaceChildren();
+    if (state === "FRIEND") { wrap.append(el("span", "social-hit-state", "Friends")); return; }
+    const b = el("button", "button small", "Add"); b.type = "button";
+    if (state === "OUTGOING") { b.textContent = "Requested"; b.className = "button small outline"; b.setAttribute("aria-label", "Requested: tap to cancel"); }
+    else if (state === "INCOMING") b.textContent = "Accept";
+    else if (state !== "NONE" || hit.canRequestFriend === false) { wrap.append(el("span", "social-hit-state", "Can't add")); return; }
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        if (state === "OUTGOING") { await api(`/social/friend-requests/${id}`, { method: "DELETE" }); draw("NONE"); }
+        else if (state === "INCOMING") { await api(`/social/friend-requests/${id}/accept`, { method: "POST" }); draw("FRIEND"); toast("You're friends now."); }
+        else { await api("/social/friend-requests", { method: "POST", body: { studentId: String(hit.studentId) } }); draw("OUTGOING"); }
+        loadSocial(); // counts and lists below follow
+      } catch (err) { b.disabled = false; toast(err.message); }
+    });
+    wrap.append(b);
+  };
+  draw(hit.connectionStatus || "NONE");
+  return wrap;
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  const input = $("social-search-input");
+  if (!input) return;
+  input.addEventListener("input", socialSearchRun);
+  input.addEventListener("keydown", e => { if (e.key === "Escape" && input.value) { e.stopPropagation(); input.value = ""; socialSearchRun(); } });
+  $("social-search-clear").addEventListener("click", () => { input.value = ""; socialSearchRun(); input.focus(); });
+  const t = $("social-nearby-toggle");
+  if (t) { t.addEventListener("click", toggleNearbyHidden); updateSharingControls(); }
+});

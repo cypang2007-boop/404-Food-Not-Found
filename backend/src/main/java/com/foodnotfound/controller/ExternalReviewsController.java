@@ -6,8 +6,6 @@ import com.foodnotfound.service.PlaceIdLinks;
 import com.foodnotfound.util.TimeUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * External reviews support (team decision: Google Places UI Kit route).
@@ -31,8 +29,16 @@ public class ExternalReviewsController {
   places=p; restaurantData=r; guard=g; links=l;
  }
 
+ /**
+  * The answer: either available=true with the place, or available=false with a reason code and reason.
+  * Fields that don't apply are left out of the JSON (the same shape the page always got).
+  */
+ @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+ public record ExternalReviews(boolean available, String restaurantName, String placeId, String uiKitUsage,
+                               String reasonCode, String reason) {}
+
  @GetMapping("/external-reviews")
- public Map<String,Object> externalReviews(@PathVariable String restaurantId, HttpServletRequest request) {
+ public ExternalReviews externalReviews(@PathVariable String restaurantId, HttpServletRequest request) {
   if (!guard.isEnabled()) return unavailable("OFF", "Google is switched off on this server");
   if (!places.isConfigured()) return unavailable("NO_KEY", "Google Places API key not configured");
   // Read-only lookup of the restaurant's name and coordinates from the shared dataset.
@@ -51,16 +57,12 @@ public class ExternalReviewsController {
 
   GoogleGuard.Verdict v = guard.tryCard(request.getRemoteAddr());
   if (v != GoogleGuard.Verdict.OK) return limited(v);
-  Map<String,Object> out = new LinkedHashMap<>();
-  out.put("available", true);
-  out.put("restaurantName", loc.name);
-  out.put("placeId", link.placeId());
   // Usage instructions for the frontend (Places UI Kit, no persistence of Google content).
-  out.put("uiKitUsage", "Render with <gmp-place-details> / <gmp-place-details-compact> and keep Google's attribution");
-  return out;
+  return new ExternalReviews(true, loc.name, link.placeId(),
+   "Render with <gmp-place-details> / <gmp-place-details-compact> and keep Google's attribution", null, null);
  }
 
- private static Map<String,Object> limited(GoogleGuard.Verdict v) {
+ private static ExternalReviews limited(GoogleGuard.Verdict v) {
   return switch (v) {
    case OFF -> unavailable("OFF", "Google is switched off on this server");
    case TOO_FAST -> unavailable("TOO_FAST", "Too many Google cards in a minute; try again shortly");
@@ -68,11 +70,7 @@ public class ExternalReviewsController {
   };
  }
 
- private static Map<String,Object> unavailable(String code, String reason) {
-  Map<String,Object> out = new LinkedHashMap<>();
-  out.put("available", false);
-  out.put("reasonCode", code);
-  out.put("reason", reason);
-  return out;
+ private static ExternalReviews unavailable(String code, String reason) {
+  return new ExternalReviews(false, null, null, null, code, reason);
  }
 }

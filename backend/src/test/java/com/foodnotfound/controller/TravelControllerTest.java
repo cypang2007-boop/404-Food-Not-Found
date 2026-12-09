@@ -39,7 +39,7 @@ class TravelControllerTest {
 
  @Test void aRestaurantGetsItsWaysThereLeavingNow() {
   Restaurant r = restaurants.find("R00930");
-  TravelController.QuickTrip q = controller.toRestaurant("R00930", null);
+  TravelController.QuickTrip q = controller.toRestaurant("R00930", null, null);
   assertEquals("2026-12-06T12:07", q.departureDateTime(), "leaving now, to the minute (no 15-minute rule here)");
   assertNotNull(q.travel().to(), "the restaurant's own point is the destination");
   assertEquals(r.getLatitude(), q.travel().to().lat(), 1e-9);
@@ -57,8 +57,15 @@ class TravelControllerTest {
  }
 
  @Test void anUnknownRestaurantIsA404() {
-  assertThrows(RestaurantNotFoundException.class, () -> controller.toRestaurant("R99999", null));
-  assertThrows(RestaurantNotFoundException.class, () -> controller.toRestaurant(" ", null));
+  assertThrows(RestaurantNotFoundException.class, () -> controller.toRestaurant("R99999", null, null));
+  assertThrows(RestaurantNotFoundException.class, () -> controller.toRestaurant(" ", null, null));
   assertEquals(404, controller.notFound(new RestaurantNotFoundException("R99999")).getStatusCode().value());
+ }
+ @Test void detailsCanPlanForALaterTime() {
+  TravelController.QuickTrip q = controller.toRestaurant("R00930", "2026-12-07T08:00", null);
+  assertEquals("2026-12-07T08:00", q.departureDateTime(), "tomorrow morning, as asked");
+  assertThrows(IllegalArgumentException.class, () -> controller.toRestaurant("R00930", "2026-12-05T08:00", null), "not in the past");
+  assertThrows(IllegalArgumentException.class, () -> controller.toRestaurant("R00930", "2026-12-20T08:00", null), "at most 7 days ahead");
+  assertThrows(IllegalArgumentException.class, () -> controller.toRestaurant("R00930", "tomorrow", null), "a real date-time");
  }
 }

@@ -6,8 +6,6 @@ import com.foodnotfound.service.GtfsDataService;
 import com.foodnotfound.service.GtfsService;
 import com.foodnotfound.service.TransportationManager;
 import org.springframework.web.bind.annotation.*;
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * Public transport route guidance. With the restaurant's coordinates, steps come from GTFS
@@ -44,29 +42,23 @@ public class TransportController {
  }
 
  /** GTFS coverage near UM, for the team and the demo. */
+ public record Status(boolean gtfsLoaded, int railStops, int busStops, int railStopsWithin2kmOfUM,
+                      int busStopsWithin2kmOfUM, String dataCredit) {}
  @GetMapping("/status")
- public Map<String, Object> status() {
-  Map<String, Object> out = new LinkedHashMap<>();
-  out.put("gtfsLoaded", gtfs.isLoaded());
+ public Status status() {
   int[] c = gtfs.coverageSummary();
-  out.put("railStops", c[0]);
-  out.put("busStops", c[1]);
-  out.put("railStopsWithin2kmOfUM", c[2]);
-  out.put("busStopsWithin2kmOfUM", c[3]);
-  out.put("dataCredit", "GTFS static data: Prasarana Malaysia via data.gov.my (CC BY 4.0)");
-  return out;
+  return new Status(gtfs.isLoaded(), c[0], c[1], c[2], c[3], "GTFS static data: Prasarana Malaysia via data.gov.my (CC BY 4.0)");
  }
 
  /** Admins only: downloads the latest official feeds from data.gov.my and hot-reloads them (atomic replace). */
+ /** reload is only there when a feed changed (left out of the JSON otherwise). */
+ @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+ public record Refresh(String reload, boolean railUpdated, boolean busUpdated, String notes) {}
  @PostMapping("/refresh-data")
- public Map<String, Object> refreshData(@RequestHeader(value="Authorization", required=false) String authHeader) {
+ public Refresh refreshData(@RequestHeader(value="Authorization", required=false) String authHeader) {
   admins.requireAdmin(authHeader);
   GtfsDataService.RefreshResult r = dataService.refresh();
-  Map<String, Object> out = new LinkedHashMap<>();
-  if (r.railUpdated || r.busUpdated) out.put("reload", gtfs.reload());
-  out.put("railUpdated", r.railUpdated);
-  out.put("busUpdated", r.busUpdated);
-  out.put("notes", r.message);
-  return out;
+  String reload = r.railUpdated || r.busUpdated ? gtfs.reload() : null;
+  return new Refresh(reload, r.railUpdated, r.busUpdated, r.message);
  }
 }

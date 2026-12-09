@@ -7,7 +7,6 @@ import com.foodnotfound.service.SmartService;
 import com.foodnotfound.util.TimeUtil;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Map;
 
 /**
  * The app's memory of the signed-in student and what it offers from it ("food OS"):
@@ -74,9 +73,10 @@ public class MeController {
  }
 
  /** DELETE /api/me/activity: "Clear my activity". Tastes and saved places stay (they're in My tastes). */
+ public record Removed(int removed) {}
  @DeleteMapping("/activity")
- public Map<String, Integer> clear(@RequestHeader(value="Authorization", required=false) String authorization) {
-  return Map.of("removed", log.deleteForUser(auth.requireUser(authorization)));
+ public Removed clear(@RequestHeader(value="Authorization", required=false) String authorization) {
+  return new Removed(log.deleteForUser(auth.requireUser(authorization)));
  }
 
  @GetMapping("/for-you")

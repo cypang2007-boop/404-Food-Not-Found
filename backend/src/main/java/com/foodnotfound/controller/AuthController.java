@@ -70,7 +70,7 @@ public class AuthController {
   String user = auth.requireUser(authHeader);
   return new SettingsView(user, auth.displayNameOf(user), profiles.getAll(user));
  }
- public record SettingsView(String studentId, String displayName, java.util.Map<String,String> settings) {}
+ public record SettingsView(String studentId, String displayName, com.foodnotfound.service.ProfileStore.Settings settings) {}
 
  @PutMapping("/settings")
  public SettingsView saveSettings(@RequestHeader(value="Authorization", required=false) String authHeader,
@@ -80,7 +80,7 @@ public class AuthController {
   profiles.save(user, body.settings());
   return new SettingsView(user, auth.displayNameOf(user), profiles.getAll(user));
  }
- public record SettingsBody(java.util.Map<String,String> settings) {}
+ public record SettingsBody(com.foodnotfound.service.ProfileStore.Settings settings) {}
 
  // ---- public profile for group chats: display name + avatar file ONLY (privacy: nothing else) ----
  @GetMapping("/profile-public")

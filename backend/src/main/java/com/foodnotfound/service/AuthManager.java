@@ -236,6 +236,31 @@ public class AuthManager {
   return u<0 ? "" : displayNames[u];
  }
 
+ /**
+  * Students whose display name contains the words, or whose student ID starts with the digits (Social search).
+  * Precondition: q has at least 2 characters (callers check). Postcondition: at most limit student IDs, best
+  * first: an exact ID, then names that start with q, then the rest, each in the order the students joined.
+  */
+ public synchronized String[] findStudents(String q, int limit) {
+  String needle = q == null ? "" : q.strip().toLowerCase();
+  String[] out = new String[Math.max(0, limit)];
+  int n = 0;
+  if (needle.isEmpty()) return new String[0];
+  for (int pass = 0; pass < 3 && n < out.length; pass++) {
+   for (int i = 0; i < userCount && n < out.length; i++) {
+    String name = displayNames[i] == null ? "" : displayNames[i].toLowerCase();
+    boolean hit = switch (pass) {
+     case 0 -> userIds[i].equals(needle);                                         // the exact student ID
+     case 1 -> !userIds[i].equals(needle) && (name.startsWith(needle) || userIds[i].startsWith(needle) && needle.length() >= 4);
+     default -> !userIds[i].equals(needle) && !name.startsWith(needle) && !(userIds[i].startsWith(needle) && needle.length() >= 4)
+                && name.contains(needle);
+    };
+    if (hit) out[n++] = userIds[i];
+   }
+  }
+  return java.util.Arrays.copyOf(out, n);
+ }
+
  /** Change the display name. Returns the stored name. Profile edits are voluntary — no email round-trip. */
  public synchronized String updateDisplayName(String authorizationHeader, String displayName) {
   String user = requireUser(authorizationHeader);

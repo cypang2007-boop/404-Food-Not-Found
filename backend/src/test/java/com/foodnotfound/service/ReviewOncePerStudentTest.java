@@ -74,7 +74,7 @@ class ReviewOncePerStudentTest {
   twoVideos.setPhotoReference("rev_1.mp4,rev_2.webm");
   assertThrows(IllegalArgumentException.class, () -> m.add(twoVideos));
   Review sneaky = review("26000002", 3, null);
-  sneaky.setPhotoReference("../config.properties");
+  sneaky.setPhotoReference("../config.txt");
   assertThrows(IllegalArgumentException.class, () -> m.add(sneaky));
  }
 

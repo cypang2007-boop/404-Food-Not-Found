@@ -26,7 +26,7 @@ import java.nio.charset.StandardCharsets;
  * instead of waiting for a call that will fail.
  */
 @Service
-public class AiHelper {
+public class AIHelper {
  private final String baseUrl, apiKey, model;
  private final boolean enabled;
  private final int timeoutMillis;
@@ -34,23 +34,53 @@ public class AiHelper {
  private final java.nio.file.Path logFile;
 
  /** Tests / console: default 20 s timeout. An empty key means "AI disabled". */
- public AiHelper(String baseUrl, String model, String apiKey) { this(baseUrl, model, apiKey, 20); }
+ public AIHelper(String baseUrl, String model, String apiKey) { this(baseUrl, model, apiKey, 20); }
 
  /** Tests / console: no ai_log.txt. */
- public AiHelper(String baseUrl, String model, String apiKey, int timeoutSeconds) { this(baseUrl, model, apiKey, timeoutSeconds, null); }
+ public AIHelper(String baseUrl, String model, String apiKey, int timeoutSeconds) { this(baseUrl, model, apiKey, timeoutSeconds, null, ""); }
 
  @Autowired
- public AiHelper(@Value("${ai.base.url:https://api.ilmu.ai/v1/chat/completions}") String baseUrl,
+ public AIHelper(@Value("${ai.base.url:https://api.ilmu.ai/v1/chat/completions}") String baseUrl,
                  @Value("${ai.model:ilmu-glm-5.3-flash}") String model,
                  @Value("${ai.api.key:}") String apiKey,
                  @Value("${ai.timeout.seconds:20}") int timeoutSeconds,
-                 @Value("${carpool.data.dir:../data}") String dataDir) {
+                 @Value("${carpool.data.dir:../data}") String dataDir,
+                 @Value("${ai.config.file:config.txt}") String configFile) {
   this.logFile = dataDir==null ? null : java.nio.file.Path.of(dataDir, "ai_log.txt");
   this.baseUrl = baseUrl;
   this.model = model;
-  this.apiKey = apiKey == null ? "" : apiKey.trim();
+  // config.txt next to where the backend runs (backend/), or the project folder above it; "" turns it off (tests)
+  String fromFile = configFile == null || configFile.isBlank() ? null
+   : keyFromConfigTxt(java.nio.file.Path.of(configFile), java.nio.file.Path.of("..").resolve(configFile));
+  this.apiKey = fromFile != null ? fromFile : apiKey == null ? "" : apiKey.trim(); // config.txt first (course rule)
   this.enabled = !this.apiKey.isEmpty() && !"replace_me".equals(this.apiKey);
   this.timeoutMillis = Math.max(1, Math.min(timeoutSeconds, 60)) * 1000;
+ }
+
+ /**
+  * Reads the AI key from config.txt (course rule: the key lives in config.txt, never in the code or on GitHub).
+  * Format: one "name=value" per line, "#" starts a comment; the key line is ai.api.key=... (AI_API_KEY= also works).
+  * The first file that exists is used. Precondition: none. Postcondition: the key, or null when no file has one
+  * (then the Spring setting ai.api.key is used, and with neither the AI is off and every caller uses its fallback).
+  */
+ static String keyFromConfigTxt(java.nio.file.Path... files) {
+  for (java.nio.file.Path f : files) {
+   if (!java.nio.file.Files.isRegularFile(f)) continue;
+   try {
+    for (String line : com.foodnotfound.util.FileStore.readLines(f)) { // a plain array of the file's lines
+     String t = line.strip();
+     if (t.isEmpty() || t.startsWith("#")) continue;
+     int eq = t.indexOf('=');
+     if (eq < 0) continue;
+     String name = t.substring(0, eq).strip(), value = t.substring(eq + 1).strip();
+     if ((name.equals("ai.api.key") || name.equals("AI_API_KEY")) && !value.isEmpty() && !value.equals("replace_me")) return value;
+    }
+   } catch (RuntimeException e) {
+    // unreadable: try the next file (the key is never printed)
+   }
+   return null; // the file exists but has no key
+  }
+  return null;
  }
 
  public boolean isEnabled() { return enabled; }

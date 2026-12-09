@@ -46,7 +46,7 @@ public class CarpoolConsoleApp {
  }
 
  public void run() {
-  println("=== 404 Food Not Found — Carpool Console (Member 4) ===");
+  println("=== 404 Food Not Found - Carpool Console (Member 4) ===");
   println("Users arrange their own ride. This app does not provide a driver or book Grab.\n");
   while(true) {
    if(currentUserId==null) {

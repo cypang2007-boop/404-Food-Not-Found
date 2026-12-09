@@ -15,46 +15,46 @@ import static org.junit.jupiter.api.Assertions.*;
  * missing key → manual fallback; AI never writes state (interpretation only).
  * The ask() network path is verified live with a real key, not here.
  */
-class AiHelperTest {
+class AIHelperTest {
  private static final String FUTURE = TimeUtil.now().plusDays(2).withHour(19).withMinute(0).withNano(0).toString();
 
- private AiHelper disabledHelper() { return new AiHelper("http://localhost/x", "m", ""); }
+ private AIHelper disabledHelper() { return new AIHelper("http://localhost/x", "m", ""); }
 
  // --- gate helpers ---
  @Test void destinationGate() {
-  assertTrue(AiHelper.destinationValid("SS2"));
-  assertFalse(AiHelper.destinationValid("  "));
-  assertFalse(AiHelper.destinationValid("x".repeat(81)));
+  assertTrue(AIHelper.destinationValid("SS2"));
+  assertFalse(AIHelper.destinationValid("  "));
+  assertFalse(AIHelper.destinationValid("x".repeat(81)));
  }
  @Test void departureGate() {
-  assertTrue(AiHelper.departureValid(FUTURE));
-  assertFalse(AiHelper.departureValid("next Friday 7pm"));                       // not ISO
-  assertFalse(AiHelper.departureValid(TimeUtil.now().minusHours(1).toString())); // past
-  assertFalse(AiHelper.departureValid(TimeUtil.now().plusDays(15).toString()));  // >14d
+  assertTrue(AIHelper.departureValid(FUTURE));
+  assertFalse(AIHelper.departureValid("next Friday 7pm"));                       // not ISO
+  assertFalse(AIHelper.departureValid(TimeUtil.now().minusHours(1).toString())); // past
+  assertFalse(AIHelper.departureValid(TimeUtil.now().plusDays(15).toString()));  // >14d
  }
 
  // --- disabled / missing key → manual fallback ---
  @Test void missingKeyReturnsManualFallback() {
-  AiHelper.Interpretation r = disabledHelper().interpretCarpool("Next Friday 7pm to SS2");
+  AIHelper.Interpretation r = disabledHelper().interpretCarpool("Next Friday 7pm to SS2");
   assertFalse(r.ok());
   assertTrue(r.manualFallback());
   assertNotNull(r.message());
   assertEquals("AI is not configured. Please fill the carpool form manually.", r.message());
  }
  @Test void blankTextHandled() {
-  AiHelper.Interpretation r = disabledHelper().interpretCarpool("  ");
+  AIHelper.Interpretation r = disabledHelper().interpretCarpool("  ");
   assertTrue(r.manualFallback());
  }
 
  // --- JSON parsing + gate logic via a stubbed ask() ---
- private AiHelper helperReturning(String raw) {
-  return new AiHelper("http://localhost/x", "m", "test-key") {
+ private AIHelper helperReturning(String raw) {
+  return new AIHelper("http://localhost/x", "m", "test-key") {
    @Override public String ask(String system, String prompt) { return raw; }
   };
  }
 
  @Test void validExtractionPassesGate() {
-  AiHelper.Interpretation r = helperReturning(
+  AIHelper.Interpretation r = helperReturning(
    "{\"destinationArea\":\"SS2\",\"departureDateTime\":\""+FUTURE+"\",\"preferredGroupSize\":4}")
    .interpretCarpool("next friday 7pm SS2");
   assertTrue(r.ok());
@@ -65,7 +65,7 @@ class AiHelperTest {
  }
 
  @Test void codeFencedJsonIsUnwrapped() {
-  AiHelper.Interpretation r = helperReturning(
+  AIHelper.Interpretation r = helperReturning(
    "```json\n{\"destinationArea\":\"Bangsar\",\"departureDateTime\":\""+FUTURE+"\"}\n```")
    .interpretCarpool("bangsar next tuesday");
   assertTrue(r.ok());
@@ -74,30 +74,30 @@ class AiHelperTest {
  }
 
  @Test void malformedJsonRejectedToFallback() {
-  AiHelper.Interpretation r = helperReturning("I think you should go to SS2 on Friday!")
+  AIHelper.Interpretation r = helperReturning("I think you should go to SS2 on Friday!")
    .interpretCarpool("next friday 7pm SS2");
   assertFalse(r.ok());
   assertTrue(r.manualFallback());
  }
 
  @Test void invalidFieldsRejected() {
-  AiHelper.Interpretation badDest = helperReturning(
+  AIHelper.Interpretation badDest = helperReturning(
    "{\"destinationArea\":\""+ "x".repeat(100) + "\",\"departureDateTime\":\""+FUTURE+"\"}")
    .interpretCarpool("somewhere");
   assertNull(badDest.destinationArea()); // runaway text dropped, the valid time is still offered
   assertEquals(FUTURE, badDest.departureDateTime());
-  AiHelper.Interpretation badTime = helperReturning(
+  AIHelper.Interpretation badTime = helperReturning(
    "{\"destinationArea\":\"SS2\",\"departureDateTime\":\"tomorrow 7pm\"}")
    .interpretCarpool("ss2");
   assertNull(badTime.departureDateTime()); assertEquals("SS2", badTime.destinationArea());
-  AiHelper.Interpretation badSize = helperReturning(
+  AIHelper.Interpretation badSize = helperReturning(
    "{\"destinationArea\":\"SS2\",\"departureDateTime\":\""+FUTURE+"\",\"preferredGroupSize\":12}")
    .interpretCarpool("ss2");
   assertNull(badSize.preferredGroupSize());
  }
 
  @Test void nullFieldsStayNullAndPartialPrefillAllowed() {
-  AiHelper.Interpretation r = helperReturning(
+  AIHelper.Interpretation r = helperReturning(
    "{\"destinationArea\":\"SS2\",\"departureDateTime\":null,\"preferredGroupSize\":null}")
    .interpretCarpool("ss2 sometime");
   assertTrue(r.ok()); // destination alone is a usable partial prefill
@@ -106,7 +106,7 @@ class AiHelperTest {
  }
 
  @Test void nothingExtractedFallsBack() {
-  AiHelper.Interpretation r = helperReturning(
+  AIHelper.Interpretation r = helperReturning(
    "{\"destinationArea\":null,\"departureDateTime\":null,\"preferredGroupSize\":null}")
    .interpretCarpool("hello");
   assertFalse(r.ok());
@@ -115,7 +115,7 @@ class AiHelperTest {
 
  // --- #97 request/response JSON is written and read by our own JsonText (no Jackson) ---
  @Test void requestBodyIsValidJsonWithEscapedPrompts() {
-  String body = AiHelper.requestBody("glm-x", "Be \"brief\"\nplease", "pergi SS2 malam ni 吃饭 😀");
+  String body = AIHelper.requestBody("glm-x", "Be \"brief\"\nplease", "pergi SS2 malam ni 吃饭 😀");
   JsonText.Value v = JsonText.parse(body);
   assertEquals("glm-x", v.get("model").text());
   assertEquals(0.2, v.get("temperature").asDouble(0), 1e-9);
@@ -123,7 +123,7 @@ class AiHelperTest {
   assertEquals("system", v.path("messages[0].role").text());
   assertEquals("Be \"brief\"\nplease", v.path("messages[0].content").text());
   assertEquals("pergi SS2 malam ni 吃饭 😀", v.path("messages[1].content").text());
-  JsonText.Value noSystem = JsonText.parse(AiHelper.requestBody("m", null, null));
+  JsonText.Value noSystem = JsonText.parse(AIHelper.requestBody("m", null, null));
   assertEquals(1, noSystem.get("messages").size());
   assertEquals("user", noSystem.path("messages[0].role").text());
   assertEquals("", noSystem.path("messages[0].content").text());
@@ -132,33 +132,33 @@ class AiHelperTest {
  @Test void contentIsReadFromOpenAiShape() {
   String ok = "{\"id\":\"c1\",\"object\":\"chat.completion\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\","
    + "\"content\":\"{\\\"destinationArea\\\":\\\"SS2\\\"}\"},\"finish_reason\":\"stop\"}],\"usage\":{\"total_tokens\":9}}";
-  assertEquals("{\"destinationArea\":\"SS2\"}", AiHelper.contentOf(ok));
-  assertThrows(AIServiceException.class, () -> AiHelper.contentOf("{\"choices\":[]}"));
-  assertThrows(AIServiceException.class, () -> AiHelper.contentOf("{\"choices\":[{\"message\":{\"content\":\"  \"}}]}"));
-  assertThrows(AIServiceException.class, () -> AiHelper.contentOf("<html>502 Bad Gateway</html>"));
+  assertEquals("{\"destinationArea\":\"SS2\"}", AIHelper.contentOf(ok));
+  assertThrows(AIServiceException.class, () -> AIHelper.contentOf("{\"choices\":[]}"));
+  assertThrows(AIServiceException.class, () -> AIHelper.contentOf("{\"choices\":[{\"message\":{\"content\":\"  \"}}]}"));
+  assertThrows(AIServiceException.class, () -> AIHelper.contentOf("<html>502 Bad Gateway</html>"));
  }
 
  @Test void providerErrorShapesAreDetected() {
-  assertEquals("Invalid API key", AiHelper.providerError(JsonText.parse("{\"error\":{\"message\":\"Invalid API key\",\"type\":\"auth\"}}")));
-  assertEquals("quota exceeded", AiHelper.providerError(JsonText.parse("{\"error\":\"quota exceeded\"}")));
-  assertEquals("token expired", AiHelper.providerError(JsonText.parse("{\"code\":401,\"msg\":\"token expired\"}")));
-  assertEquals("HTTP 500", AiHelper.providerError(JsonText.parse("{\"code\":500}")));
-  assertEquals("busy", AiHelper.providerError(JsonText.parse("{\"success\":false,\"msg\":\"busy\"}")));
-  assertEquals("unknown error", AiHelper.providerError(JsonText.parse("{\"success\":false}")));
-  assertNull(AiHelper.providerError(JsonText.parse("{\"code\":200,\"choices\":[]}")));
-  assertNull(AiHelper.providerError(JsonText.parse("{\"error\":null,\"choices\":[]}")));
-  AIServiceException e = assertThrows(AIServiceException.class, () -> AiHelper.contentOf("{\"error\":{\"message\":\"Invalid API key\"}}"));
+  assertEquals("Invalid API key", AIHelper.providerError(JsonText.parse("{\"error\":{\"message\":\"Invalid API key\",\"type\":\"auth\"}}")));
+  assertEquals("quota exceeded", AIHelper.providerError(JsonText.parse("{\"error\":\"quota exceeded\"}")));
+  assertEquals("token expired", AIHelper.providerError(JsonText.parse("{\"code\":401,\"msg\":\"token expired\"}")));
+  assertEquals("HTTP 500", AIHelper.providerError(JsonText.parse("{\"code\":500}")));
+  assertEquals("busy", AIHelper.providerError(JsonText.parse("{\"success\":false,\"msg\":\"busy\"}")));
+  assertEquals("unknown error", AIHelper.providerError(JsonText.parse("{\"success\":false}")));
+  assertNull(AIHelper.providerError(JsonText.parse("{\"code\":200,\"choices\":[]}")));
+  assertNull(AIHelper.providerError(JsonText.parse("{\"error\":null,\"choices\":[]}")));
+  AIServiceException e = assertThrows(AIServiceException.class, () -> AIHelper.contentOf("{\"error\":{\"message\":\"Invalid API key\"}}"));
   assertTrue(e.getMessage().contains("Invalid API key"));
  }
 
  @Test void stringNumbersAndFloatsInAiJson() {
   JsonText.Value v = JsonText.parse("{\"a\":\"4\",\"b\":4.5,\"c\":\"null\",\"d\":null,\"e\":\"  SS2 \"}");
-  assertEquals(4, AiHelper.intOf(v, "a"));
-  assertNull(AiHelper.intOf(v, "b"));       // 4.5 is not a group size
-  assertNull(AiHelper.textOf(v, "c"));      // the word "null" counts as nothing
-  assertNull(AiHelper.textOf(v, "d"));
-  assertNull(AiHelper.textOf(v, "missing"));
-  assertEquals("SS2", AiHelper.textOf(v, "e"));
+  assertEquals(4, AIHelper.intOf(v, "a"));
+  assertNull(AIHelper.intOf(v, "b"));       // 4.5 is not a group size
+  assertNull(AIHelper.textOf(v, "c"));      // the word "null" counts as nothing
+  assertNull(AIHelper.textOf(v, "d"));
+  assertNull(AIHelper.textOf(v, "missing"));
+  assertEquals("SS2", AIHelper.textOf(v, "e"));
  }
 
  /** The whole ask() path over real HTTP against a one-shot local server (no real AI). */
@@ -187,7 +187,7 @@ class AiHelperTest {
     } catch(Exception ignored) {}
    });
    t.setDaemon(true); t.start();
-   AiHelper h = new AiHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m1", "test-key", 5);
+   AIHelper h = new AIHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m1", "test-key", 5);
    assertEquals("Selamat é 😀", h.ask("sys", "hello"));
    t.join(2000);
    assertTrue(seen[0].startsWith("POST /v1/chat"));
@@ -200,7 +200,7 @@ class AiHelperTest {
   try(ServerSocket server = new ServerSocket(0)) {
    Thread t = new Thread(() -> { try(Socket s = server.accept()) { Thread.sleep(5000); } catch(Exception ignored) {} });
    t.setDaemon(true); t.start();
-   AiHelper slow = new AiHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 1);
+   AIHelper slow = new AIHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 1);
    long start = System.currentTimeMillis();
    AIServiceException e = assertThrows(AIServiceException.class, () -> slow.ask("hi"));
    assertTrue(System.currentTimeMillis()-start < 4000, "timeout must be honoured");
@@ -241,7 +241,7 @@ class AiHelperTest {
   try(ServerSocket server = new ServerSocket(0)) {
    int[] served = {0};
    scripted(server, new int[]{429, 200}, served);
-   AiHelper h = new AiHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5);
+   AIHelper h = new AIHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5);
    assertEquals("hello", h.ask("sys", "hi"));
    assertEquals(2, served[0]);
   }
@@ -252,7 +252,7 @@ class AiHelperTest {
   try(ServerSocket server = new ServerSocket(0)) {
    int[] served = {0};
    scripted(server, new int[]{429, 429, 200}, served);
-   AiHelper h = new AiHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5);
+   AIHelper h = new AIHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5);
    AIServiceException e = assertThrows(AIServiceException.class, () -> h.ask("sys", "hi"));
    assertTrue(e.getMessage().contains("HTTP 429"));
    long start = System.currentTimeMillis();
@@ -267,7 +267,7 @@ class AiHelperTest {
   try(ServerSocket server = new ServerSocket(0)) {
    int[] served = {0};
    scripted(server, new int[]{200, 500}, served);
-   AiHelper h = new AiHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5, dir.toString());
+   AIHelper h = new AIHelper("http://localhost:"+server.getLocalPort()+"/v1/chat", "m", "test-key", 5, dir.toString(), "");
    assertEquals("hello", h.ask("sys", "my id is 26005281"));
    assertThrows(AIServiceException.class, () -> h.ask("sys", "again"));
    String[] lines = java.nio.file.Files.readString(dir.resolve("ai_log.txt")).split("\\R");
@@ -279,17 +279,25 @@ class AiHelperTest {
  }
 
  @Test void logTextIsOneSafeLine() {
-  assertEquals("a\\nb / c 2600**** d", AiHelper.logText("a\r\nb | c 26005281 d"));
-  assertEquals("RM12345 stays", AiHelper.logText("RM12345 stays"));
+  assertEquals("a\\nb / c 2600**** d", AIHelper.logText("a\r\nb | c 26005281 d"));
+  assertEquals("RM12345 stays", AIHelper.logText("RM12345 stays"));
  }
 
  @Test void retryAfterHeaderIsRead() {
-  assertEquals(1000, AiHelper.retryAfterMillis(null));
-  assertEquals(3000, AiHelper.retryAfterMillis(" 3 "));
-  assertEquals(1000, AiHelper.retryAfterMillis("Wed, 21 Oct 2026 07:28:00 GMT"));
+  assertEquals(1000, AIHelper.retryAfterMillis(null));
+  assertEquals(3000, AIHelper.retryAfterMillis(" 3 "));
+  assertEquals(1000, AIHelper.retryAfterMillis("Wed, 21 Oct 2026 07:28:00 GMT"));
  }
 
  @Test void disabledAskThrowsAIServiceException() {
   assertThrows(AIServiceException.class, () -> disabledHelper().ask("hi"));
+ }
+ @Test void theKeyIsReadFromConfigTxt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+  java.nio.file.Path none = dir.resolve("missing.txt"), empty = dir.resolve("empty.txt"), good = dir.resolve("config.txt");
+  java.nio.file.Files.writeString(empty, "# no key here\nai.api.key=replace_me\n");
+  java.nio.file.Files.writeString(good, "# comment\nother=1\n ai.api.key = sk-test-123 \n");
+  assertNull(AIHelper.keyFromConfigTxt(none), "no file, no key");
+  assertNull(AIHelper.keyFromConfigTxt(empty), "the placeholder is not a key");
+  assertEquals("sk-test-123", AIHelper.keyFromConfigTxt(none, good), "the first file that exists is used");
  }
 }

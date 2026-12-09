@@ -21,8 +21,17 @@ class RoadRouteServiceTest {
   assertEquals(0, s.drive(3.1187, 101.6528, 3.0720, 101.6526).length);
   assertTrue(s.isPaused(), "one failure pauses the server for a while");
   assertEquals(0, s.drive(3.1187, 101.6528, 3.0800, 101.6600).length);
-  assertNull(s.bike(3.1187, 101.6528, 3.0720, 101.6526));
-  assertEquals(1, s.calls, "the paused server is not asked again, so nothing waits on a timeout");
+  assertEquals(2, s.calls, "one retry, then the paused car router is not asked again, so nothing waits on a timeout");
+  s.reply = ONE_ROUTE;
+  assertNotNull(s.bike(3.1187, 101.6528, 3.0720, 101.6526), "a car failure doesn't stop the bike router");
+ }
+
+ @Test void aSecondTryRescuesOneMissedAnswer() {
+  FakeServer s = new FakeServer() {
+   @Override String get(String url) { calls++; return calls == 1 ? null : ONE_ROUTE; }
+  };
+  assertEquals(1, s.drive(3.1187, 101.6528, 3.0720, 101.6526).length, "the road route, not a straight line");
+  assertFalse(s.isPaused());
  }
 
  @Test void answersAreKeptAndAnAnswerWithoutARouteDoesNotPause() {

@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Gives the page the Google Maps JavaScript key (placesUiKitApiKey or GOOGLE_MAPS_API_KEY in config.properties), so the Places UI Kit
+ * Gives the page the Google Maps JavaScript key (placesUiKitApiKey or GOOGLE_MAPS_API_KEY in config.txt), so the Places UI Kit
  * card loads from the same config file as every other key, without a separate maps.local.json.
  *
  * A Maps JavaScript key is always visible in the browser, by Google's design. It must therefore be a browser key

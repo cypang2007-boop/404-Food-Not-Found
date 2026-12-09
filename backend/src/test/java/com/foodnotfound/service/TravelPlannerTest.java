@@ -147,7 +147,7 @@ class TravelPlannerTest {
  // ---------- the AI planner with the facts ----------
  @Test void anAiAnswerWithAnInventedBusIsRetriedThenDiscarded() {
   int[] calls = {0};
-  InterpretationService ai = new InterpretationService(new AiHelper("http://localhost/x", "m", "test-key")) {
+  InterpretationService ai = new InterpretationService(new AIHelper("http://localhost/x", "m", "test-key")) {
    @Override public String ask(String prompt) { calls[0]++; return "{\"narrative\":\"Take bus T999 to Taman Bahagia.\",\"unresolved\":[]}"; }
   };
   InterpretationService.OutingPlanResult r = ai.narrateOutingPlan("Rest A", "SS2", "Today 7:30 pm from Universiti Malaya",
@@ -159,7 +159,7 @@ class TravelPlannerTest {
 
  @Test void aRetryThatFixesTheAnswerIsAccepted() {
   int[] calls = {0};
-  InterpretationService ai = new InterpretationService(new AiHelper("http://localhost/x", "m", "test-key")) {
+  InterpretationService ai = new InterpretationService(new AIHelper("http://localhost/x", "m", "test-key")) {
    @Override public String ask(String prompt) {
     calls[0]++;
     if(calls[0] == 1) return "{\"narrative\":\"Take bus T999.\",\"unresolved\":[]}";
@@ -414,6 +414,56 @@ class TravelPlannerTest {
    assertEquals(walk, o.walkMeters());
    assertTrue(o.minutesLow() <= o.minutesTypical() && o.minutesTypical() <= o.minutesHigh());
   }
+ }
+
+ private static JourneyPlanner.Leg leg(String mode, int walkM) {
+  return new JourneyPlanner.Leg(mode, mode.equals("WALK") ? null : "X1", null, null, null, "A", 3.11, 101.66, "B", 3.111, 101.661,
+   1, 5, null, null, 0, 0, walkM, null, null, new String[0], new double[]{3.11, 3.111}, new double[]{101.66, 101.661}, null, null, null, null);
+ }
+ private static JourneyPlanner.Option option(int minutes, int walkM, String sig) {
+  return new JourneyPlanner.Option(new JourneyPlanner.Leg[]{leg("WALK", walkM), leg("RAIL", 0)}, minutes - 2, minutes, minutes + 4, 0, walkM, "7:00 pm", sig, 0, null);
+ }
+
+ @Test void aPlaceAWalkAwayGetsAWalkOptionAndRoutesThatOnlyZigzagAreDropped() {
+  // Seen on 8 Dec: UM KL Gate to The Sphere: walk west to LRT Universiti, ride one stop east, walk 700 m back (21 min, 1.3 km on foot),
+  // while walking straight there is 1.5 km and 20 min
+  TravelPlanner p = withFakes();
+  p.setRoads(new FakeRoads() {
+   @Override public Route walk(double aLat, double aLon, double bLat, double bLon) { return new Route(1.493, 20, null, new double[]{aLat, bLat}, new double[]{aLon, bLon}); }
+  });
+  JourneyPlanner.Result raw = new JourneyPlanner.Result(new JourneyPlanner.Option[]{
+   option(21, 1300, "zigzag"),   // barely faster and walks almost as far: dropped
+   option(10, 300, "quick"),     // clearly faster: kept
+   option(24, 500, "less-walk"), // slower, but saves most of the walking (rain, heat): kept
+   option(47, 750, "slow")       // saves walking but takes more than twice as long: dropped
+  }, null, new String[0]);
+  TravelPlanner.Point um = new TravelPlanner.Point("UM KL Gate", 3.118731, 101.662779), sphere = new TravelPlanner.Point("The Sphere", 3.1105092, 101.6675603);
+  JourneyPlanner.Result r = p.withWalkAlone(raw, um, sphere, "The Sphere", WEEKDAY_6PM);
+  assertEquals(3, r.options().length);
+  assertEquals("quick", r.options()[0].signature());
+  assertEquals("walk", r.options()[1].signature());
+  assertEquals(1, r.options()[1].legs().length);
+  assertEquals(1490, r.options()[1].walkMeters());
+  assertEquals("The Sphere", r.options()[1].legs()[0].toName());
+  assertEquals("less-walk", r.options()[2].signature());
+  assertTrue(TravelPlanner.routeFact(2, r.options()[1]).contains("walk all the way"));
+
+  TravelPlanner.Point far = new TravelPlanner.Point("SS2", 3.1179, 101.6230); // about 4.4 km: with buses, walking isn't offered
+  assertSame(raw, p.withWalkAlone(raw, um, far, "SS2", WEEKDAY_6PM));
+
+  // no bus or train at all (e.g. late at night): walking is offered up to about 8 km, so the answer is a real path
+  TravelPlanner nightWalk = withFakes();
+  nightWalk.setRoads(new FakeRoads() {
+   @Override public Route walk(double aLat, double aLon, double bLat, double bLon) { return new Route(4.9, 65, null, new double[]{aLat, bLat}, new double[]{aLon, bLon}); }
+  });
+  JourneyPlanner.Result none = new JourneyPlanner.Result(new JourneyPlanner.Option[0], "Buses and trains have mostly stopped for the night.", new String[0]);
+  JourneyPlanner.Result walkOnly = nightWalk.withWalkAlone(none, um, far, "SS2", WEEKDAY_6PM);
+  assertEquals(1, walkOnly.options().length, "the walk is the answer");
+  assertEquals("walk", walkOnly.options()[0].signature());
+  assertEquals(4900, walkOnly.options()[0].walkMeters());
+  assertEquals(none.note(), walkOnly.note(), "and the reason there's no bus stays");
+  TravelPlanner.Point tooFar = new TravelPlanner.Point("Klang", 3.0449, 101.4456); // about 25 km: not a walk
+  assertSame(none, nightWalk.withWalkAlone(none, um, tooFar, "Klang", WEEKDAY_6PM));
  }
 
  private static GtfsService gtfsLoaded() { GtfsService g = new GtfsService(); g.load(); return g; }

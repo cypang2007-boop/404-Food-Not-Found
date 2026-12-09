@@ -1,4 +1,8 @@
 package com.foodnotfound.model;
+/**
+ * One off-campus restaurant from the shared dataset: its permanent id, name, address, cuisine, position,
+ * price level, rating, halal evidence and the other facts the Food page shows. Loaded from restaurants.txt.
+ */
 public class Restaurant {
  private String id, name, address, cuisine, externalRatingSource, mapUrl;
  private double latitude, longitude, priceLevel, externalRating;

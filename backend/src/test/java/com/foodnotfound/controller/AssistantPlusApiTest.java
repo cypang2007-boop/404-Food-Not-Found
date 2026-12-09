@@ -1,6 +1,6 @@
 package com.foodnotfound.controller;
 
-import com.foodnotfound.service.AiHelper;
+import com.foodnotfound.service.AIHelper;
 import com.foodnotfound.util.CapturingMailer;
 import com.foodnotfound.util.TimeUtil;
 import com.jayway.jsonpath.JsonPath;
@@ -83,12 +83,12 @@ class AssistantPlusApiTest {
  }
 
  @Test void photoRequestCarriesTextAndImageParts() {
-  String zhipu = AiHelper.photoRequestBody("glm-4v-flash", "sys", "what is it?", "QUJD", true);
+  String zhipu = AIHelper.photoRequestBody("glm-4v-flash", "sys", "what is it?", "QUJD", true);
   assertTrue(zhipu.contains("\"type\":\"image_url\"") && zhipu.contains("\"url\":\"QUJD\"") && zhipu.contains("\"text\":\"what is it?\""));
-  assertTrue(AiHelper.photoRequestBody("m", null, "q", "QUJD", false).contains("data:image/jpeg;base64,QUJD"));
-  assertEquals("ilmu-vision-v1.3", AiHelper.visionModelFor("https://api.ilmu.ai/v1/chat/completions", ""));
-  assertEquals("glm-4v-flash", AiHelper.visionModelFor("https://open.bigmodel.cn/api/paas/v4/chat/completions", null));
-  assertEquals("my-model", AiHelper.visionModelFor("https://api.ilmu.ai/v1/chat/completions", " my-model "));
+  assertTrue(AIHelper.photoRequestBody("m", null, "q", "QUJD", false).contains("data:image/jpeg;base64,QUJD"));
+  assertEquals("ilmu-vision-v1.3", AIHelper.visionModelFor("https://api.ilmu.ai/v1/chat/completions", ""));
+  assertEquals("glm-4v-flash", AIHelper.visionModelFor("https://open.bigmodel.cn/api/paas/v4/chat/completions", null));
+  assertEquals("my-model", AIHelper.visionModelFor("https://api.ilmu.ai/v1/chat/completions", " my-model "));
  }
 
  @Test void planQuestionGetsThePlanAdded() {

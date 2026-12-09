@@ -12,7 +12,6 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -105,9 +104,9 @@ class GoogleProtectionTest {
   FakePlaces places = new FakePlaces();
   GoogleGuard g = guard(true, 250, 200, 30);
   ExternalReviewsController c = new ExternalReviewsController(places, new FakeData(), g, new PlaceIdLinks(dir.toString()));
-  Map<String, Object> first = c.externalReviews("R1", from("1.1.1.1"));
-  assertEquals(true, first.get("available"));
-  assertEquals("ChIJfakePlace01", first.get("placeId"));
+  ExternalReviewsController.ExternalReviews first = c.externalReviews("R1", from("1.1.1.1"));
+  assertEquals(true, first.available());
+  assertEquals("ChIJfakePlace01", first.placeId());
   for (int i = 0; i < 4; i++) c.externalReviews("R1", from("1.1.1.1"));
   assertEquals(1, places.searches, "searched once, then the saved ID is used");
   assertEquals(5, g.cardsToday(), "but every card shown is counted");
@@ -120,15 +119,15 @@ class GoogleProtectionTest {
   FakePlaces places = new FakePlaces();
   PlaceIdLinks links = new PlaceIdLinks(dir.toString());
   assertEquals("OFF", new ExternalReviewsController(places, new FakeData(), guard(false, 250, 200, 30), links)
-   .externalReviews("R1", from("1.1.1.1")).get("reasonCode"));
+   .externalReviews("R1", from("1.1.1.1")).reasonCode());
   places.configured = false;
   assertEquals("NO_KEY", new ExternalReviewsController(places, new FakeData(), guard(true, 250, 200, 30), links)
-   .externalReviews("R1", from("1.1.1.1")).get("reasonCode"));
+   .externalReviews("R1", from("1.1.1.1")).reasonCode());
   places.configured = true;
   ExternalReviewsController c = new ExternalReviewsController(places, new FakeData(), guard(true, 1, 200, 30), links);
-  assertEquals(true, c.externalReviews("R1", from("1.1.1.1")).get("available"));
-  assertEquals("DAILY_LIMIT", c.externalReviews("R1", from("2.2.2.2")).get("reasonCode"));
-  assertEquals("NOT_FOUND", c.externalReviews("X9", from("1.1.1.1")).get("reasonCode"));
+  assertEquals(true, c.externalReviews("R1", from("1.1.1.1")).available());
+  assertEquals("DAILY_LIMIT", c.externalReviews("R1", from("2.2.2.2")).reasonCode());
+  assertEquals("NOT_FOUND", c.externalReviews("X9", from("1.1.1.1")).reasonCode());
  }
 
  @Test void noMatchIsRememberedButAnErrorIsNot() {
@@ -136,10 +135,10 @@ class GoogleProtectionTest {
   GoogleGuard g = guard(true, 250, 200, 30);
   ExternalReviewsController c = new ExternalReviewsController(places, new FakeData(), g, new PlaceIdLinks(dir.toString()));
   places.reply = null; // Google failed
-  assertEquals("ERROR", c.externalReviews("R5", from("1.1.1.1")).get("reasonCode"));
+  assertEquals("ERROR", c.externalReviews("R5", from("1.1.1.1")).reasonCode());
   places.reply = "";   // Google answered: no such place
-  assertEquals("NO_MATCH", c.externalReviews("R5", from("1.1.1.1")).get("reasonCode"));
-  assertEquals("NO_MATCH", c.externalReviews("R5", from("1.1.1.1")).get("reasonCode"));
+  assertEquals("NO_MATCH", c.externalReviews("R5", from("1.1.1.1")).reasonCode());
+  assertEquals("NO_MATCH", c.externalReviews("R5", from("1.1.1.1")).reasonCode());
   assertEquals(2, places.searches, "the error was retried once; the no-match wasn't searched again");
   assertEquals(0, g.cardsToday(), "no card, nothing counted");
  }

@@ -7,12 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Google Places integration (team decision: Google is the only external review source).
@@ -31,7 +26,7 @@ public class GooglePlacesService {
  private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
  private String apiKey = "";
  private boolean configured = false;
- /** The same key from backend/src/main/resources/config.properties, next to the other keys (Spring imports that file). */
+ /** The same key from backend/config.txt, next to the other keys (Spring imports that file). */
  @org.springframework.beans.factory.annotation.Value("${GOOGLE_PLACES_API_KEY:}")
  private String springKey;
  // App-side daily quota caps (defence against runaway loops / leaked keys).
@@ -41,20 +36,8 @@ public class GooglePlacesService {
 
  @PostConstruct
  public void loadKey() {
-  // Read the key from config.properties (git-ignored): the repo root or backend/ first, then the one in
-  // src/main/resources with the other keys; fall back to env var; empty or replace_me = disabled.
-  for (Path p : new Path[]{Paths.get("..", "config.properties").normalize(), Paths.get("config.properties")}) {
-   try {
-    if (Files.exists(p)) {
-     for (String line : Files.readAllLines(p, StandardCharsets.UTF_8)) {
-      if (line.startsWith("GOOGLE_PLACES_API_KEY=")) {
-       String v = line.substring("GOOGLE_PLACES_API_KEY=".length()).trim();
-       if (!v.isBlank() && !"replace_me".equals(v)) { apiKey = v; configured = true; }
-      }
-     }
-    }
-   } catch (IOException e) { System.err.println("Config read failed: " + e.getMessage()); }
-  }
+  // The key comes from backend/config.txt through Spring (application.properties imports it), like every other
+  // key; then the environment variable; empty or replace_me = disabled.
   if (!configured && springKey != null) {
    String v = springKey.trim();
    if (!v.isBlank() && !"replace_me".equals(v)) { apiKey = v; configured = true; }
@@ -169,13 +152,14 @@ public class GooglePlacesService {
  }
 
  // Extracts the "reviews":[{"authorAttribution":{"displayName":"..."},"text":{"text":"..."},"relativePublishTimeDescription":"..."}...] block.
- private List<ExternalRating.ExternalReview> extractReviews(String json) {
-  List<ExternalRating.ExternalReview> out = new ArrayList<>();
+ private ExternalRating.ExternalReview[] extractReviews(String json) {
+  ExternalRating.ExternalReview[] out = new ExternalRating.ExternalReview[5]; // at most 5 (plain array + counter)
+  int n = 0;
   int i = json.indexOf("\"reviews\":");
-  if (i < 0) return out;
+  if (i < 0) return new ExternalRating.ExternalReview[0];
   String slice = json.substring(i);
   int pos = 0;
-  while (out.size() < 5) {
+  while (n < out.length) {
    int author = findKey(slice, pos, "displayName", null);
    if (author < 0) break;
    String authorName = "";
@@ -198,10 +182,10 @@ public class GooglePlacesService {
    }
    ExternalRating.ExternalReview r = new ExternalRating.ExternalReview();
    r.author = authorName; r.text = reviewText; r.relativeTime = relTime;
-   out.add(r);
+   out[n++] = r;
    pos = Math.max(author, Math.max(textKey, timeKey)) + 40;
   }
-  return out;
+  return java.util.Arrays.copyOf(out, n);
  }
 
  // Finds the index of "key" (tolerating whitespace after the colon) at or after pos; when nested is "{", requires the value to start with '{'.
@@ -256,7 +240,7 @@ public class GooglePlacesService {
   public String name;
   public double rating;
   public int count;
-  public List<ExternalReview> reviews = new ArrayList<>();
+  public ExternalReview[] reviews = new ExternalReview[0];
   public static class ExternalReview {
    public String author;
    public String text;

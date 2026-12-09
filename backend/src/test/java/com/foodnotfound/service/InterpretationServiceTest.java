@@ -8,11 +8,11 @@ class InterpretationServiceTest {
  private static final String FUTURE = LocalDateTime.now().plusDays(2).withHour(19).withMinute(0).withNano(0).toString();
 
  private InterpretationService serviceReturning(String raw) {
-  return new InterpretationService(new AiHelper("http://localhost/x", "m", "test-key")) {
+  return new InterpretationService(new AIHelper("http://localhost/x", "m", "test-key")) {
    @Override public String ask(String prompt) { return raw; }
   };
  }
- private InterpretationService disabled() { return new InterpretationService(new AiHelper("http://localhost/x", "m", "")); }
+ private InterpretationService disabled() { return new InterpretationService(new AIHelper("http://localhost/x", "m", "")); }
 
  // === Module 1: Food Discovery ===
  @Test void foodSearchValidExtraction() {

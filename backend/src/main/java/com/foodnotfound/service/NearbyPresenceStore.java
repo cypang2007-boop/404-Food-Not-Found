@@ -41,12 +41,14 @@ public class NearbyPresenceStore {
   this.clock = clock;
  }
 
+ /** The campus areas a student can choose instead of sharing GPS. */
  public synchronized AreaOption[] areas() {
   AreaOption[] result = new AreaOption[AREA_CODES.length];
   for(int i=0;i<AREA_CODES.length;i++) result[i] = new AreaOption(AREA_CODES[i], AREA_LABELS[i]);
   return result;
  }
 
+ /** Marks a student as present in a campus area (expires after 10 minutes). Precondition: a known area code. */
  public synchronized void shareArea(String studentId, String areaCode) {
   requireId(studentId);
   int area = areaIndex(areaCode);
@@ -56,6 +58,10 @@ public class NearbyPresenceStore {
   updatedAt[index] = clock.getAsLong();
  }
 
+ /**
+  * Marks a student as present near a GPS point, kept only as a ~550 m grid cell (never the exact point).
+  * Postcondition: at most one move a minute is accepted; invalid coordinates throw IllegalArgumentException.
+  */
  public synchronized void shareGps(String studentId, double latitude, double longitude) {
   requireId(studentId);
   if(!Double.isFinite(latitude) || latitude < -90 || latitude > 90
@@ -73,16 +79,19 @@ public class NearbyPresenceStore {
   movedAt[index] = now;
  }
 
+ /** Stops sharing: the student disappears from Nearby at once. */
  public synchronized void clear(String studentId) {
   int index = find(studentId);
   if(index >= 0) removeAt(index);
  }
 
+ /** True when both students share and are near each other (same area or neighbouring cells). */
  public synchronized boolean mutuallyVisible(String first, String second) {
   for(Match match : matchesFor(first)) if(match.studentId().equals(second)) return true;
   return false;
  }
 
+ /** Everyone near this student right now, with "Same campus area" or "About 1 km away" (expired ones are dropped first). */
  public synchronized Match[] matchesFor(String studentId) {
   pruneExpired();
   int own = find(studentId);

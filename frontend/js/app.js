@@ -40,7 +40,7 @@ function collectFoodFilters() {
   minBudget: $("budget-min")?.value ? Number($("budget-min").value) : null,
   maxBudget: $("budget")?.value ? Number($("budget").value) : null,
   minimumRating: $("rating")?.value ? Number($("rating").value) : null,
-  radiusKm: $("radius")?.value ? Number($("radius").value) : 10,
+  radiusKm: $("radius")?.value ? Number($("radius").value) : null, // empty = every spot in the dataset
   halalOnly: $("halal-only")?.checked || null
  };
 }
@@ -50,7 +50,7 @@ function setFoodSearchType(type) {
  const isMall = type === "mall";
  $("food-search-type").value = type;
  $("search-form").hidden = isMall;
- $("food-filters-title").textContent = isMall ? "Malls within about 5 km of UM" : "Filter off-campus spots within 10 km";
+ $("food-filters-title").textContent = isMall ? "Malls within about 5 km of UM" : "Filter off-campus spots near UM";
  $("name-search-label").textContent = isMall ? "Search malls by name" : "Search restaurants by name";
  $("name-search").placeholder = isMall ? "Search malls by name or area" : "Search restaurants by name, e.g. Nasi Kandar";
 }
@@ -69,7 +69,7 @@ async function runRestaurantSearch(extraQuery) {
  }
  const btn = $("search-form")?.querySelector('button[type="submit"]');
  await withBusy(btn?.disabled ? null : btn, "Searching…", async () => {
-  say($("search-status"), "Searching off-campus spots within 10 km of UM…");
+  say($("search-status"), "Searching off-campus spots near UM…");
   const body = collectFoodFilters();
   if (extraQuery) body.query = extraQuery;
   try {
@@ -122,7 +122,7 @@ async function runRestaurantSearch(extraQuery) {
    renderNext();
    say($("search-status"), relaxed
     ? `Showing ${list.length} alternative spot(s). Exact filters didn't match — check each card's price and rating.`
-    : `Found ${exact.length} off-campus restaurant(s)${body.keyword ? ` matching "${body.keyword}"` : ""} within ${body.radiusKm || 10} km of UM`
+    : `Found ${exact.length} off-campus restaurant(s)${body.keyword ? ` matching "${body.keyword}"` : ""} ${body.radiusKm ? `within ${body.radiusKm} km of UM` : "near UM"}`
       + (list.length > exact.length ? `, plus ${list.length - exact.length} near miss(es).` : "."));
   } catch (err) {
    say($("search-status"), `Couldn't load restaurants: ${err.message}`, "error");
@@ -134,7 +134,7 @@ function resetFoodFilters() {
  $("search-form").reset();
  if ($("name-search")) $("name-search").value = "";
  if ($("craving-input")) $("craving-input").value = "";
- if ($("radius")) $("radius").value = "10";
+ if ($("radius")) $("radius").value = "";
  runRestaurantSearch();
 }
 
@@ -357,18 +357,36 @@ async function fillCardFacts(cards) {
    return a;
   };
   if (f.hours && !dl.querySelector(".fact-hours")) dl.append(hoursFact(f.hours));
+  // links from Member 2's batch-approved lists say so on hover
+  const UNCHECKED = "Matched automatically from open data, not checked one by one.";
   const site = safeUrl(f.website);
-  if (f.phone || site) {
+  const socials = (Array.isArray(f.social) ? f.social : []).map(safeUrl).filter(Boolean);
+  const parts = [];
+  if (f.phone) parts.push(link(f.phone, "tel:" + String(f.phone).replace(/[^\d+]/g, "")));
+  if (site) parts.push(link("Website", site, true));
+  socials.forEach(u => {
+   const a = link(/facebook\.com|fb\.com/i.test(u) ? "Facebook" : /instagram\.com/i.test(u) ? "Instagram" : "Social page", u, true);
+   a.title = UNCHECKED;
+   parts.push(a);
+  });
+  if (site && f.websiteUnchecked) parts[f.phone ? 1 : 0].title = UNCHECKED;
+  if (parts.length) {
    const contact = restaurantFact("Contact", "", "contact");
    const dd = contact.querySelector("dd");
-   if (f.phone) dd.append(link(f.phone, "tel:" + String(f.phone).replace(/[^\d+]/g, "")));
-   if (site) dd.append(f.phone ? " · " : "", link("Website", site, true));
+   parts.forEach((p, i) => dd.append(i ? " · " : "", p));
    dl.append(contact);
   }
-  const menu = safeUrl(f.menuUrl);
-  if (menu) {
+  const menu = safeUrl(f.menuUrl), delivery = safeUrl(f.delivery);
+  if (menu || delivery) {
    const m = restaurantFact("Menu", "", "menu");
-   m.querySelector("dd").append(link("View menu", menu, true));
+   const dd = m.querySelector("dd");
+   if (menu) dd.append(link("View menu", menu, true));
+   if (delivery) { // a link only: delivery-app prices are never shown as ours
+    const host = /foodpanda/i.test(delivery) ? "foodpanda" : /grab/i.test(delivery) ? "GrabFood" : /shopee/i.test(delivery) ? "ShopeeFood" : "delivery app";
+    const d = link("On " + host, delivery, true);
+    d.title = UNCHECKED + " Delivery-app prices differ from dine-in.";
+    dd.append(menu ? " · " : "", d);
+   }
    dl.append(m);
   }
  });
@@ -927,23 +945,45 @@ function googleMapsUrl(r, placeId) {
 }
 
 /**
- * "Getting there" in Details: GET /travel/restaurant/{id} runs the Plan page's engine for leaving now, without the
- * AI, and travel.js draws it the same way as on Plan. If it can't answer, the section shows only its buttons.
+ * "Getting there" in Details: GET /travel/restaurant/{id} runs the Plan page's engine (without the AI), and
+ * travel.js draws it the same way as on Plan (routes, live buses, Start trip). A "Leaving" picker re-plans it for
+ * later (in 30 min, tomorrow morning…), so a late-night look isn't a dead end. If it can't answer, the section
+ * shows only its buttons.
  */
-async function fillTrip(r, box, sheet) {
+function tripTimeChoices() {
+ const pad = n => String(n).padStart(2, "0");
+ const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+ const inMin = m => iso(new Date(Date.now() + m * 60000));
+ const tomorrow = h => { const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(h, 0, 0, 0); return iso(d); };
+ return [["", "Now"], [inMin(30), "In 30 min"], [inMin(60), "In 1 hour"], [tomorrow(8), "Tomorrow 8 am"], [tomorrow(12), "Tomorrow 12 pm"], [tomorrow(19), "Tomorrow 7 pm"]];
+}
+async function fillTrip(r, box, sheet, at) {
  const rid = r.id || r.restaurantId;
+ if (!box._wired) { // once: the leaving-time picker, and closing Details when a button leads to Rides
+  box._wired = true;
+  box._when = el("label", "trip-when");
+  const pick = el("select", "trip-when-select");
+  tripTimeChoices().forEach(([v, t]) => { const o = el("option", null, t); o.value = v; pick.append(o); });
+  pick.addEventListener("change", () => fillTrip(r, box, sheet, pick.value));
+  box._when.append(el("span", null, "Leaving"), pick);
+  box._body = el("div", "trip-when-body");
+  box.addEventListener("click", e => { if (e.target.closest(".way-go-row button")) sheet.close(); });
+ }
+ box.replaceChildren(box._when, box._body);
+ box._body.replaceChildren(el("p", "muted", "Finding ways there…"));
  try {
-  const q = await api(`/travel/restaurant/${encodeURIComponent(rid)}`) || {};
+  const q = await api(`/travel/restaurant/${encodeURIComponent(rid)}${at ? `?at=${encodeURIComponent(at)}` : ""}`) || {};
   if (!box.isConnected) return; // Details was closed meanwhile
-  box.replaceChildren();
+  box._body.replaceChildren();
   const req = { departureDateTime: q.departureDateTime, flexMinutes: 0, origin: "Universiti Malaya",
    destinationArea: q.area || r.zoneName || r.name, restaurantName: r.name, restaurantId: rid };
   const options = (Array.isArray(q.carpoolOptions) ? q.carpoolOptions : []).filter(g => g && g.groupId);
   const mine = q.area && typeof myRideNear === "function" ? myRideNear(q.area, q.departureDateTime) : null;
-  renderTravel(box, { travel: q.travel, departureDateTime: q.departureDateTime }, req, options, mine);
-  // "Start a ride" and "See all rides there" go to the Rides page: close Details so it's in view
-  box.addEventListener("click", e => { if (e.target.closest(".way-go-row button")) sheet.close(); });
- } catch { box.remove(); }
+  renderTravel(box._body, { travel: q.travel, departureDateTime: q.departureDateTime }, req, options, mine);
+ } catch (err) {
+  if (at) box._body.replaceChildren(el("p", "muted", err.message)); // a bad time: say so, keep the picker
+  else box.remove();
+ }
 }
 
 /**
@@ -1349,7 +1389,7 @@ function applyCravingLocally(text) {
       midday: [
         ["Hungry?", "Explore your next lunch spot beyond campus."],
         ["Makan where ah?", "Lunch fills fast around campus. Tell us what you feel like."],
-        ["No idea what to eat?", "Describe a craving and filter spots within 10 km."]
+        ["No idea what to eat?", "Describe a craving and filter spots near UM."]
       ],
       evening: [
         ["Dinner plans?", "Evening rides fill fast. Plan ahead."],

@@ -43,6 +43,18 @@ class FocusAnswererTest {
   assertTrue(focus.answer("what's on the menu", mystery, null).reply.contains("menu isn't in our data"));
  }
 
+ @Test void halalWordingFollowsTheEvidence() {
+  Restaurant r = new Restaurant();
+  r.setHalal("HALAL"); r.setHalalBasis("CERTIFIED");
+  assertTrue(FocusAnswerer.halal(r, "X").contains("certified"));
+  r.setHalalBasis("INDICATED");
+  assertTrue(FocusAnswerer.halal(r, "X").contains("no certificate number"));
+  r.setHalalBasis("OSM_TAG");
+  assertTrue(FocusAnswerer.halal(r, "X").contains("community tag, not a certificate"));
+  r.setHalal("NOT_HALAL"); r.setHalalBasis("NON_HALAL");
+  assertTrue(FocusAnswerer.halal(r, "X").startsWith("Halal: not halal"));
+ }
+
  @Test void otherQuestionsGoToTheNormalAssistant() {
   assertNull(focus.answer("are u ai", togather, null));
   assertNull(focus.answer("how do I get there?", togather, null), "the trip planner answers travel");

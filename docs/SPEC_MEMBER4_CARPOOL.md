@@ -101,3 +101,63 @@ JUnit 5, with every data folder in a `@TempDir` (no leftovers, #51). A test cloc
 ## 6. Open items for team agreement
 - Return-trip coordination is still a separate request. A group only carries `returnBy` as information.
 - The moderation log and reports are kept until a manual end-of-semester clean-up (see `data/README.md`).
+
+## Live bus data files (added 8 Dec 2026)
+
+All files are UTF-8 `.txt` in `carpool.data.dir` (default `../data`), one record per line, fields joined with `|` by `FileStore.joinFields` (a `|` inside a value is stored as `\p`). Each file is loaded into plain arrays with a counter when the server starts, and saved again after every change, so nothing is lost on restart. All three are git-ignored because they hold students' activity.
+
+| File | Fields, in order | Written when |
+|---|---|---|
+| `bus_reports.txt` | `id` (`BR` + time + 3 digits) · `at` (`yyyy-MM-ddTHH:mm:ss`) · `studentId` · `type` (`CROWD`, `SKIPPED_STOP`, `CLEANLINESS`, `SAFETY`, `WRONG_LOCATION`, `STOP_CONDITION`, `RATING`) · `routeKey` · `routeName` · `stopKey` · `stopName` · `vehicleId` · `value` (crowd level `EMPTY`/`MODERATE`/`CROWDED`/`FULL`, or rating `1`–`5`, else empty) · `note` (≤ 200 chars) · `status` (`OPEN` or `HIDDEN`) | A student sends a report (appended); an admin hides or shows one, or an account is deleted (whole file rewritten) |
+| `bus_report_votes.txt` | `reportId` · `studentId` · `vote` (`1` confirm, `-1` dispute) | A student confirms, disputes or takes back a vote (rewritten; a vote of 0 is not stored) |
+| `bus_travel_history.txt` | `routeKey` · `dayType` (`WEEKDAY`/`WEEKEND`) · `hour` (0–23) · `count` · `sumOfRatios` (real travel time ÷ timetable time, summed) | At most every 10 minutes while live buses are being followed; the average ratio adjusts predicted arrival times |
+
+Business rules: at most 10 reports per student per day; a crowd level needs one of the four levels and a rating needs 1–5; a report must name a line or a stop; students can't vote on their own report; crowding shown is from the last 45 minutes and ratings from the last 30 days; reports more students dispute than confirm are ignored. Invalid input throws `TransitException` (a `CarpoolException`), answered as a 400 with a plain message.
+
+Read-only inputs (never written by this code): Member 3's GTFS zips in `data/gtfs/` (`bus.zip`, `feeder.zip`, `rail.zip`) and Member 2's `reference_points.txt`, `websites.txt`, `social_pages.txt`, `delivery_references.txt`.
+
+## Saved bus and train trips (added 8 Dec 2026)
+
+`data/saved_routes.txt` (git-ignored), written by `SavedRoutes`, one route per line, fields split by `|` with FileStore escaping (`\p` for `|`, `\n` for a newline):
+
+`id | studentId | savedAt | restaurantId | placeName | destinationArea | origin | lines | minutes | fareSen`
+
+- `lines`: the buses and trains in order, joined by `>` (e.g. `Kelana Jaya Line>T790`).
+- `fareSen`: Touch 'n Go fare in sen, `-1` when unknown. `minutes`: 1 to 600.
+- Rules: at most 30 per student; saving the same place with the same lines again keeps one; a student can only remove their own; account deletion forgets them all. Bad input throws `TransitException` (HTTP 400). No location is stored.
+- API: `POST /api/saved/routes`, `DELETE /api/saved/routes/{id}`, and `routes` in `GET /api/saved`.
+
+Live trip (frontend `trip-live.js`): a started trip is kept only on the device (`localStorage`, key `fnf.trip.active`) and forgotten after 6 hours. `GET /api/bus/step?route=&from=&to=` gives the next buses of one line from one stop that go on to the other stop, the live buses among them, line problems and crowding.
+The trip screen is full screen, like a car navigation app: the next move on a dark card (top left), arrival time, minutes and distance left on a card at the bottom (tap for the step list), and map buttons on the right (make small, whole trip, follow me). Turn-by-turn for a walk comes from `GET /api/bus/walk?fromLat=&fromLon=&toLat=&toLon=` (or `stop=` instead of the end point), asked for the planned walk's own start and end, never the student's position. The phone matches its GPS position to that path itself. Only when the student is more than 60 m off the walking route is their area (rounded to 0.001°, about 100 m) sent once, at most every 45 s, for a new walking route; it is never saved or logged.
+With location on, the trip moves on by itself: at the stop it switches to waiting; 150 m along the bus or train's route means "on board"; within 60 m of the get-off stop it says "Get off now" and starts the walk. The manual step button is then only a quiet "Skip this step" in the details (it is the main button only without location).
+Times left come from where the student is: a walk at 75 m/min along the path; a ride from the phone's GPS on the route at the plan's average speed (or the bus's own GPS when it is known); the wait from the next bus that can still be caught (`/api/bus/step` arrivals, live or timetable). The arrival time adds these up.
+`GET /api/bus/live/area?south=&west=&north=&east=` gives every live GPS bus in a map area (at most 0.3° a side, widened to a 0.01° grid, up to 200 buses); the trip and Plan maps show them as small buses in their line's colour, and the buses of the trip's own lines with their number.
+
+
+## Social search, "Hide me from Nearby" (8 Dec)
+- `GET /api/social/search?q=` (signed in; 2 to 40 characters): students whose display name contains the words or whose student ID starts with the digits (4+), best match first, at most 20. Each result: `studentId, displayName, avatarFile, faculty, connectionStatus (NONE|OUTGOING|INCOMING|FRIEND), canRequestFriend, sharedRide`. Strangers see no course, residence or contact. Never returns yourself. Also `youCanBeFound`.
+- Setting `searchable` (profiles.txt, `yes`/`no`, empty = yes): `no` hides you from search for strangers (friends and people you rode with still find you), and strangers can't send you a friend request. Changed with `PUT /api/auth/settings {"settings":{"searchable":"no"}}` or the link under the search results.
+- Friend requests are allowed to: people from a shared ride, a mutually opted-in Nearby session, or anyone who lets others find them.
+- Nearby: "Hide me from Nearby" stops sharing and clears your presence (`DELETE /api/social/location`); the choice is kept on the device (localStorage `fnf.nearby.hidden`) until "Show me in Nearby".
+
+## Course rules check (8 Dec)
+- No Java Collections in the backend's own code: lists and maps were replaced by plain arrays with counters and by records (the JSON the pages get is unchanged).
+- `AIHelper.ask(String prompt)` uses `HttpURLConnection`; JSON is written and read with our own `util.JsonText` (string scanning, no library); the key comes from `config.txt` (fallback: `ai.api.key` setting); failures throw `AIServiceException`; every shown reply goes to `data/ai_log.txt`.
+- `/mcp` and `MallDirectory` no longer use Jackson; `/mcp` tools answer in text (MCP `content`).
+
+## Start trip for car, motorbike, bicycle and carpool (8 Dec)
+- Plan › Drive, Bike and Carpool tabs have **Start trip** (Drive: the route you picked; Bike: cycling or motorbike; Carpool: only for a ride you are in). It opens the same live trip screen as bus and train.
+- Car, motorbike and bicycle are one step you move yourself: turn-by-turn on the blue line from `GET /api/bus/walk?…&mode=car|bike` (FOSSGIS OSRM car/bike routers; foot stays the default). Time left = distance along the route at the plan's speed (car: TomTom/planned minutes; bicycle 15 km/h). Arrives by itself within 80 m (car), 50 m (bicycle).
+- Carpool: first "Meet at <pickup point>" with a countdown to the departure time (pickup points have names, not map positions), then the ride on the car's route from your GPS; "on your way" after 300 m along the route, arrived within 100 m.
+- Saved trips stay bus-and-train only.
+
+## Waze-style trip for car, motorbike and bicycle; no "I'm at …" with location on (8 Dec)
+- With location on (any accuracy) the trip never asks you to tap: it moves on by itself (arrival circles widen with a rough fix, up to +150 m) and catches up when you are already at a later stop. "Skip this step" stays as a quiet link in the details. Without location the card asks to turn it on; only when it is blocked is there a small "I'm here" fallback.
+- Warnings on the road ahead (car, motorbike, bicycle): `GET /api/road/alerts?south=&west=&north=&east=` (area ≤ 0.5°, widened to a 0.01° grid). Speed cameras and traffic calming come from `data/road_features.txt` (OpenStreetMap, © OpenStreetMap contributors, ODbL; 8 cameras and 6,460 bumps/humps/raised crossings/rumble strips for 3.00–3.25 N, 101.50–101.80 E; refresh: `java -cp target/classes com.foodnotfound.api.RoadAlerts overpass.json 3.00 101.50 3.25 101.80 ../data/road_features.txt`); outside that area Overpass is asked live (30 s, failures wait 2 min). Accidents, jams, road works, closed roads/lanes, floods and broken-down vehicles come live from TomTom incidents (kept 2 min). The page keeps only those on your road, shows the next one ahead with its distance, puts them on the map and says them once. Bicycles skip cameras.
+- Spoken directions with the phone's own voice ("In 300 metres, turn right onto …", then "Turn right"), on by default for car and bicycle, off for walking; the speaker button switches it. Your speed shows bottom-left while driving or cycling (red above a camera's limit).
+
+
+## Settings file, Trips settings, Details journey time (8 Dec)
+- All local keys and settings live in `backend/config.txt` (git-ignored; template `backend/config.example.txt`). `application.properties` imports it with `spring.config.import=optional:file:./config.txt[.properties],optional:file:./backend/config.txt[.properties]`; there is no `config.properties` any more.
+- Settings › Trips (this device, localStorage; all on by default): trip alerts (`fnf.trip.notify`: phone notification in the background and a buzz; asks the browser on Save), spoken directions (`fnf.voice`), use my location during trips (`fnf.trip.location`; off = "I'm here" buttons).
+- Restaurant Details › Getting there has a "Leaving" picker (now, in 30 min, in 1 hour, tomorrow 8 am / 12 pm / 7 pm): `GET /api/travel/restaurant/{id}?at=2026-12-09T08:00` (now to 7 days ahead). At night (11 pm–6 am) the empty bus-and-train answer says services have mostly stopped and to pick a later time.

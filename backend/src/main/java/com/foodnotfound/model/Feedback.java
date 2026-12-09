@@ -1,5 +1,9 @@
 package com.foodnotfound.model;
 
+/**
+ * One report a student sent about a restaurant (wrong details, closed, …) and what an admin decided:
+ * status PENDING, APPROVED or REJECTED, who resolved it and when. Stored in data/feedback.txt.
+ */
 public class Feedback {
  private String feedbackId, restaurantId, userId, reason, source, status, resolvedBy, createdAt, resolvedAt;
  public String getFeedbackId(){return feedbackId;} public void setFeedbackId(String v){feedbackId=v;}

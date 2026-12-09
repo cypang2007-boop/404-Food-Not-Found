@@ -42,6 +42,10 @@ public class FocusAnswerer {
  /** Member 2's menu links and phone numbers (optional: without it those answers say we don't have them). */
  @org.springframework.beans.factory.annotation.Autowired(required = false)
  public void setEnrichment(EnrichmentService e) { this.enrichment = e; }
+ private OutletLinks links;
+ /** Member 2's batch-approved websites and social pages (optional). */
+ @org.springframework.beans.factory.annotation.Autowired(required = false)
+ public void setLinks(OutletLinks l) { this.links = l; }
 
  public FocusAnswerer(ReviewManager reviews, SmartService smart) {
   this.reviews = reviews; this.smart = smart;
@@ -111,7 +115,13 @@ public class FocusAnswerer {
  }
 
  static String halal(Restaurant r, String name) {
+  String basis = r.getHalalBasis() == null ? "" : r.getHalalBasis(); // Member 2's evidence: CERTIFIED, INDICATED, NON_HALAL or OSM_TAG
+  if ("HALAL".equals(r.getHalal()) && "CERTIFIED".equals(basis))
+   return "Halal: certified (JAKIM halal certificate in our records). Certificates can lapse, so check the sign at the shop.";
+  if ("HALAL".equals(r.getHalal()) && "INDICATED".equals(basis))
+   return "Halal: indicated (listed or shown as halal), but we have no certificate number. Please check at the shop.";
   if ("HALAL".equals(r.getHalal())) return "Halal: tagged halal on OpenStreetMap (a community tag, not a certificate).";
+  if ("NOT_HALAL".equals(r.getHalal()) && "NON_HALAL".equals(basis)) return "Halal: not halal, from the shop's own information.";
   if ("NOT_HALAL".equals(r.getHalal())) return "Halal: tagged not halal on OpenStreetMap.";
   return "Halal: no information in our data. Please check with " + name + " before you go.";
  }
@@ -168,11 +178,24 @@ public class FocusAnswerer {
 
  private String contact(Restaurant r, String name) {
   String phone = OutletFacts.phone(facts(r)), site = OutletFacts.website(r);
-  if (phone == null && site == null) return "We don't have a phone number or website for " + name + " yet. Details may show Google's.";
+  boolean matched = false; // a link from Member 2's batch-approved lists (not checked one by one)
+  if (site == null && links != null) { site = links.website(r.getId()); matched = site != null; }
+  String[] social = links == null ? new String[0] : links.social(r.getId());
+  matched = matched || social.length > 0;
+  if (phone == null && site == null && social.length == 0) return "We don't have a phone number or website for " + name + " yet. Details may show Google's.";
   StringBuilder b = new StringBuilder(name + ":");
-  if (phone != null) b.append(" phone [").append(phone).append("](tel:").append(phone.replaceAll("[^\\d+]", "")).append(")");
-  if (site != null) b.append(phone != null ? ", " : " ").append("[website](").append(site).append(")");
-  return b.append(".").toString();
+  String sep = " ";
+  if (phone != null) { b.append(sep).append("phone [").append(phone).append("](tel:").append(phone.replaceAll("[^\\d+]", "")).append(")"); sep = ", "; }
+  if (site != null) { b.append(sep).append("[website](").append(site).append(")"); sep = ", "; }
+  for (String u : social) {
+   String low = u.toLowerCase();
+   String label = low.contains("instagram.com") ? "Instagram" : low.contains("facebook.com") || low.contains("fb.com") ? "Facebook" : "social page";
+   b.append(sep).append("[").append(label).append("](").append(u).append(")");
+   sep = ", ";
+  }
+  b.append(".");
+  if (matched) b.append(" Some links were matched automatically from open data, not checked one by one.");
+  return b.toString();
  }
 
  private static void line(StringBuilder b, String s) { if (s != null && !s.isBlank()) b.append(s).append("\n"); }

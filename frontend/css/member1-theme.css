@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+/* fonts: loaded from member4.html <head> (with preconnect), not @import, so they download alongside the CSS */
 
 /* Member 1's light palette (neutral paper, ink buttons) — the app's DEFAULT look.
    Scoped to :root:not([data-theme="dark"]) so the dark theme in styles.css wins

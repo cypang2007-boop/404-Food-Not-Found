@@ -15,7 +15,7 @@ import java.time.LocalDate;
  * the "Open in Google Maps" link. Our limits sit below the daily quotas set in Google Cloud, so Google's own limit is
  * never the one that stops us.
  *
- * Settings (defaults in application.properties; config.properties can override them):
+ * Settings (defaults in application.properties; config.txt can override them):
  *   GOOGLE_ENABLED             true / false: one line turns every Google call off
  *   GOOGLE_CARD_DAILY_LIMIT    Google cards (browser key) per day
  *   GOOGLE_SEARCH_DAILY_LIMIT  Place ID searches (server key) per day

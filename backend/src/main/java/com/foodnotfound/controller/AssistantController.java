@@ -205,9 +205,12 @@ public class AssistantController {
   return "guest:"+claimedUserId.trim();
  }
 
+ private static final String[] ORIGINS = {"home","rides","plan","tastes","assistant"};
+
  private static String originOf(String origin) {
   if(origin==null) return "assistant";
-  return java.util.Arrays.asList("home","rides","plan","tastes","assistant").contains(origin) ? origin : "assistant";
+  for(int i=0;i<ORIGINS.length;i++) if(ORIGINS[i].equals(origin)) return origin;
+  return "assistant";
  }
 
  private String actingUser(String authorization, String claimedUserId) {
